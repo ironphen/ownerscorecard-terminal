@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-09",
   "source": "SEC EDGAR, recent filings",
   "items": [
     {
@@ -270,6 +270,17 @@
       "grave": false,
       "accn": "0001676238-26-000047",
       "url": "https://www.sec.gov/Archives/edgar/data/1676238/000167623826000047/brz-20261208.htm",
+      "performance": null
+    },
+    {
+      "ticker": "BY",
+      "name": "Byline Bancorp Inc.",
+      "form": "8-K",
+      "date": "2026-12-08",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001193125-26-491128",
+      "url": "https://www.sec.gov/Archives/edgar/data/1702750/000119312526491128/by-20261208.htm",
       "performance": null
     },
     {
@@ -1304,6 +1315,17 @@
       "performance": null
     },
     {
+      "ticker": "SCSC",
+      "name": "ScanSource",
+      "form": "8-K",
+      "date": "2026-12-08",
+      "label": "Shareholder vote",
+      "grave": false,
+      "accn": "0001193125-26-491122",
+      "url": "https://www.sec.gov/Archives/edgar/data/918965/000119312526491122/d176016d8k.htm",
+      "performance": null
+    },
+    {
       "ticker": "SCVL",
       "name": "Shoe Carnival",
       "form": "10-Q",
@@ -1713,6 +1735,28 @@
       "grave": false,
       "accn": "0000828944-26-000040",
       "url": "https://www.sec.gov/Archives/edgar/data/828944/000082894426000040/wsfs-20261203.htm",
+      "performance": null
+    },
+    {
+      "ticker": "XFOR",
+      "name": "X4 Pharmaceuticals Inc.",
+      "form": "8-K",
+      "date": "2026-12-08",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0001501697-26-000094",
+      "url": "https://www.sec.gov/Archives/edgar/data/1501697/000150169726000094/xfor-20261202.htm",
+      "performance": null
+    },
+    {
+      "ticker": "XRN",
+      "name": "Chiron Real Estate Inc.",
+      "form": "8-K",
+      "date": "2026-12-08",
+      "label": "Entered a material agreement",
+      "grave": false,
+      "accn": "0001628280-26-077966",
+      "url": "https://www.sec.gov/Archives/edgar/data/1533615/000162828026077966/xrn-20261204.htm",
       "performance": null
     },
     {
@@ -10077,66 +10121,6 @@
         "driverLine": null,
         "check": null
       }
-    },
-    {
-      "ticker": "WBTN",
-      "name": "WEBTOON Entertainment Inc.",
-      "form": "8-K",
-      "date": "2026-11-30",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001997859-26-000102",
-      "url": "https://www.sec.gov/Archives/edgar/data/1997859/000199785926000102/wbtn-20261126.htm",
-      "performance": null
-    },
-    {
-      "ticker": "WMT",
-      "name": "Walmart Inc.",
-      "form": "10-Q",
-      "date": "2026-11-30",
-      "label": "Quarterly report",
-      "grave": false,
-      "accn": "0000104169-26-000174",
-      "url": "https://www.sec.gov/Archives/edgar/data/104169/000010416926000174/wmt-20261031.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "quarter",
-        "rev": {
-          "yoy": 5.1,
-          "cur": 186757000000,
-          "prior": 177769000000
-        },
-        "oi": {
-          "yoy": 16,
-          "cur": 7770000000,
-          "prior": 6696000000
-        },
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "ZBIO",
-      "name": "Zenas BioPharma Inc.",
-      "form": "8-K",
-      "date": "2026-11-30",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001104659-26-132850",
-      "url": "https://www.sec.gov/Archives/edgar/data/1953926/000110465926132850/tm2630913d1_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ZBIO",
-      "name": "Zenas BioPharma Inc.",
-      "form": "8-K",
-      "date": "2026-11-30",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001104659-26-132606",
-      "url": "https://www.sec.gov/Archives/edgar/data/1953926/000110465926132606/tm2630810d1_8k.htm",
-      "performance": null
     }
   ]
 }
