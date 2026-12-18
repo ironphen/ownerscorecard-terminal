@@ -70,6 +70,8 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("expected return at the case's own value is the required return", er && near(er.r, 0.09, 1e-6));
   const er2 = expectedReturn(inp, v * 0.8);
   check("a lower price means a higher expected return", er2 && er2.r > 0.09);
+  const none = expectedReturn(inp, v * 1000);
+  check("a price above the case at any rate has no expected return", none && none.r === null && none.none === true);
   const ig = impliedDriver(inp, v, "growth");
   check("implied growth round-trips", ig && near(ig.value, 0.08, 1e-6));
   const im = impliedDriver(inp, v, "margin");
@@ -123,6 +125,8 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   const ps = presets({ trend10: 0.07, marginMedian10: 0.2, incrementalReturn: 0.18 }, { inflation: 0.025 }, 0.09);
   check("a preset with its anchors is offered", ps.recordContinues && ps.recordContinues.growth === 0.07);
   check("a preset missing anchors is withheld, not stood in", ps.stress === null && ps.moatHolds === null);
+  const loss = presets({ trend10: 0.2, marginMedian10: -0.3, incrementalReturn: 0.1 }, { inflation: 0.025 }, 0.09);
+  check("a negative median margin is not carried forward", loss.recordContinues === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -179,7 +179,11 @@ export function expectedReturn(inp, price) {
   if (!n.ok || !(price > 0)) return null;
   const m = n.m;
   const f = (r) => { const v = valueAt(m, r); return v ? v.perShare - price : null; };
-  const res = bisect(f, m.gT + 1e-4, 1.0);
+  const lo = m.gT + 1e-4, flo = f(lo);
+  if (flo == null) return null;
+  // Worth less than the price even at the lowest rate the model allows: no return solves it.
+  if (flo < 0) return { r: null, none: true };
+  const res = bisect(f, lo, 1.0);
   return res ? { r: res.x, floor: !!res.floor, cap: !!res.cap } : null;
 }
 
@@ -248,6 +252,8 @@ export function checks(inp, res, anchors = {}) {
   if (m.ronic == null && m.gT > 0) out.push({ id: "free-terminal-growth", text: `Terminal growth of ${(m.gT * 100).toFixed(1)}% carries no reinvestment.` });
   if (isNum(anchors.treasury) && m.gT > anchors.treasury - 0.005) out.push({ id: "terminal-near-bond", text: `Terminal growth is within half a point of the ${(anchors.treasury * 100).toFixed(2)}% bond yield.` });
   if (res.terminalShare != null && res.terminalShare > 0.75) out.push({ id: "terminal-heavy", text: `${(res.terminalShare * 100).toFixed(0)}% of the value comes from the terminal stage.` });
+  const negYears = res.rows.filter((row) => row.ownerEarnings < 0).length;
+  if (negYears) out.push({ id: "negative-years", text: `Owner earnings run below zero in ${negYears} of the ${res.rows.length} modelled years: the reinvestment the growth needs exceeds the profit.` });
   if (res.rows.some((row) => row.growth > 0 && row.reinvestment <= 0)) out.push({ id: "growth-without-reinvestment", text: "A year grows with no reinvestment." });
   return out;
 }
@@ -305,11 +311,13 @@ export function presets(a = {}, rates = {}, r) {
   // else its median return on capital, and only where that is above the required return.
   const moatRonic = [a.incrementalReturn, a.leaseAdjustedRoic, a.roicMedian].find((v) => isNum(v) && v > r) ?? null;
   const out = {};
-  out.recordContinues = ok(a.trend10, a.marginMedian10, r) && reinv
+  // A preset carries a margin forward only where it is positive: a loss-making record's own median
+  // projected for decades is not a case anyone holds (that business needs the young-company template).
+  out.recordContinues = ok(a.trend10, a.marginMedian10, r) && a.marginMedian10 > 0 && reinv
     ? { growth: a.trend10, margin: a.marginMedian10, reinvestment: reinv, fadeYears: 10, terminal: { ronic: r } } : null;
-  out.revertsToMean = ok(a.trend5, a.peerMarginMedian, rates.inflation, r, a.marginLatest)
+  out.revertsToMean = ok(a.trend5, a.peerMarginMedian, rates.inflation, r, a.marginLatest) && a.peerMarginMedian > 0
     ? { growth: { from: a.trend5, to: rates.inflation, years: 5 }, margin: { from: a.marginLatest, to: a.peerMarginMedian, years: 5 }, reinvestment: { mode: "roiic", value: r }, fadeYears: 5, terminal: { ronic: r } } : null;
-  out.moatHolds = ok(a.trend5, a.peerMarginTopQuartile, a.marginMedian10) && reinv && moatRonic != null
+  out.moatHolds = ok(a.trend5, a.peerMarginTopQuartile, a.marginMedian10) && a.marginMedian10 > 0 && reinv && moatRonic != null
     ? { growth: a.trend5, margin: Math.max(a.marginMedian10, a.peerMarginTopQuartile), reinvestment: reinv, fadeYears: 10, terminal: { ronic: moatRonic } } : null;
   out.stress = ok(a.worstWindow5, a.marginWorst, r)
     ? { growth: a.worstWindow5, margin: a.marginWorst, reinvestment: { mode: "roiic", value: r }, fadeYears: 5, terminal: { ronic: r } } : null;

@@ -20,6 +20,7 @@ import adrRatios from "../data/adrRatios.json";
 import { adrBasis } from "../lib/adrBasis.mjs";
 import DeliveredGrowth from "./DeliveredGrowth.astro";
 import Sparkline from "./Sparkline.astro";
+import FullModel from "./FullModel.astro";
 
 // The series behind a delivered-growth anchor: the same window the CAGR above is read over
 // (the last `maxSpan` years, with the latest figure as the final point), so the rate, the
@@ -33,7 +34,7 @@ const sparkWin = (vals, maxSpan, latest) => {
   return win;
 };
 
-const { company } = Astro.props;
+const { company, peers = [] } = Astro.props;
 // ---- ADR basis conversion (shared lib: lib/adrBasis.mjs; compare columns use the same) --------
 // Convert once — every monetary figure × FX, share count ÷ ADS ratio — so everything downstream
 // is USD per ADS, the exact basis of the quote the reader types. Warn mode when terms are missing.
@@ -737,6 +738,11 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       </p>
     </div>
   )}
+  {/* The optional full model (FullModel.astro): the reader's own three-stage DCF, beneath the
+      reverse read and reading the same price field. Off-model lenses (banks, insurers, REITs) wait
+      for their own templates, and so does a record without positive owner earnings (the
+      young-company template). */}
+  {!offModel && runnable ? <FullModel company={co} peers={peers} sym={sym} priceInputId="px" /> : null}
   <NotebookStrip ticker={co.ticker} />
 </section>
 

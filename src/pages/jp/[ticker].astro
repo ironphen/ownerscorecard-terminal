@@ -243,7 +243,7 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
 
       <section id="act-price" class="actGroup">
         <ActHeader n="III" title="The price" lede="What a price would have to assume, set against the record above." />
-        <div id="sec-price" class="sec"><Valuation company={fund} /><CompareLink company={fund} /></div>
+        <div id="sec-price" class="sec"><Valuation company={fund} peers={peerResult.peers} /><CompareLink company={fund} /></div>
       </section>
 
       <p class="foot">
