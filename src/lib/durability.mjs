@@ -5,7 +5,7 @@
 // the capital the business plowed back, which separates a compounding moat from
 // one that's merely being milked.
 
-import { debtTrusted, ownerEarningsAbs, normalizedTrend, fmtMoney } from "./fundamentals.mjs";
+import { debtTrusted, ownerEarningsAbs, ownerEarningsBasis, normalizedTrend, fmtMoney } from "./fundamentals.mjs";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const firstN = (arr, n) => arr.filter((x) => x != null).slice(0, n);
@@ -212,7 +212,7 @@ export function moatReport(company, opts = {}) {
   }
 
   // 5, How fast did owner earnings compound? Buffett's figure (operating cash less the
-  // maintenance capex), not free cash flow, so a builder's growth spending isn't read as shrinkage.
+  // maintenance capex and stock comp), not free cash flow, so a builder's growth spending isn't read as shrinkage.
   const oe = L.map((x) => ownerEarningsAbs(x, company));
   // Annualize over the span the owner-earnings data actually covers, not the full revenue record:
   // when early years lack a cash-flow statement in the data (a filer captured only from a later
@@ -222,10 +222,13 @@ export function moatReport(company, opts = {}) {
   const oeYears = years.filter((_, i) => oe[i] != null);
   const oeSpan = oeYears.length >= 2 ? oeYears[oeYears.length - 1] - oeYears[0] : span;
   const oeE = avgFirst(oe, 2), oeL = avgLast(oe, 2);
-  const g = oeE != null && oeL != null ? cagr(oeE, oeL, oeSpan) : null;
+  // Four years with a figure, so the two-year averages at each end are different years. On two or
+  // three the ends overlap and the rate collapses toward zero whatever the business did (a record
+  // read after stock comp can carry that few: a year with no stock comp line has no figure).
+  const g = oeYears.length >= 4 && oeE != null && oeL != null ? cagr(oeE, oeL, oeSpan) : null;
   if (g != null) add("Owner earnings growth", `${g >= 0 ? "+" : "−"}${pct(Math.abs(g))}/yr`,
     g >= 0.1 ? "good" : g >= 0 ? "ok" : "warn",
-    `From ${$(oeE)} to ${$(oeL)} a year (two-year averages at each end) over ${oeSpan} years.`);
+    `From ${$(oeE)} to ${$(oeL)} a year${ownerEarningsBasis(company).after ? "" : " before stock comp"} (two-year averages at each end) over ${oeSpan} years.`);
 
   // 6, Resilience: the worst year.
   let wi = -1, wv = Infinity;

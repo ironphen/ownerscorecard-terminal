@@ -4,7 +4,7 @@
 // price), or to the balance sheet. Pure arithmetic on figures the pipeline pulls; the
 // report lays the facts in a row and never grades, the owner judges.
 
-import { ownerEarningsAbs } from "./fundamentals.mjs";
+import { ownerEarningsAbs, ownerEarningsBasis, returnedToOwners } from "./fundamentals.mjs";
 
 // Diluted share counts come straight from each filing, and a stock split restates them: the
 // years a later 10-K still covers are reported on the new basis, while older years (no later
@@ -134,6 +134,9 @@ export function capitalHistory(company) {
       div: L.dividendsPaid != null ? Math.abs(L.dividendsPaid) : 0,
       divPresent: L.dividendsPaid != null, // distinguish "reported zero" from "not in the data"
       bb: L.buybacks != null ? Math.abs(L.buybacks) : 0,
+      // The year's return to owners on the owner-earnings basis: dividends plus the buybacks beyond
+      // the stock comp owner earnings has already charged (returnedToOwners).
+      ret: returnedToOwners(L, company)?.returned ?? 0,
       ni: L.netIncome,
       oe,
       shares: L.sharesDiluted != null && L.sharesDiluted > 0 ? L.sharesDiluted : null,
@@ -168,7 +171,19 @@ export function capitalHistory(company) {
   else character = "a balanced allocator (no single use dominated)";
 
   // ---- the report-card facts ----
-  const oeTotal = per.reduce((a, q) => a + (q.oe || 0), 0);
+  // Returned against owner earnings, over the years that carry an owner-earnings figure. A record
+  // read after stock comp withholds a year with no stock comp line, and that year's payout leaves
+  // the proportion with it: a numerator summed over ten years against a denominator summed over
+  // eight would print a payout that never happened. `oeSpan` names the window where it is shorter
+  // than the section's own.
+  const oePer = per.filter((q) => q.oe != null);
+  const oeTotal = oePer.reduce((a, q) => a + q.oe, 0);
+  const returnedOnOE = oePer.reduce((a, q) => a + q.ret, 0);
+  const oeSpan = oePer.length && oePer.length < per.length ? `${oePer[0].fy}–${oePer[oePer.length - 1].fy}` : null;
+  // Over those same years: the buybacks as paid, and the part of them that went beyond the stock
+  // comp of their years.
+  const bbOnOE = oePer.reduce((a, q) => a + q.bb, 0);
+  const bbBeyond = oePer.reduce((a, q) => a + Math.max(0, q.ret - q.div), 0);
 
   // One split-adjustment basis for the whole section. Build the diluted-share series (the
   // per-year counts plus the latest TTM count as the most-trusted final point) and derive a
@@ -303,12 +318,18 @@ export function capitalHistory(company) {
   // and both are fiscal-year figures — never a TTM end spliced onto a fiscal-year start — so a
   // single noisy year (a working-capital swing, a soft TTM window) cannot drive the answer to
   // zero or flip its sign.
-  const niTotal = per.reduce((a, q) => a + (q.ni || 0), 0);
-  const retainedEarnings = niTotal - returned; // net income kept after dividends and buybacks
+  // The retained earnings are summed over the years that carry an owner-earnings figure (`oePer`),
+  // the same years the growth in owner earnings is read across: where a record read after stock
+  // comp withholds its opening years, ten years of retention set against the growth of the last
+  // seven would understate what each retained dollar added.
+  const niTotal = oePer.reduce((a, q) => a + (q.ni || 0), 0);
+  const retainedEarnings = niTotal - oePer.reduce((a, q) => a + q.div + q.bb, 0); // net income kept after dividends and buybacks
   const oeVals = per.map((q) => q.oe).filter((v) => v != null);
   const oeEarly = oeVals.length ? oeVals.slice(0, 3).reduce((a, b) => a + b, 0) / Math.min(3, oeVals.length) : null;
   const oeRecent = oeVals.length ? oeVals.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, oeVals.length) : null;
-  const incrementalOE = oeVals.length >= 2 && oeEarly != null && oeRecent != null ? oeRecent - oeEarly : null;
+  // Four years with a figure at least, the section's own minimum: on two or three the first-three
+  // and last-three windows are the same years and the growth between them is zero by construction.
+  const incrementalOE = oeVals.length >= 4 && oeEarly != null && oeRecent != null ? oeRecent - oeEarly : null;
   // Only when the company retained a meaningful share of its earnings (at least ~10% of
   // cumulative net income). A near-zero retained base explodes the ratio into a meaningless
   // triple-digit figure for a business that returns almost everything it earns.
@@ -322,8 +343,11 @@ export function capitalHistory(company) {
     debtChange, cashChange, ltInvestChange, character,
     debtStart: H[0].lines.totalDebt ?? null, debtEnd: endL.totalDebt ?? null,
     // report-card facts
-    oeTotal,
-    returnedOfOE: oeTotal > 0 ? returned / oeTotal : null,
+    oeTotal, oeSpan, oeYears: oePer.length, bbOnOE, bbBeyond,
+    // The record carries no stock comp line for its latest year, so every owner-earnings figure in
+    // the section is before stock comp, and the sentences that print one say so.
+    oeBefore: !ownerEarningsBasis(company).after,
+    returnedOfOE: oeTotal > 0 ? returnedOnOE / oeTotal : null,
     avgBuybackPrice, bbSharesPriced, bbSpentPriced, bbPriceUnreliable,
     // The per-year price paid, only when the blended average survived every reliability gate — so the
     // year-to-year range and the heaviest-buyback year (did it buy most at the top?) can be read off.

@@ -48,13 +48,18 @@ const ok = (msg) => console.log(`  ✓ ${msg}`);
 // marketable and sign-flipped a cash-rich name against the grouping table). AAPL: net cash → net
 // debt, matching every surface.
 const GOLDEN = {
-  AAPL: { mode: "owner-earnings", oe: 136683000000, oeNormalized: 104494472092.51096, oeMaint: 134009000000, sbc: 13706000000, gDeliv: 0.00386460187350135, netDebt: 19948000000, shares: 14594180000, eps3: 6.914651365590028, bvps: 7.367320397583146, rev: 466823000000, gRev: 0.06645550690783386, ni: 128930000000 },
+  // Re-pinned 2026-12-18, a CONSTRUCTION change by owner ruling, not a data refresh: every
+  // owner-earnings base is now after stock comp (oe and oeMaint each fall by exactly the `sbc`
+  // beside them; oeNormalized and gDeliv follow the after-stock-comp margin and series), and
+  // gDelivGross, the delivered rate with stock comp added back, reproduces the old gDeliv to the
+  // last digit on all four US pins. The two Japanese pins carry no stock comp line and do not move.
+  AAPL: { mode: "owner-earnings", oe: 122977000000, oeNormalized: 95741187107.45819, oeMaint: 120303000000, sbc: 13706000000, gDeliv: -0.005959914981408021, gDelivGross: 0.00386460187350135, netDebt: 19948000000, shares: 14594180000, eps3: 6.914651365590028, bvps: 7.367320397583146, rev: 466823000000, gRev: 0.06645550690783386, ni: 128930000000 },
   // Re-pinned 2026-07-29: Coca-Cola's Q2-2026 10-Q (quarter ended 2026-07-03) merged same-day via
   // the fresh-filing pipeline (310 facts, 295 comparatives agreed), advancing the TTM one quarter.
-  KO: { mode: "owner-earnings", oe: 14297000000, oeNormalized: 9885434569.217644, oeMaint: 15292000000, sbc: 266000000, gDeliv: -0.12679835295624164, netDebt: 29966000000, shares: 4302549243, eps3: 2.669115296863553, bvps: 8.401995644515624, rev: 50129000000, gRev: 0.07457823127133056, ni: 14316000000 },
-  BX: { mode: "owner-earnings", oe: 4425155000, oeNormalized: 3774810363.4847608, oeMaint: 4429286000, sbc: 1535125000, gDeliv: -0.05961989346439878, netDebt: 10960020000, shares: 742879807, eps3: 3.2246589252088795, bvps: 11.268000450576253, rev: 14778402000, gRev: 0.07857203004397029, ni: 3054091000 },
-  SD: { mode: "owner-earnings", oe: 26504000, oeNormalized: 59420333.333333336, oeMaint: 40957000, sbc: 2796000, gDeliv: -0.20170296212102345, netDebt: -102749000, shares: 36918259, eps3: 1.7520327813941605, bvps: 14.246879843385898, rev: 163530000, gRev: 0.0029921570764133154, ni: 75824000 },
-  7203: { mode: "owner-earnings", oe: 3324728000000, oeNormalized: 2652442044348.3223, oeMaint: 3324728000000, sbc: 0, gDeliv: 0.06139201436355113, netDebt: -15929150000000, shares: 15794987000, eps3: 286.127005570396, bvps: 2527.3116084236094, gRev: 0.13982150393681048, ni: 3848098000000 },
+  KO: { mode: "owner-earnings", oe: 14031000000, oeNormalized: 9529758697.212517, oeMaint: 15026000000, sbc: 266000000, gDeliv: -0.12984268003767463, gDelivGross: -0.12679835295624164, netDebt: 29966000000, shares: 4302549243, eps3: 2.669115296863553, bvps: 8.401995644515624, rev: 50129000000, gRev: 0.07457823127133056, ni: 14316000000 },
+  BX: { mode: "owner-earnings", oe: 2890030000, oeNormalized: 2726044697.927605, oeMaint: 2894161000, sbc: 1535125000, gDeliv: -0.11442230928160024, gDelivGross: -0.05961989346439878, netDebt: 10960020000, shares: 742879807, eps3: 3.2246589252088795, bvps: 11.268000450576253, rev: 14778402000, gRev: 0.07857203004397029, ni: 3054091000 },
+  SD: { mode: "owner-earnings", oe: 23708000, oeNormalized: 57072666.666666664, oeMaint: 38161000, sbc: 2796000, gDeliv: -0.21074044224349509, gDelivGross: -0.20170296212102345, netDebt: -102749000, shares: 36918259, eps3: 1.7520327813941605, bvps: 14.246879843385898, rev: 163530000, gRev: 0.0029921570764133154, ni: 75824000 },
+  7203: { mode: "owner-earnings", oe: 3324728000000, oeNormalized: 2652442044348.3223, oeMaint: 3324728000000, sbc: 0, gDeliv: 0.06139201436355113, gDelivGross: null, netDebt: -15929150000000, shares: 15794987000, eps3: 286.127005570396, bvps: 2527.3116084236094, gRev: 0.13982150393681048, ni: 3848098000000 },
   // Sony eps3 re-pinned 2026-07-18: the old 96.77 was computed on a history whose FY2025 netIncome
   // was the −¥326.9bn total INCLUDING the SFGI spin-off distribution loss — the exact figure the
   // continuing-ops concept fix removes. The refetched history (continuing-ops attributable, with

@@ -8,7 +8,7 @@
 // target: it shows the owner-earnings growth a price implies, set against the record.
 import { classify, financialKind, financialSubtype } from "../lib/archetype.mjs";
 import { moatReport } from "../lib/durability.mjs";
-import { fmtMoney, currencySymbol, netDebtOf, maintenanceCapex, maintenanceCapexFor, ownerEarningsAbs, debtReliable } from "../lib/fundamentals.mjs";
+import { fmtMoney, currencySymbol, netDebtOf, maintenanceCapex, maintenanceCapexFor, ownerEarningsAbs, ownerEarningsBeforeStockComp, ownerEarningsBasis, stockCompOf, debtReliable } from "../lib/fundamentals.mjs";
 import { tangibleEquity } from "../lib/financials.mjs";
 
 import { earningsPower } from "../lib/normalize.mjs";
@@ -87,7 +87,20 @@ const dilutedCount = L.sharesDiluted ?? co.lines?.sharesDiluted ?? null;
 const overhangPct = sfv && dilutedCount && dilutedCount / sfv.val > 1.03
   ? Math.round((dilutedCount / sfv.val - 1) * 100) : null;
 const cfo = L.cashFromOps, capex = L.capex;
-const ownerEarnings = cfo != null && capex != null ? cfo - Math.abs(capex) : null;
+// STOCK COMP IS AN EXPENSE IN THE BASE, BY DEFAULT (owner ruling, 2026-12-18): every base this tool
+// can run on (the latest year, the through-cycle figure, the steady-state figure) is after stock
+// comp, like every owner-earnings figure on the page above it, and one switch adds it back. The
+// switch moves the delivered comparisons with it, onto a series that also adds it back, so a base
+// is never set against a record on the other footing. A record that carries no stock comp line
+// for its latest year (ownerEarningsBasis) deducts nothing, offers no switch, and says so.
+const oeBasis = ownerEarningsBasis(co);
+const sbcLatest = oeBasis.after ? (stockCompOf(L) ?? stockCompOf(co.lines) ?? 0) : 0;
+// A year's stock comp on this record's footing: the filed figure, null where an after-stock-comp
+// record lacks the year's line (the year is withheld, never read before stock comp), zero on a
+// record read before stock comp.
+const sbcOfYear = (l) => (oeBasis.after ? stockCompOf(l) : 0);
+const ownerEarningsGross = cfo != null && capex != null ? cfo - Math.abs(capex) : null;
+const ownerEarnings = ownerEarningsGross != null ? ownerEarningsGross - sbcLatest : null;
 // ONE net-debt definition on every surface (sweep #1, extended here 2026-07-19): the compare
 // card, the grouping table and the company entry all net against cash + short-term investments
 // only (netDebtOf) — this page's solver and prose must quote the same figure, or the two DCFs a
@@ -114,9 +127,10 @@ const eps3Span = niH3.length >= 2 ? `’${String(niH3[0].fy).slice(-2)}–’${S
 const bvps = L.stockholdersEquity != null && shares ? L.stockholdersEquity / shares : null;
 
 // An honest base, on demand: a 3-year average of owner earnings (Graham's normalization,
-// to avoid anchoring on one noisy year) and the latest stock comp (so it can be treated as
-// the expense Munger insisted it is). Both are toggles in the tool.
-const oeHist = (co.history || []).map((h) => (h.lines.cashFromOps != null && h.lines.capex != null ? h.lines.cashFromOps - Math.abs(h.lines.capex) : null));
+// to avoid anchoring on one noisy year). The per-year series is after stock comp, like the base.
+const fcfNetOf = (l) => { const sc = sbcOfYear(l); return l.cashFromOps != null && l.capex != null && sc != null ? l.cashFromOps - Math.abs(l.capex) - sc : null; };
+const fcfGrossOf = (l) => (l.cashFromOps != null && l.capex != null ? l.cashFromOps - Math.abs(l.capex) : null);
+const oeHist = (co.history || []).map((h) => fcfNetOf(h.lines));
 const oe3vals = [...oeHist].reverse().filter((v) => v != null).slice(0, 3);
 const oe3 = oe3vals.length >= 2 ? oe3vals.reduce((a, b) => a + b, 0) / oe3vals.length : ownerEarnings;
 // The normalized base, Graham's through-cycle figure: the average owner-earnings margin of the
@@ -128,7 +142,6 @@ const oeNormalized = ep?.normOE ?? oe3;
 // own through-cycle median, so a price typed on a peak year is flagged as one. Only when the
 // normalization is stable (a positive, meaningful through-cycle figure).
 const cycleRead = ep && ep.normOE != null && ep.cyclePos && !ep.normUnstable && !ep.structuralBreak ? ep.cyclePos : null;
-const sbcLatest = L.stockBasedComp ?? co.lines?.stockBasedComp ?? 0;
 // Steady-state owner earnings: Buffett's definition subtracts maintenance capex, not total
 // capex. For a business in a build-out (the AI capex wave most of all) total capex understates
 // the cash it would throw off at rest, so we offer a base that swaps capex for depreciation,
@@ -138,9 +151,9 @@ const dep = L.depreciation;
 // the owner-earnings bridge uses, so the steady-state lens here and the bridge never disagree. It
 // carves growth capex out only for a business spending above depreciation while it grows.
 const maintCx = maintenanceCapex(co);
-const ownerEarningsMaint = cfo != null && maintCx != null ? cfo - maintCx : null;
+const ownerEarningsMaint = cfo != null && maintCx != null ? cfo - maintCx - sbcLatest : null;
 // The steady-state history reads the SAME per-year maintenance definition the whole site reads
-// (ownerEarningsAbs = CFO − maintenanceCapexFor), never raw depreciation — a third quiet variant
+// (ownerEarningsAbs = CFO − maintenanceCapexFor − stock comp), never raw depreciation — a third quiet variant
 // of "owner earnings" was exactly the mixing the 1986 appendix was written against. Where a year
 // can't support the maintenance estimate, the year is withheld from the average, never blended.
 const oeHistMaint = (co.history || []).map((h) => ownerEarningsAbs(h.lines, company));
@@ -330,10 +343,11 @@ const dValue = oeGrowth != null ? `${oeGrowth.replace("/yr", "")}/yr`
 // a free-cash-flow implied requirement — the exact bias the 1986 appendix was written against).
 // Both families are computed here and swapped client-side with the Steady-state toggle; each is
 // internally consistent, and neither ever borrows the other's years.
-const oeFcfPts = (co.history || [])
+const ptsOf = (f) => (co.history || [])
   .filter((h) => h?.lines?.revenue != null)
-  .map((h) => ({ fy: h.fy, v: h.lines.cashFromOps != null && h.lines.capex != null ? h.lines.cashFromOps - Math.abs(h.lines.capex) : null }))
+  .map((h) => ({ fy: h.fy, v: f(h.lines) }))
   .filter((p) => p.v != null);
+const oeFcfPts = ptsOf(fcfNetOf);
 const famOf = (pts) => {
   const gFull = deliveredOe(pts);
   const g5 = pts.length > 5 ? deliveredOe(pts.slice(-5)) : null;
@@ -365,7 +379,8 @@ const famOf = (pts) => {
   // The single rate comparisons run against: the full-record read where it exists, else the
   // recent five-point window, else the turnaround run. One number per family, stated on the row.
   const gCmp = gFull ?? g5 ?? recent?.g ?? null;
-  return { gCmp, wins, label, value, spark: sparkWin(pts.map((p) => p.v), 7, null) };
+  const range5 = g5 != null ? `${yy(pts[pts.length - 5].fy)}→${yy(pts[pts.length - 1].fy)}` : null;
+  return { gCmp, g5, range5, wins, label, value, spark: sparkWin(pts.map((p) => p.v), 7, null) };
 };
 const famTotal = famOf(oeFcfPts);
 // The maintenance family keeps the durability card's own figure where it exists (same
@@ -378,11 +393,22 @@ const maintFullG = (() => {
 })();
 const famMaint = {
   gCmp: maintFullG ?? gDeliv5 ?? recentOe?.g ?? null,
+  g5: gDeliv5,
+  range5,
   wins: oeWins,
   label: dLabel,
   value: dValue,
   spark: oeWin,
 };
+// The same two families with stock comp added back, for the switch: the base and the record it is
+// compared with move together. Only where there is stock comp to add back.
+const sbcSwitch = oeBasis.after && sbcLatest > 0;
+const famTotalGross = sbcSwitch ? famOf(ptsOf(fcfGrossOf)) : null;
+const famMaintGross = sbcSwitch ? famOf(ptsOf((l) => ownerEarningsBeforeStockComp(l, company))) : null;
+const grossLabel = (f) => f.label.replace("Owner-earnings growth", "Growth before stock comp");
+// The recent five-point window, once per family like the full-record row under it: the row that
+// shows is always the one on the base's own capital spending and stock comp treatment.
+const fiveLabel = (f, gross) => `${gross ? "Growth before stock comp" : "Owner-earnings growth"} · ${f.range5 ?? "5 yr"}`;
 const name = co.name || co.ticker;
 const pctS = (v, dp = 0) => (v == null ? "—" : `${v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(dp)}%`);
 // The risk-free anchor for Graham's bond test, fetched on the daily refresh (public-domain
@@ -512,6 +538,8 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
             not for a food company whose owner earnings are merely untagged. */}
         {ownerEarnings == null ? (
           <p class="intro">{profitableNeg ? <>{name} is <b>profitable</b>, but its</> : <>The</>} owner-earnings base <b>could not be formed</b> from this filing&rsquo;s tagged data (operating cash flow or capital spending is missing). A price is read as the margin it requires instead.</p>
+        ) : sbcLatest > 0 && ownerEarningsGross > 0 ? (
+          <p class="intro">Operating cash covers capital spending by {$(ownerEarningsGross)}, and stock comp was {$(sbcLatest)}: owner earnings are <b>negative</b>, so there is no base for a reverse-DCF. A price is read as the future margin it requires instead.</p>
         ) : offerMaint || (cfo != null && capex != null && Math.abs(capex) > cfo) ? (
           <p class="intro">{name} is <b>profitable</b>, but owner earnings are <b>negative</b> this year: capital spending runs above operating cash. A price is read as the steady-state margin it requires instead.</p>
         ) : (
@@ -544,7 +572,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       <p class="note">Not run: a reverse-DCF needs positive owner earnings, or at least revenue, as its base.</p>
     )
   ) : (
-    <div id="valBox" data-oe={ownerEarnings} data-oe3={oeNormalized ?? ""} data-oemaint={ownerEarningsMaint ?? ""} data-oemaint3={oe3Maint ?? ""} data-sbc={sbcLatest ?? ""} data-gdeliv-total={famTotal.gCmp ?? ""} data-gdeliv-maint={famMaint.gCmp ?? ""} data-netdebt={balanceOk ? netDebt : ""} data-balanceok={balanceOk ? "1" : "0"} data-shares={shares} data-haveshares={haveShares ? "1" : "0"} data-name={name} data-ticker={co.ticker} data-eps3={eps3 ?? ""} data-bvps={bvps ?? ""} data-rev={rev ?? ""} data-grev={gRevRaw ?? ""} data-ni={niNow ?? ""} data-sym={sym} data-bonddefault={bondDefault ?? ""} data-bondname={bondName} data-bondasof={bondAsOf ?? ""} data-oewins-total={famTotal.wins ? JSON.stringify(famTotal.wins) : ""} data-oewins-maint={famMaint.wins ? JSON.stringify(famMaint.wins) : ""}>
+    <div id="valBox" data-oe={ownerEarnings} data-oe3={oeNormalized ?? ""} data-oemaint={ownerEarningsMaint ?? ""} data-oemaint3={oe3Maint ?? ""} data-sbc={sbcSwitch ? sbcLatest : ""} data-sbcgap={!oeBasis.after ? oeBasis.gap : ""} data-gdeliv-total={famTotal.gCmp ?? ""} data-gdeliv-maint={famMaint.gCmp ?? ""} data-gdeliv-total-gross={famTotalGross?.gCmp ?? ""} data-gdeliv-maint-gross={famMaintGross?.gCmp ?? ""} data-oewins-total-gross={famTotalGross?.wins ? JSON.stringify(famTotalGross.wins) : ""} data-oewins-maint-gross={famMaintGross?.wins ? JSON.stringify(famMaintGross.wins) : ""} data-netdebt={balanceOk ? netDebt : ""} data-balanceok={balanceOk ? "1" : "0"} data-shares={shares} data-haveshares={haveShares ? "1" : "0"} data-name={name} data-ticker={co.ticker} data-eps3={eps3 ?? ""} data-bvps={bvps ?? ""} data-rev={rev ?? ""} data-grev={gRevRaw ?? ""} data-ni={niNow ?? ""} data-sym={sym} data-bonddefault={bondDefault ?? ""} data-bondname={bondName} data-bondasof={bondAsOf ?? ""} data-oewins-total={famTotal.wins ? JSON.stringify(famTotal.wins) : ""} data-oewins-maint={famMaint.wins ? JSON.stringify(famMaint.wins) : ""}>
 
       {/* The banner states WHY the base opens normalized, and the reason must match the record:
           a build-out (negative latest on total capex), a trough (negative latest), or a PEAK
@@ -589,7 +617,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       <div class="bases" role="group" aria-label="Adjust the owner-earnings base">
         <span class="basesLbl">Base</span>
         <label class="tog"><input type="checkbox" id="oeNorm" checked={defaultNorm} /> Normalize · through-cycle{oeNormalized != null ? <> (<b>{$(oeNormalized)}</b>)</> : null}</label>
-        <label class="tog"><input type="checkbox" id="oeSbc" /> Net of stock comp{sbcLatest > 0 ? <> (−<b>{$(sbcLatest)}</b>{co.ttm?.lines?.stockBasedComp != null ? " TTM" : ""})</> : null}</label>
+        {sbcSwitch ? <label class="tog"><input type="checkbox" id="oeSbc" /> Add back stock comp (+<b>{$(sbcLatest)}</b>{co.ttm?.lines?.stockBasedComp != null ? " TTM" : ""})</label> : null}
         {offerMaint ? <label class="tog"><input type="checkbox" id="oeMaint" checked={defaultMaint} /> Steady-state · maintenance capex{ownerEarningsMaint != null ? <> (<b>{$(ownerEarningsMaint)}</b>)</> : null}</label> : null}
       </div>
       <p class="baseUsed" id="baseUsed" aria-live="polite">—</p>
@@ -622,12 +650,17 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
 
       <div class="compare">
         <div class="cmp"><span class="cl">Implied by the price</span><span class="cv hot" id="impG">—</span></div>
-        {gDeliv5 != null ? <div class="cmp"><span class="cl">Owner-earnings growth · {range5 ?? "5 yr"}</span><span class="cv">{gFmt(gDeliv5)}</span></div> : null}
-        {/* The delivered row, once per capex family: the Steady-state toggle decides which one
-            shows, so the label, the rate, and the sparkline always share the base's own capex
-            treatment — never a maintenance-based number beside a free-cash-flow base. */}
-        <div class="cmp famRow" data-fam="total" hidden={defaultMaint}><span class="cl">{famTotal.label}</span><span class="cv">{famTotal.value}</span>{famTotal.spark ? <Sparkline series={famTotal.spark} klass="cmpSpark" /> : null}</div>
-        <div class="cmp famRow" data-fam="maint" hidden={!defaultMaint}><span class="cl">{famMaint.label}</span><span class="cv">{famMaint.value}</span>{famMaint.spark ? <Sparkline series={famMaint.spark} klass="cmpSpark" /> : null}</div>
+        {/* The delivered rows, once per family: the Steady-state toggle and the stock comp switch
+            decide which pair shows, so the labels, the rates, and the sparkline always share the
+            base's own treatment — never a maintenance-based number beside a free-cash-flow base. */}
+        {famTotal.g5 != null ? <div class="cmp famRow" data-fam="total" data-sbc="net" hidden={defaultMaint}><span class="cl">{fiveLabel(famTotal)}</span><span class="cv">{gFmt(famTotal.g5)}</span></div> : null}
+        {famMaint.g5 != null ? <div class="cmp famRow" data-fam="maint" data-sbc="net" hidden={!defaultMaint}><span class="cl">{fiveLabel(famMaint)}</span><span class="cv">{gFmt(famMaint.g5)}</span></div> : null}
+        {famTotalGross?.g5 != null ? <div class="cmp famRow" data-fam="total" data-sbc="gross" hidden><span class="cl">{fiveLabel(famTotalGross, true)}</span><span class="cv">{gFmt(famTotalGross.g5)}</span></div> : null}
+        {famMaintGross?.g5 != null ? <div class="cmp famRow" data-fam="maint" data-sbc="gross" hidden><span class="cl">{fiveLabel(famMaintGross, true)}</span><span class="cv">{gFmt(famMaintGross.g5)}</span></div> : null}
+        <div class="cmp famRow" data-fam="total" data-sbc="net" hidden={defaultMaint}><span class="cl">{famTotal.label}</span><span class="cv">{famTotal.value}</span>{famTotal.spark ? <Sparkline series={famTotal.spark} klass="cmpSpark" /> : null}</div>
+        <div class="cmp famRow" data-fam="maint" data-sbc="net" hidden={!defaultMaint}><span class="cl">{famMaint.label}</span><span class="cv">{famMaint.value}</span>{famMaint.spark ? <Sparkline series={famMaint.spark} klass="cmpSpark" /> : null}</div>
+        {famTotalGross ? <div class="cmp famRow" data-fam="total" data-sbc="gross" hidden><span class="cl">{grossLabel(famTotalGross)}</span><span class="cv">{famTotalGross.value}</span>{famTotalGross.spark ? <Sparkline series={famTotalGross.spark} klass="cmpSpark" /> : null}</div> : null}
+        {famMaintGross ? <div class="cmp famRow" data-fam="maint" data-sbc="gross" hidden><span class="cl">{grossLabel(famMaintGross)}</span><span class="cv">{famMaintGross.value}</span>{famMaintGross.spark ? <Sparkline series={famMaintGross.spark} klass="cmpSpark" /> : null}</div> : null}
         {/* "Multiple paid" removed: the exact reciprocal of the owner-earnings yield two cells
             away, and the multiple survives in the schedule-location prose and the ops line —
             each redundant readout dilutes the one comparison that carries the tool. Its slot
@@ -686,7 +719,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       </div>
 
       <p class="foot">
-        {offerMaint ? "Free cash flow" : "Owner earnings"} {$(ownerEarnings)} {haveShares
+        {offerMaint ? (sbcSwitch ? "Free cash flow after stock comp" : "Free cash flow") : "Owner earnings"} {$(ownerEarnings)} {haveShares
           ? (sfv
             ? `on ${(shares / 1e6).toFixed(0)}M shares outstanding${
                 sfv.basis === "cover" ? `, per the ${sfv.form || "filing"} cover, as of ${sfv.asOf}`
@@ -694,7 +727,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
                 : ` (a weighted ${sfv.basis}, the only count this filer tags)`}`
             : `on ${(shares / 1e6).toFixed(0)}M diluted shares`)
           : "on the share count you enter above"}; {!balanceOk ? "net debt is not read, the record's debt line does not account for its interest bill" : netDebt >= 0 ? `net debt ${$(netDebt)}` : `net cash ${$(-netDebt)}`}.{overhangPct != null ? ` The if-converted diluted count is ${(dilutedCount / 1e6).toFixed(0)}M, ${overhangPct}% above the shares outstanding: the dilution overhang (convertibles, options) a buyer inherits.` : ""}
-        {defaultNorm ? <>The base opens on the through-cycle figure (the latest year sits {cycleRead === "above" ? "above" : "off"} the record&rsquo;s own median); clear <b>Normalize</b> to use the year as filed.</> : defaultMaint ? <>The base opens on the steady-state figure (the latest year is negative on total capex); clear <b>Steady-state</b> to use the year as filed.</> : <>The base is the latest year by default; <b>Normalize</b> values it on the through-cycle median owner-earnings margin.</>} <b>Net of stock comp</b> deducts stock-based compensation from the base.{offerMaint ? (<> Capex ({$(Math.abs(capex))}) runs above depreciation ({$(dep)}); <b>Steady-state</b> swaps total capex for maintenance capex (≈ depreciation), a base of about {$(ownerEarningsMaint)}.</>) : null}
+        {defaultNorm ? <>The base opens on the through-cycle figure (the latest year sits {cycleRead === "above" ? "above" : "off"} the record&rsquo;s own median); clear <b>Normalize</b> to use the year as filed.</> : defaultMaint ? <>The base opens on the steady-state figure (the latest year is negative on total capex); clear <b>Steady-state</b> to use the year as filed.</> : <>The base is the latest year by default; <b>Normalize</b> values it on the through-cycle median owner-earnings margin.</>} {sbcSwitch ? <>Every base is after stock comp ({$(sbcLatest)}); <b>Add back stock comp</b> reads the base, and the delivered record beside it, before it.</> : !oeBasis.after ? <>The base is before stock comp: {oeBasis.gap}.</> : null}{offerMaint ? (<> Capex ({$(Math.abs(capex))}) runs above depreciation ({$(dep)}); <b>Steady-state</b> swaps total capex for maintenance capex (≈ depreciation), a base of about {$(ownerEarningsMaint)}.</>) : null}
       </p>
     </div>
   )}
@@ -837,19 +870,29 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
     const SYM = box.dataset.sym || "$";
     const OE3 = parseFloat(box.dataset.oe3), SBC = parseFloat(box.dataset.sbc) || 0;
     const OEM = parseFloat(box.dataset.oemaint), OEM3 = parseFloat(box.dataset.oemaint3);
-    // Two delivered/window families, one per capex treatment; the Steady-state toggle picks the
-    // one the base actually runs on, so every comparison on the page shares the base's own
-    // definition. Net-of-stock-comp has no per-year series here, so with SBC on the comparisons
-    // are WITHHELD rather than run gross-vs-net (a mixed comparison is a quiet wrong number).
-    const GD_T = parseFloat(box.dataset.gdelivTotal), GD_M = parseFloat(box.dataset.gdelivMaint);
-    let WINS_T = null, WINS_M = null;
-    try { WINS_T = JSON.parse(box.dataset.oewinsTotal || "null"); } catch (e) {}
-    try { WINS_M = JSON.parse(box.dataset.oewinsMaint || "null"); } catch (e) {}
+    // Four delivered/window families: one per capex treatment, each after stock comp (the base's
+    // resting state) and with it added back. The Steady-state toggle and the stock comp switch
+    // pick the one the base actually runs on, so every comparison on the page shares the base's
+    // own definition and a base is never set against a record on the other footing.
+    const GD_FAM = {
+      total: parseFloat(box.dataset.gdelivTotal), maint: parseFloat(box.dataset.gdelivMaint),
+      totalGross: parseFloat(box.dataset.gdelivTotalGross), maintGross: parseFloat(box.dataset.gdelivMaintGross),
+    };
+    const WINS_FAM = {};
+    for (const [k, a] of [["total", "oewinsTotal"], ["maint", "oewinsMaint"], ["totalGross", "oewinsTotalGross"], ["maintGross", "oewinsMaintGross"]]) {
+      try { WINS_FAM[k] = JSON.parse(box.dataset[a] || "null"); } catch (e) { WINS_FAM[k] = null; }
+    }
     const famMaintOn = () => { const el = document.getElementById("oeMaint"); return !!(el && el.checked); };
-    const sbcOn = () => { const el = document.getElementById("oeSbc"); return !!(el && el.checked && SBC > 0); };
-    const famG = () => (sbcOn() ? NaN : famMaintOn() ? GD_M : GD_T);
-    const famWins = () => (sbcOn() ? null : famMaintOn() ? WINS_M : WINS_T);
-    const famRows = () => document.querySelectorAll(".famRow").forEach((el) => { el.hidden = (el.dataset.fam === "maint") !== famMaintOn(); });
+    // The switch ADDS stock comp back: unchecked, the base expenses it.
+    const sbcBack = () => { const el = document.getElementById("oeSbc"); return !!(el && el.checked && SBC > 0); };
+    const famKey = () => (famMaintOn() ? "maint" : "total") + (sbcBack() ? "Gross" : "");
+    const famG = () => GD_FAM[famKey()];
+    const famWins = () => WINS_FAM[famKey()];
+    const famRows = () => {
+      document.querySelectorAll(".famRow").forEach((el) => {
+        el.hidden = (el.dataset.fam === "maint") !== famMaintOn() || (el.dataset.sbc === "gross") !== sbcBack();
+      });
+    };
     const px = document.getElementById("px");
     // When the filing's share count is missing (Up-C / multi-class filers), the reader supplies it
     // in millions; otherwise SH comes straight from the record. Market cap can't be formed without it.
@@ -875,7 +918,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
 
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     const pcs = (v) => (v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(1) + "%";
-    const usd = (v) => { const a = Math.abs(v); const s = a >= 1e12 ? SYM + (a / 1e12).toFixed(2) + "T" : a >= 1e9 ? SYM + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? SYM + Math.round(a / 1e6) + "M" : SYM + Math.round(a); return v < 0 ? "(" + s + ")" : s; };
+    const usd = (v) => { const a = Math.abs(v); const s = a >= 1e12 ? SYM + (a / 1e12).toFixed(2) + "T" : a >= 1e9 ? SYM + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? SYM + Math.round(a / 1e6) + "M" : a >= 1e3 ? SYM + Math.round(a / 1e3) + "K" : SYM + Math.round(a); return v < 0 ? "(" + s + ")" : s; };
 
     // The multiples schedule, the page's centerpiece: what a growth belief costs, in owner-earnings
     // multiples — growth beliefs down, discount rates across, the horizon and terminal rate following
@@ -923,13 +966,13 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
 
     // The base the whole tool runs on, made honest by the toggles: a 3-year average instead of
     // one noisy year; the steady-state base that subtracts maintenance capex (≈ depreciation)
-    // instead of total capex, for a business mid-build-out; and/or net of the stock comp that
-    // is a real cost to owners.
+    // instead of total capex, for a business mid-build-out. Every one of them is after the stock
+    // comp that is a real cost to owners; the switch adds the latest year's back.
     function effOE() {
       const maint = oeMaint && oeMaint.checked && !isNaN(OEM);
       const norm = oeNorm && oeNorm.checked;
       let base = maint ? ((norm && OEM3 > 0) ? OEM3 : OEM) : ((norm && OE3 > 0) ? OE3 : OE);
-      if (oeSbc && oeSbc.checked && SBC > 0) base -= SBC;
+      if (sbcBack()) base += SBC;
       return base;
     }
 
@@ -1001,11 +1044,11 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       const SH = curSH();
 
       // Name the figure the model is actually running on, and update it as the toggles change, so
-      // "Normalize" / "Steady-state" / "Net of stock comp" are never a black box: you see the number.
+      // "Normalize" / "Steady-state" / "Add back stock comp" are never a black box: you see the number.
       if (baseUsed) {
         const maint = oeMaint && oeMaint.checked && !isNaN(OEM);
         const norm = oeNorm && oeNorm.checked;
-        const sbc = oeSbc && oeSbc.checked && SBC > 0;
+        const back = sbcBack();
         // The base's honest name. Where maintenance capex diverges from total (the Steady-state
         // toggle exists exactly then), the unchecked base is operating cash less ALL capex — the
         // library's free cash flow, not Buffett's owner earnings; the record table above shows the
@@ -1016,19 +1059,20 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
         const kind = maint
           ? (norm ? "steady-state owner earnings, 3-year average" : "steady-state owner earnings (maintenance capex)")
           : (norm
-            ? (diverges ? "through-cycle (normalized) free cash flow, after all capital spending" : "through-cycle (normalized) owner earnings")
-            : (diverges ? "latest-year free cash flow, after all capital spending" : "latest-year owner earnings"));
-        // Material stock comp is named even with the toggle OFF: operating cash adds it back, so
-        // the unchecked box is the flattering default, and the flattering default does not get
-        // to be silent (Buffett, 1998: if options aren't compensation, what are they?). The
-        // exact-dollar "includes" claim is true only for a latest-year base — an averaged or
-        // normalized base embeds averaged SBC, so those get the looser (and true) wording.
-        const sbcClause = sbc ? ", net of " + usd(SBC) + " stock comp"
-          : (base > 0 && SBC > 0.05 * base
-            ? (norm
-              ? "; stock comp (" + usd(SBC) + " last year) is added back in the cash flow behind this base — the toggle above expenses it"
-              : "; includes " + usd(SBC) + " of stock comp the cash flow adds back — the toggle above expenses it")
-            : "");
+            ? (diverges ? "through-cycle (normalized) free cash flow" : "through-cycle (normalized) owner earnings")
+            : (diverges ? "latest-year free cash flow" : "latest-year owner earnings"));
+        // The stock comp footing is named in both states (Buffett, 1998: if options aren't
+        // compensation, what are they?). The exact-dollar "after" claim is true only for a
+        // latest-year base: an averaged or normalized base is after each of its own years' stock
+        // comp, so those get the looser (and true) wording. With the switch on, the latest year's
+        // figure is what was added.
+        const after = [];
+        if (diverges && !maint) after.push("all capital spending");
+        if (SBC > 0 && !back) after.push(norm ? "stock comp" : usd(SBC) + " of stock comp");
+        const SBCGAP = box.dataset.sbcgap || "";
+        const sbcClause = (after.length ? ", after " + after.join(" and ") : "")
+          + (back ? ", with " + usd(SBC) + " of stock comp added back" : "")
+          + (SBCGAP ? "; before stock comp, " + SBCGAP : "");
         baseUsed.innerHTML = "Base in use: <b>" + usd(base) + "</b>" + (SH > 0 && isFinite(base / SH) ? " · <b>" + SYM + (base / SH).toFixed(2) + "</b>/share" : "") + ", " + kind + sbcClause + ".";
       }
 
@@ -1111,12 +1155,9 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       // damning; no adjective attached.
       if (baseRates) {
         const WINS = famWins();
-        if (sbcOn() && baseRates) {
-          baseRates.hidden = false;
-          baseRates.textContent = "With the base net of stock comp, the delivered comparisons are withheld: the record's series is gross of stock comp.";
-        } else if (WINS && WINS.length >= 3 && !res.cap && isFinite(res.g)) {
+        if (WINS && WINS.length >= 3 && !res.cap && isFinite(res.g)) {
           const k = WINS.filter((w) => w > res.g).length;
-          baseRates.textContent = `Across its filed record, ${NAME} grew owner earnings above ${pcs(res.g)}/yr in ${k} of its ${WINS.length} rolling five-year windows.`;
+          baseRates.textContent = `Across its filed record, ${NAME} grew owner earnings${sbcBack() ? ", before stock comp," : ""} above ${pcs(res.g)}/yr in ${k} of its ${WINS.length} rolling five-year windows.`;
           baseRates.hidden = false;
         } else baseRates.hidden = true;
       }
@@ -1260,7 +1301,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
 
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     const pcs = (v) => (v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(0) + "%";
-    const usd = (v) => { const a = Math.abs(v); const s = a >= 1e12 ? SYM + (a / 1e12).toFixed(2) + "T" : a >= 1e9 ? SYM + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? SYM + Math.round(a / 1e6) + "M" : SYM + Math.round(a); return v < 0 ? "(" + s + ")" : s; };
+    const usd = (v) => { const a = Math.abs(v); const s = a >= 1e12 ? SYM + (a / 1e12).toFixed(2) + "T" : a >= 1e9 ? SYM + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? SYM + Math.round(a / 1e6) + "M" : a >= 1e3 ? SYM + Math.round(a / 1e3) + "K" : SYM + Math.round(a); return v < 0 ? "(" + s + ")" : s; };
     function setURL(v) { try { const u = new URL(location.href); v ? u.searchParams.set("px", v) : u.searchParams.delete("px"); history.replaceState(null, "", u); } catch (e) {} }
 
     function update() {

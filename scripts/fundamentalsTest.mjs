@@ -6,7 +6,7 @@
 // unknowns rather than virtues, and the loss/turn branches. Run with `npm test`.
 import { instantMap, quarterFlowMap, quarterSeries, latestObservation, quarterPayables } from "./fetchFundamentals.mjs";
 import { splitFactorsByFy, capitalHistory } from "../src/lib/capital.mjs";
-import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, freeCashFlowAbs, leverage, roic, roicValue, roicOfRecord, debtReliable, debtUnrecorded, debtUnknownAtYearEnd, debtTrusted, debtCaveat } from "../src/lib/fundamentals.mjs";
+import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, ownerEarningsBeforeStockComp, ownerEarningsBasis, ownerEarningsMargin, ownerEarningsBridgeFor, returnedToOwners, stockCompOf, freeCashFlowAbs, leverage, roic, roicValue, roicOfRecord, debtReliable, debtUnrecorded, debtUnknownAtYearEnd, debtTrusted, debtCaveat } from "../src/lib/fundamentals.mjs";
 import { grahamTests } from "../src/lib/graham.mjs";
 import { valuationModel } from "../src/lib/valuationInputs.mjs";
 import { currentPosition } from "../src/lib/currentPosition.mjs";
@@ -116,6 +116,105 @@ check("quarterSeries: year-ago Q2 present for momentum", qs.some((q) => q.end ==
   check("capitalAllocation: payout > 1 reads 'Returned more than it generated'",
     a3.value === "125%" && a3.label === "Returned more than it generated" && /\$70 in dividends and \$30 in buybacks/.test(a3.note),
     a3);
+}
+
+// OWNER EARNINGS ARE AFTER STOCK COMP (owner ruling, 2026-12-18): operating cash − maintenance capex
+// − stock comp, on one basis per record. The record's latest fiscal year decides the basis; a year
+// that cannot be read on it is withheld rather than printed on the other one.
+{
+  const yr = (fy, sbc, extra = {}) => ({ fy, lines: { revenue: 1000, netIncome: 60, cashFromOps: 100, capex: -20, depreciation: 20, ...(sbc === undefined ? {} : { stockBasedComp: sbc }), ...extra } });
+  // After stock comp: the latest year carries the line.
+  const after = { ticker: "AFT", fy: 2025, currency: "USD", history: [yr(2021), yr(2022, 8), yr(2023, 9), yr(2024, -3), yr(2025, 10)] };
+  after.lines = after.history[4].lines;
+  check("owner earnings: operating cash − maintenance capex − stock comp (100 − 20 − 10)",
+    ownerEarningsAbs(after.lines, after) === 70 && ownerEarningsBeforeStockComp(after.lines, after) === 80 && ownerEarningsBasis(after).after === true,
+    ownerEarningsAbs(after.lines, after));
+  check("owner earnings: a year with no stock comp line is withheld on a record read after stock comp",
+    ownerEarningsAbs(after.history[0].lines, after) === null);
+  check("owner earnings: a negative add-back is a reversal and deducts nothing",
+    stockCompOf(after.history[3].lines) === 0 && ownerEarningsAbs(after.history[3].lines, after) === 80);
+  check("owner earnings margin follows the same figure (7.0%)", Math.abs(ownerEarningsMargin(after.lines, after) - 0.07) < 1e-12);
+  check("free cash flow stays the conventional figure (operating cash − all capex)", freeCashFlowAbs(after.lines) === 80);
+
+  // Before stock comp: the latest year carries no line, so no year deducts one, even a year that has it.
+  const before = { ticker: "BEF", fy: 2025, currency: "USD", history: [yr(2022, 8), yr(2023, 9), yr(2024, 9), yr(2025)] };
+  before.lines = before.history[3].lines;
+  const bb = ownerEarningsBasis(before);
+  check("basis: a record whose latest year lacks the line reads before stock comp, and names the year",
+    bb.after === false && bb.gap === "no stock comp line on record for FY2025" && bb.short === "before stock comp", bb);
+  check("basis: one record, one basis: an earlier year that carries the line is not deducted either",
+    ownerEarningsAbs(before.history[0].lines, before) === 80 && ownerEarningsAbs(before.lines, before) === 80);
+  // The trailing twelve months never decides the basis.
+  const ttmOnly = { ...before, ttm: { lines: { ...before.lines, stockBasedComp: 50 } } };
+  check("basis: a trailing figure does not turn a before-stock-comp record into an after one",
+    ownerEarningsBasis(ttmOnly).after === false && ownerEarningsAbs(ttmOnly.ttm.lines, ttmOnly) === 80);
+
+  // The scorecard tile prints its own arithmetic, and says which basis it is on.
+  const tA = ownerCash(after), tB = ownerCash(before);
+  check("tile: the after-stock-comp formula names all three terms",
+    /operating cash \$100 − maintenance capex \$20 − stock comp \$10/.test(tA.formula) && !/before stock comp/.test(tA.formula), tA.formula);
+  check("tile: the before-stock-comp formula says so, with the year",
+    /operating cash \$100 − maintenance capex \$20(?! − stock comp)/.test(tB.formula) && /before stock comp, no stock comp line on record for FY2025/.test(tB.formula), tB.formula);
+
+  // The bridge: the add-back row goes in, the same figure comes back out, and the walk closes.
+  const bA = ownerEarningsBridgeFor(after.lines, 2025, after);
+  check("bridge: stock comp added back above is deducted below (10 in, 10 out)",
+    bA.stockBasedComp === 10 && bA.stockCompExpensed === 10 && bA.ownerEarnings === 70 && bA.afterAllCapex === 70 && bA.freeCashFlow === 80 && bA.stockCompGap === false, bA);
+  const bGap = ownerEarningsBridgeFor(after.history[0].lines, 2021, after);
+  check("bridge: a gap year prints no owner earnings and is marked",
+    bGap.ownerEarnings === null && bGap.afterAllCapex === null && bGap.stockCompGap === true && bGap.cashFromOps === 100, bGap);
+  const bB = ownerEarningsBridgeFor(before.history[0].lines, 2022, before);
+  check("bridge: a before-stock-comp record shows the add-back and deducts nothing",
+    bB.stockBasedComp === 8 && bB.stockCompExpensed === null && bB.ownerEarnings === 80 && bB.stockCompGap === false, bB);
+
+  // RETURNED TO OWNERS counts the buybacks beyond the year's stock comp: owner earnings has already
+  // charged that stock comp, and the same dollars are not charged twice.
+  const pay = (div, bbk, sbc) => { const c = { fy: 2025, currency: "USD", lines: { revenue: 1000, cashFromOps: 100, capex: -20, depreciation: 20, dividendsPaid: div, buybacks: bbk, ...(sbc == null ? {} : { stockBasedComp: sbc }) } }; return c; };
+  const p1 = pay(-14, -40, 10);
+  const r1 = returnedToOwners(p1.lines, p1), a1 = capitalAllocation(p1);
+  check("payout: dividends + buybacks beyond stock comp, over owner earnings after stock comp ((14 + 30) ÷ 70 = 63%)",
+    r1.returned === 44 && r1.buybacksNet === 30 && a1.value === "63%" && /buybacks beyond stock comp \$30/.test(a1.formula) && /\$10 of the buybacks offset the year's stock comp/.test(a1.note), a1);
+  const p2 = pay(-14, -6, 10);
+  const a2 = capitalAllocation(p2);
+  check("payout: buybacks smaller than the stock comp count as nothing returned (14 ÷ 70 = 20%)",
+    a2.value === "20%" && /did not exceed the \$10 of stock comp/.test(a2.note), a2);
+  const p3 = pay(-14, -40, null);
+  const a3 = capitalAllocation(p3);
+  check("payout: a before-stock-comp record charges nothing, so nothing is offset ((14 + 40) ÷ 80 = 68%)",
+    a3.value === "68%" && /^Dividends \+ buybacks \$54/.test(a3.formula) && !/stock comp/.test(a3.note), a3);
+
+  // The record's proportion sums payout and owner earnings over the SAME years.
+  const capA = capitalHistory({ ...after, history: after.history.map((h) => ({ ...h, lines: { ...h.lines, dividendsPaid: -10, buybacks: -20, sharesDiluted: 100 } })), lines: { ...after.lines, dividendsPaid: -10, buybacks: -20, sharesDiluted: 100 } });
+  // Years 2022-2025 carry owner earnings: OE 72 + 71 + 80 + 70 = 293. Returned: 10 + (20−8) + 10 + (20−9) + 10 + 20 + 10 + (20−10) = 93.
+  check("capital history: payout and owner earnings are summed over the same years, and the window is named",
+    capA && capA.oeSpan === "2022–2025" && capA.oeTotal === 293 && Math.abs(capA.returnedOfOE - 93 / 293) < 1e-12 && capA.bbOnOE === 80 && capA.bbBeyond === 53 && capA.returned === 150,
+    capA && { oeSpan: capA.oeSpan, oeTotal: capA.oeTotal, r: capA.returnedOfOE, bbOnOE: capA.bbOnOE, bbBeyond: capA.bbBeyond, returned: capA.returned });
+  // Retained earnings stand against the growth in owner earnings, so they cover the same four years:
+  // net income 4 × 60 less dividends and buybacks 4 × 30 = 120, not the five-year 300 − 150.
+  check("capital history: retained earnings are summed over the years that carry owner earnings",
+    capA && capA.retainedEarnings === 120, capA && capA.retainedEarnings);
+  // Two years with a figure: "first three years against last three" would be the same two years,
+  // so no growth is read across them and no return on retained earnings is printed.
+  const shortHist = [yr(2021), yr(2022), yr(2023), yr(2024, 8), yr(2025, 10)].map((h) => ({ ...h, lines: { ...h.lines, dividendsPaid: -10, buybacks: -20, sharesDiluted: 100 } }));
+  const capS = capitalHistory({ ticker: "SHT", fy: 2025, currency: "USD", history: shortHist, lines: shortHist[4].lines });
+  check("capital history: fewer than four owner-earnings years read no growth and no return on retained",
+    capS && capS.oeYears === 2 && capS.oeSpan === "2024–2025" && capS.incrementalOE === null && capS.returnOnRetained === null,
+    capS && { oeYears: capS.oeYears, oeSpan: capS.oeSpan, inc: capS.incrementalOE, ror: capS.returnOnRetained });
+
+  // The valuation model: every base after stock comp, with the add-back amount and the delivered
+  // rate on the added-back footing beside it.
+  const grow = (n, sbcOn) => { const H = []; for (let i = 0; i < n; i++) { const k = Math.pow(1.1, i); H.push({ fy: 2016 + i, lines: { revenue: 1000 * k, netIncome: 60 * k, cashFromOps: 100 * k, capex: -20 * k, depreciation: 20 * k, sharesDiluted: 100, ...(sbcOn ? { stockBasedComp: 10 * k } : {}) } }); } return { ticker: "VAL", fy: 2016 + n - 1, currency: "USD", history: H, lines: H[n - 1].lines }; };
+  const vA = valuationModel(grow(10, true)), vB = valuationModel(grow(10, false));
+  const last = Math.pow(1.1, 9);
+  check("valuation model: the base is after stock comp and carries the amount a switch may add back",
+    Math.abs(vA.oe - 70 * last) < 1e-6 && Math.abs(vA.sbc - 10 * last) < 1e-6 && vA.sbcAfter === true && vA.sbcGap === null && Math.abs(vA.oeMaint - 70 * last) < 1e-6, { oe: vA.oe, sbc: vA.sbc });
+  // (Every year here grows 10% on both footings, so the two rates agree with each other; the
+  // estimator's own figure for that is below 10% because it annualizes two-year-averaged endpoints
+  // over the full window, which this test does not pin.)
+  check("valuation model: the delivered rate exists on both footings where there is stock comp to add back",
+    vA.gDeliv > 0 && vA.gDelivGross > 0 && Math.abs(vA.gDeliv - vA.gDelivGross) < 1e-9, { g: vA.gDeliv, gg: vA.gDelivGross });
+  check("valuation model: a before-stock-comp record offers nothing to add back and says why",
+    Math.abs(vB.oe - 80 * last) < 1e-6 && vB.sbc === 0 && vB.sbcAfter === false && vB.sbcGap === "no stock comp line on record for FY2025" && vB.gDelivGross === null, { oe: vB.oe, sbc: vB.sbc, gap: vB.sbcGap });
 }
 
 // coverage: a missing (or negative) interest tag beside material net debt is UNKNOWN, never the

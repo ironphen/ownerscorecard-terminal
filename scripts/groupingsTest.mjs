@@ -117,6 +117,20 @@ ok("group line is null when nothing is readable", groupLine(gCols, [gRows[2]]) =
 ok("an unreadable column is simply skipped",
   groupLine(gCols, [gRows[0].map((c, i) => (i === 0 ? c : { text: "—", sort: null })), gRows[1].map((c, i) => (i === 0 ? c : { text: "—", sort: null }))]) === "As a group: median revenue $1.5B.");
 
+// One footing per median: owner earnings are after stock comp, and a record with no stock comp
+// line is read before it and marked. The group median counts the larger of the two groups, never a
+// blend, and names the marked reading when that is the one it rests on.
+{
+  const oeCol = [{ key: "ownerEarnings", label: "Owner earnings", basis: "latest FY, USD", type: "money" }];
+  const plain = (v) => [{ text: "x", sort: v }], mk = (v) => [{ text: "x", sort: v, mark: "before stock comp" }];
+  ok("group line: marked cells stay out of a median that rests on the unmarked reading",
+    groupLine(oeCol, [plain(100e6), plain(200e6), plain(300e6), mk(900e6), mk(950e6)]) === "As a group: median owner earnings $200M.");
+  ok("group line: where the marked reading is the larger group the median rests on it, and says so",
+    groupLine(oeCol, [plain(100e6), mk(400e6), mk(500e6), mk(600e6)]) === "As a group: median owner earnings, before stock comp, $500M.");
+  ok("group line: a tie goes to the unmarked reading",
+    groupLine(oeCol, [plain(100e6), plain(300e6), mk(900e6), mk(950e6)]) === "As a group: median owner earnings $200M.");
+}
+
 // ---- 2b: the real pool, the page's own assembly — the line exists and names no member ----
 {
   const grouping = groupingBySlug.get("automobiles") || groupingBySlug.get("auto-components");

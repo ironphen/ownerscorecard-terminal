@@ -21,6 +21,7 @@ import {
   operatingMargin,
   roicOfRecord,
   ownerEarningsAbs,
+  ownerEarningsBasis,
   debtReliable,
   netDebtOf,
   oiReliable,
@@ -68,7 +69,7 @@ export const COL = {
   revenue: { key: "revenue", label: "Revenue", basis: "latest fiscal year, USD", type: "money" },
   grossMargin: { key: "grossMargin", label: "Gross margin", basis: "median over the record", type: "pct", concept: "gross-margin" },
   operatingMargin: { key: "operatingMargin", label: "Operating margin", basis: "median over the record", type: "pct", concept: "operating-margin" },
-  ownerEarnings: { key: "ownerEarnings", label: "Owner earnings", basis: "op. cash − maintenance capex · latest FY, USD", type: "money", concept: "owner-earnings" },
+  ownerEarnings: { key: "ownerEarnings", label: "Owner earnings", basis: "op. cash − maintenance capex − stock comp · latest FY, USD", type: "money", concept: "owner-earnings" },
   roic: { key: "roic", label: "Return on invested capital", basis: "after tax · median over the record", type: "pct", concept: "roic" },
   netDebt: { key: "netDebt", label: "Net debt", basis: "debt − cash & ST investments · latest FY, USD", type: "money", concept: "net-debt" },
   netInterestIncome: { key: "netInterestIncome", label: "Net interest income", basis: "latest fiscal year, USD", type: "money" },
@@ -493,9 +494,15 @@ export function groupingCells(company, familyKey, terms, columns = null) {
         if (fk != null && fk !== "fee") return NA;
         if (!oiReliable(company)) return NA;
         return pctRec(rec(company, operatingMargin));
-      case "ownerEarnings":
+      case "ownerEarnings": {
         if (fk) return NA;
-        return money(ownerEarningsAbs(L, company));
+        // The column is after stock comp. A member whose record carries no stock comp line for its
+        // latest fiscal year is read before it, and the cell says so (`mark`), so the figure never
+        // stands unmarked beside figures that carry the deduction. It keeps its sort key: like a
+        // short record, it ranks on its number and says what it rests on.
+        const cell = money(ownerEarningsAbs(L, company));
+        return cell === DASH || ownerEarningsBasis(company).after ? cell : { ...cell, mark: "before stock comp" };
+      }
       case "roic":
         if (fk) return NA;
         if (!oiReliable(company)) return NA;
@@ -636,8 +643,16 @@ export function groupLine(columns, cellRows, opts = {}) {
   const parts = [];
   const total = cellRows.length;
   columns.forEach((col, i) => {
-    const sorts = cellRows.map((r) => (r[i] ? r[i].sort : null)).filter((v) => v != null);
-    if (!sorts.length) return;
+    const cells = cellRows.map((r) => r[i]).filter((c) => c && c.sort != null);
+    if (!cells.length) return;
+    // One footing per median. A cell can carry a mark for a different reading of the same column
+    // (owner earnings before stock comp, where the record has no stock comp line). The median counts
+    // the larger of the two groups, never a blend, and the fragment names the marked reading when
+    // that is the one it rests on. A tie goes to the unmarked reading.
+    const marked = cells.filter((c) => c.mark), plain = cells.filter((c) => !c.mark);
+    const used = marked.length > plain.length ? marked : plain;
+    const footing = used === marked ? `, ${marked[0].mark},` : "";
+    const sorts = used.map((c) => c.sort);
     if (col.key === "netDebt") {
       const cash = sorts.filter((v) => v < 0).length;
       parts.push(`${cash} of ${sorts.length} hold net cash`);
@@ -645,7 +660,7 @@ export function groupLine(columns, cellRows, opts = {}) {
     }
     const m = medianOf(sorts);
     const read = opts.readCounts ? ` (read on ${sorts.length.toLocaleString()} of ${total.toLocaleString()})` : "";
-    if (col.type === "money") parts.push(`median ${col.label.toLowerCase()} ${fmtMoney(m, "USD")}${read}`);
+    if (col.type === "money") parts.push(`median ${col.label.toLowerCase()}${footing} ${fmtMoney(m, "USD")}${read}`);
     else if (col.type === "num") parts.push(`median ${col.label.toLowerCase()} ${m.toFixed(0)}${read}`);
     else parts.push(`median ${col.label.toLowerCase()} ${(m * 100).toFixed(1)}%${read}`);
   });

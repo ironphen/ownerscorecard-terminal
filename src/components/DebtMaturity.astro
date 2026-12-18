@@ -7,7 +7,7 @@
 // never shown wrong (scripts/debtMaturity.mjs). Present-never-pronounce: the ladder and the coverage are
 // facts; whether the wall is a danger is the reader's to judge. Withheld when no clean schedule exists.
 import language from "../data/language.json";
-import { fmtMoney, ownerEarningsAbs } from "../lib/fundamentals.mjs";
+import { fmtMoney, ownerEarningsAbs, ownerEarningsBasis } from "../lib/fundamentals.mjs";
 
 const { company } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
@@ -29,6 +29,7 @@ const cash = hasQCash
 const cashAsOf = hasQCash ? company?.quarterly?.asOf || null : dm?.asOf || null;
 const oe = ownerEarningsAbs(L, company); // one year of owner earnings (null if not computable), fiscal-year basis
 const oePos = oe != null && oe > 0 ? oe : 0;
+const oeBefore = !ownerEarningsBasis(company).after; // the record carries no stock comp line for its latest year
 const coverNum = (hasCash ? cash : 0) + oePos;        // cash + a year of owner earnings
 const nearWall = dm?.dueNextYear ?? null;
 const coverMult = nearWall && nearWall > 0 && coverNum > 0 ? coverNum / nearWall : null;
@@ -102,7 +103,7 @@ const bsDebt = L.totalDebt ?? null;
         <p class="ctitle">Against what the business has and earns</p>
         <div class="cgrid">
           {hasCash ? <div class="c"><span>Cash &amp; short-term investments{cashAsOf ? `, ${fmtDate(cashAsOf)}` : ""}</span><b>{$(cash)}</b></div> : null}
-          {oePos > 0 ? <div class="c"><span>One year of owner earnings{company?.fy ? ` (FY${company.fy})` : ""}</span><b>{$(oe)}</b></div> : null}
+          {oePos > 0 ? <div class="c"><span>One year of owner earnings{oeBefore ? ", before stock comp" : ""}{company?.fy ? ` (FY${company.fy})` : ""}</span><b>{$(oe)}</b></div> : null}
           <div class="c tot"><span>Together, against {$(dm.dueNextYear)} due next year</span><b>{coverMult >= 1 ? `${coverMult.toFixed(1)}×` : `${coverMult.toFixed(2)}×`}</b></div>
         </div>
         <p class="cnote">

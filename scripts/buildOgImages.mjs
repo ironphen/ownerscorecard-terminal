@@ -29,7 +29,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
-import { ownerEarningsAbs } from "../src/lib/fundamentals.mjs";
+import { ownerEarningsAbs, ownerEarningsBasis } from "../src/lib/fundamentals.mjs";
 import { classify } from "../src/lib/archetype.mjs";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -69,7 +69,9 @@ function seriesFor(company) {
     const figs = (company.history || [])
       .map((h) => ({ fy: h.fy, v: ownerEarningsAbs(h.lines, company) }))
       .filter((f) => f.v != null && f.fy != null);
-    if (figs.length >= 4) return { kind: "Owner earnings", figs };
+    // A record whose latest year carries no stock comp line is read before stock comp in every
+    // year (fundamentals.mjs ownerEarningsBasis), and the label says which series the line draws.
+    if (figs.length >= 4) return { kind: ownerEarningsBasis(company).after ? "Owner earnings" : "Owner earnings, before stock comp", figs };
   }
   const revs = (company.history || [])
     .map((h) => ({ fy: h.fy, v: h?.lines?.revenue }))

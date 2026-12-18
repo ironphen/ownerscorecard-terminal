@@ -1,6 +1,6 @@
 ---
 import fundamentals from "../data/fundamentals.json";
-import { buildScorecard, TONE_COLOR, roicOfRecord, ownerEarningsMargin, operatingMargin, earningsQuality, earningsQualityReconciliation, forensicScreen } from "../lib/fundamentals.mjs";
+import { buildScorecard, TONE_COLOR, roicOfRecord, ownerEarningsMargin, ownerEarningsBasis, operatingMargin, earningsQuality, earningsQualityReconciliation, forensicScreen } from "../lib/fundamentals.mjs";
 import { selectPeers, peerMedian } from "../lib/peers.mjs";
 import { buildFinancialScorecard, returnOnEquity, returnOnTangibleEquity, efficiencyRatio } from "../lib/financials.mjs";
 import { buildReitScorecard, cashPayout, debtToAssets, ebitdaCoverage } from "../lib/reits.mjs";
@@ -205,7 +205,12 @@ const peerCtx = (() => {
   const add = (title, fn, fmt = pctFmt) => { const m = peerMedian(peers, fn); if (m != null) ctx[title] = `Industry peers: median ${fmt(m)}`; };
   if (!isFin) {
     add("Return on invested capital", (L, c) => roicOfRecord(L, c));
-    add("Owner-earnings margin", (L, c) => ownerEarningsMargin(L, c));
+    // One footing per median: the margin is set against the peers read the same way this company
+    // is (after stock comp, or before it where the record carries no stock comp line), never a
+    // blend of the two. Too few peers on that footing and the line is withheld, like any other.
+    const oeFoot = ownerEarningsBasis(company).after;
+    const oeM = peerMedian(peers.filter((p) => ownerEarningsBasis(p).after === oeFoot), (L, c) => ownerEarningsMargin(L, c));
+    if (oeM != null) ctx["Owner-earnings margin"] = `Industry peers${oeFoot ? "" : ", before stock comp"}: median ${pctFmt(oeM)}`;
   } else if (fk === "reit") {
     // A REIT's peers are now its property subsector (net-lease beside net-lease), so the payout,
     // leverage and coverage read against a like property model — not a grab-bag of "real estate".

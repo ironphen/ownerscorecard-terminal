@@ -515,22 +515,51 @@ export function roic(c) {
   };
 }
 
-// Owner earnings (Buffett's figure): operating cash minus the maintenance capex the business
-// must spend to hold its position — what an owner can take out without starving it. Free cash
-// flow (after growth capex too) is shown beside it in the note, so the two never get conflated.
+// Fiscal years as a compact list of ranges: [2016, 2017, 2018, 2021] reads "FY2016–FY2018, FY2021".
+function yearList(fys) {
+  const ys = [...fys].filter((y) => y != null).sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < ys.length; i++) {
+    let j = i;
+    while (j + 1 < ys.length && ys[j + 1] === ys[j] + 1) j++;
+    out.push(j > i ? `FY${ys[i]}–FY${ys[j]}` : `FY${ys[i]}`);
+    i = j;
+  }
+  return out.join(", ");
+}
+
+// Owner earnings (Buffett's figure): operating cash minus the maintenance capex the business must
+// spend to hold its position, minus the stock comp the cash flow statement adds back: what an owner
+// can take out without starving it or being diluted for it. Where capital spending runs beyond
+// maintenance the note carries what is left after all of it, so the two never get conflated.
 export function ownerCash(c) {
   const $ = (v) => fmtMoney(v, c?.currency || "USD");
   const L = c?.lines || {};
   const cfo = L.cashFromOps, capex = L.capex;
   if (cfo == null || capex == null) return null;
   const maint = maintenanceCapex(c) ?? Math.abs(capex);
-  const oe = cfo - maint;            // Buffett owner earnings: operating cash less maintenance capex
-  const fcf = cfo - Math.abs(capex); // free cash flow: after the discretionary growth capex too
-  const rev = L.revenue, sbc = L.stockBasedComp;
+  // The record's basis decides the arithmetic (ownerEarningsBasis): after stock comp where the latest
+  // year carries the line, before it, and saying so, where it does not.
+  const basis = ownerEarningsBasis(c);
+  const sbc = basis.after ? stockCompOf(L) : null;
+  const oe = cfo - maint - (sbc ?? 0);
+  const growth = Math.abs(capex) - maint;  // capital spending beyond maintenance: the discretionary part
+  const afterAll = oe - growth;            // what is left after ALL capital spending (and stock comp, where read)
+  const rev = L.revenue;
   const margin = rev ? oe / rev : null;
-  const oeSbc = sbc != null ? oe - sbc : null;
-  const growthGap = oe - fcf > Math.max(Math.abs(oe) * 0.1, (rev || 0) * 0.01);
-  const pct = (x) => `${(x * 100).toFixed(0)}%`;
+  const growthGap = growth > Math.max(Math.abs(oe) * 0.1, (rev || 0) * 0.01);
+  const pct = wholePct;
+  // The arithmetic of the latest year, as the tile prints it.
+  const sum = basis.after
+    ? `operating cash ${$(cfo)} − maintenance capex ${$(maint)} − stock comp ${$(sbc)}`
+    : `operating cash ${$(cfo)} − maintenance capex ${$(maint)}`;
+  const gap = basis.after ? "" : `; before stock comp, ${basis.gap}`;
+  // Years of an after-stock-comp record that carry no stock comp line have no owner-earnings figure
+  // (ownerEarningsAbs withholds them). The tile says so, since the median above it rests on fewer
+  // years than the record has, or on none.
+  const withheldYears = basis.after
+    ? (c.history || []).filter((h) => h?.lines?.cashFromOps != null && h?.lines?.capex != null && stockCompOf(h.lines) == null).map((h) => h.fy)
+    : [];
   // Judge on the through-cycle median margin, so a heavy build-out year (or a one-off cash year)
   // doesn't set the verdict on a business that earns well across the record.
   const tc = throughCycle(c, (l) => ownerEarningsMargin(l, c));
@@ -544,9 +573,20 @@ export function ownerCash(c) {
   const oeHist = (c.history || []).map((h) => ownerEarningsAbs(h.lines, c)).filter((v) => v != null);
   const recent3 = oeHist.slice(-3);
   // The turn narrative ("recently turned positive, after an earlier loss stretch") requires an actual
-  // loss in the record — a negative owner-earnings year, or a cycle median at or below zero. A business
-  // that has been positive-but-thin every year (a grocer at a 3% margin) never "turned": it reads plain.
-  const hadLoss = oeHist.some((v) => v < 0) || (tc != null && tc.median <= 0);
+  // loss in the record — a year that lost more than 1% of revenue, or a cycle median at or below
+  // zero. A business that has been positive-but-thin every year (a grocer at a 3% margin) never
+  // "turned": it reads plain, and so does one whose worst year sat a hair under zero. The floor came
+  // with the stock comp deduction, which took thin-margin records from a hair above zero to a hair
+  // below it. On the US pool, 2026-12-18, 34 records sit under the floor: 15 went below zero only
+  // once stock comp was deducted (C.H. Robinson in 2021, at −0.3% of revenue) and 19 were there
+  // already (Marathon Petroleum in 2020, at −0.7%). None of them turned.
+  const lossYear = (h) => {
+    const v = ownerEarningsAbs(h?.lines, c);
+    if (v == null || v >= 0) return false;
+    const r = h?.lines?.revenue;
+    return !(r > 0) || v / r < -0.01;
+  };
+  const hadLoss = (c.history || []).some(lossYear) || (tc != null && tc.median <= 0);
   const fullTurn = hadLoss && tc != null && tc.median <= 0.05 && oe > 0 && recent3.length >= 3 && recent3.every((v) => v > 0);
   const softTurn = tc != null && tc.median <= 0 && oe > 0 && !fullTurn;
   const j = fullTurn ? margin : tc ? tc.median : margin;
@@ -562,19 +602,19 @@ export function ownerCash(c) {
   }
   return {
     value: fullTurn || softTurn ? (margin != null ? pct(margin) : $(oe)) : tc ? pct(j) : margin != null ? pct(margin) : $(oe),
-    formula: fullTurn || softTurn
-      ? `latest ${$(oe)} = operating cash ${$(cfo)} − maintenance capex ${$(maint)}${fullTurn ? `; positive each of the last ${recent3.length} years` : " (positive this year)"}, after an earlier loss stretch (${tc.n}-yr median ${pct(tc.median)})`
+    formula: (fullTurn || softTurn
+      ? `latest ${$(oe)} = ${sum}${fullTurn ? `; positive each of the last ${recent3.length} years` : " (positive this year)"}, after an earlier loss stretch (${tc.n}-yr median ${pct(tc.median)})`
       : tc
-      ? `${tc.n}-yr median margin, range ${pct(tc.lo)}–${pct(tc.hi)}; latest ${$(oe)} = operating cash ${$(cfo)} − maintenance capex ${$(maint)}`
-      : `Owner earnings ${$(oe)} = operating cash ${$(cfo)} − maintenance capex ${$(maint)}`,
+      ? `${tc.n}-yr median margin, range ${pct(tc.lo)}–${pct(tc.hi)}; latest ${$(oe)} = ${sum}`
+      : `Owner earnings ${$(oe)} = ${sum}`) + gap,
     tone,
     label: base + suffix,
     note:
       [
         // The headline is the through-cycle median unless the record turned; then it is this year's margin already.
         margin != null && tc && !fullTurn && !softTurn ? `${pct(margin)} of revenue this year.` : "",
-        growthGap ? `Capital spending beyond maintenance was ${$(Math.abs(capex) - maint)}, leaving free cash flow of ${$(fcf)}.` : "",
-        oeSbc != null && sbc > 0 ? `After ${$(sbc)} of stock-based compensation, owner earnings were ${$(oeSbc)}.` : "",
+        growthGap ? `Capital spending beyond maintenance was ${$(growth)}, leaving ${$(afterAll)} after all capital spending.` : "",
+        withheldYears.length ? `${withheldYears.length === 1 ? `FY${withheldYears[0]} carries` : `${withheldYears.length} earlier years (${yearList(withheldYears)}) carry`} no stock comp line and ${withheldYears.length === 1 ? "is" : "are"} left out.` : "",
       ].filter(Boolean).join(" "),
   };
 }
@@ -622,12 +662,67 @@ function typicalDepToRev(company) {
   const s = [...r].sort((a, b) => a - b);
   return s[Math.floor((s.length - 1) / 2)];
 }
-// Owner earnings, the cash figure (not a margin): operating cash less the maintenance capex Buffett
-// subtracts. The single definition the whole site reads, so the bridge and the tables never disagree.
-export function ownerEarningsAbs(L, company) {
+// ---- Stock comp, counted as the expense it is ----
+// The cash flow statement adds stock-based compensation back to profit because no cash left the
+// business that year. The owner paid all the same, in shares, so owner earnings deducts it: operating
+// cash − maintenance capex − stock comp, on every table, tile and peer column (owner ruling,
+// 2026-12-18). Measured on the US pool that day: stock comp is 13% of the old figure at the median
+// non-financial, over a quarter of it at 425 of 1,461 with positive owner earnings, and all of it or
+// more at 106.
+//
+// The amount is the cash flow add-back as filed. A negative figure is a reversal of expense booked
+// earlier (53 company-years in the pool, none above $27M); it deducts nothing, so stock comp never
+// raises owner earnings above the cash the year produced.
+export function stockCompOf(L) {
+  const s = L?.stockBasedComp;
+  return s == null || !Number.isFinite(s) ? null : Math.max(0, s);
+}
+// THE RECORD'S BASIS. The deduction needs the line, and the line is not on every record: 392 of
+// 2,859 US records carry none for their latest fiscal year (the filer tags the charge in its notes
+// and not on the cash flow statement: Walmart, Booking, Shopify, Delta), and no ADR or Europe record
+// carries one at all. Unknown is not zero, and one record never mixes two bases:
+//   - a record whose latest fiscal year carries the line reads AFTER stock comp, and a year of it
+//     without the line is withheld (Etsy's first year, with stock comp a third of the figure in the
+//     years that do carry it, would otherwise print a step that never happened);
+//   - a record whose latest fiscal year lacks the line reads BEFORE stock comp in every year, the
+//     years that happen to carry one included, and every surface that prints it says which it is.
+// The trailing twelve months never decides the basis: where the fiscal year lacks the line, the
+// trailing figure the pipeline holds is an old year's (Verizon's is fiscal 2016's).
+export function stockCompOnRecord(company) {
+  return stockCompOf(company?.lines) != null;
+}
+// What a surface says about the basis, in one place so the wording cannot drift.
+//   after: true  → "operating cash − maintenance capex − stock comp"
+//   after: false → the same without the last term, and `gap` names what is missing.
+export function ownerEarningsBasis(company) {
+  const after = stockCompOnRecord(company);
+  const fy = company?.fy != null ? `FY${company.fy}` : "the latest year";
+  return {
+    after,
+    arithmetic: after ? "operating cash − maintenance capex − stock comp" : "operating cash − maintenance capex",
+    short: after ? "after stock comp" : "before stock comp",
+    gap: after ? null : `no stock comp line on record for ${fy}`,
+  };
+}
+// Operating cash less maintenance capex, before stock comp: the first two terms of owner earnings,
+// kept as its own reader for the bridge (which shows the deduction as a step) and for the valuation
+// tool's switch that adds stock comp back.
+export function ownerEarningsBeforeStockComp(L, company) {
   if (!L || L.cashFromOps == null || L.capex == null) return null;
   const maint = maintenanceCapexFor(L, company);
   return maint == null ? null : L.cashFromOps - maint;
+}
+// Owner earnings, the cash figure (not a margin): operating cash less the maintenance capex Buffett
+// subtracts, less stock comp. The single definition the whole site reads, so the bridge and the
+// tables never disagree. Null where the year cannot be read on the record's basis.
+export function ownerEarningsAbs(L, company) {
+  const pre = ownerEarningsBeforeStockComp(L, company);
+  if (pre == null) return null;
+  const sbc = stockCompOf(L);
+  // A stray call with no record to set the basis deducts what the lines carry.
+  if (!company) return sbc == null ? pre : pre - sbc;
+  if (!stockCompOnRecord(company)) return pre;
+  return sbc == null ? null : pre - sbc;
 }
 // Free cash flow: operating cash after ALL capital spending, maintenance and growth alike. The
 // conservative companion to owner earnings — where the two part ways the gap is the growth investment,
@@ -693,6 +788,14 @@ export function ownerEarningsBridgeFor(L, fy, company) {
   const other = cfo - ni - (dep || 0) - (sbc || 0);
   const maint = maintenanceCapexFor(L, company) ?? capexAbs;
   const growth = Math.max(0, capexAbs - maint);
+  // The stock comp the walk takes back out on the way to owner earnings: the amount the add-back row
+  // put in (never a negative one), and only on a record that reads after stock comp. `stockCompGap`
+  // marks a year of such a record that carries no line, whose owner earnings is withheld and whose
+  // column says so; a record read before stock comp deducts nothing in any year (stockCompOnRecord).
+  const after = !company || stockCompOnRecord(company);
+  const expensed = after ? stockCompOf(L) : null;
+  const gap = after && expensed == null;
+  const oe = gap ? null : cfo - maint - (expensed ?? 0);
   return {
     fy: fy ?? null,
     revenue: L.revenue ?? null,
@@ -707,8 +810,13 @@ export function ownerEarningsBridgeFor(L, fy, company) {
     capex: capexAbs,
     maintCapex: maint,
     growthCapex: growth,
-    ownerEarnings: cfo - maint,    // Buffett owner earnings: operating cash less maintenance capex
-    freeCashFlow: cfo - capexAbs,  // after the discretionary growth capex too
+    stockCompExpensed: expensed,
+    stockCompGap: gap,
+    ownerEarnings: oe,             // Buffett owner earnings: operating cash less maintenance capex, less stock comp
+    // What is left after the discretionary growth capex too. On a record read after stock comp this
+    // is free cash flow less stock comp, the valuation tool's resting base; before it, free cash flow.
+    afterAllCapex: oe == null ? null : oe - growth,
+    freeCashFlow: cfo - capexAbs,  // the conventional figure: operating cash less all capital spending
   };
 }
 
@@ -789,28 +897,49 @@ function applyDepSplit(rows, c) {
 
 // Capital allocation: of the Owner Earnings, how much was returned, and was it real?
 // The denominator is the same Buffett owner-earnings figure the bridge and the valuation read
-// (operating cash less MAINTENANCE capex, ownerEarningsAbs) — not free cash flow — so one page can
-// never carry two different "Owner Earnings" dollars, or deny a surplus its own bridge proves.
+// (operating cash less MAINTENANCE capex, less stock comp: ownerEarningsAbs) — not free cash flow —
+// so one page can never carry two different "Owner Earnings" dollars, or deny a surplus its own
+// bridge proves.
+//
+// BUYBACKS, BEYOND THE STOCK COMP THEY OFFSET. Owner earnings has already charged the year's stock
+// comp as an expense. A repurchase that only takes back the shares handed to staff is the cash cost
+// of that same expense, so counting it again as cash returned to owners would charge those dollars
+// twice: a company spending every spare dollar to stand still on its share count would read as
+// returning most of what it earned. On a record read after stock comp the returned figure is
+// therefore dividends plus the buybacks BEYOND the year's stock comp, and the note carries the gross
+// repurchase beside it. A record read before stock comp charges nothing, so nothing is offset.
+export function returnedToOwners(L, company) {
+  const div = L?.dividendsPaid, bb = L?.buybacks;
+  if (div == null && bb == null) return null;
+  const dividends = Math.abs(div || 0), buybacks = Math.abs(bb || 0);
+  const sbc = company && stockCompOnRecord(company) ? stockCompOf(L) : null;
+  const buybacksNet = sbc != null ? Math.max(0, buybacks - sbc) : buybacks;
+  return { dividends, buybacks, stockComp: sbc, buybacksNet, returned: dividends + buybacksNet };
+}
 export function capitalAllocation(c) {
   const $ = (v) => fmtMoney(v, c?.currency || "USD");
   const L = c?.lines || {};
-  const cfo = L.cashFromOps, capex = L.capex, div = L.dividendsPaid, bb = L.buybacks;
-  if (cfo == null || capex == null || (div == null && bb == null)) return null;
+  const cfo = L.cashFromOps, capex = L.capex;
+  const r = returnedToOwners(L, c);
+  if (cfo == null || capex == null || !r) return null;
   const oc = ownerEarningsAbs(L, c);
-  const dividends = Math.abs(div || 0), buybacks = Math.abs(bb || 0), sbc = L.stockBasedComp;
-  const returned = dividends + buybacks;
+  const { dividends, buybacks, stockComp: sbc, buybacksNet, returned } = r;
+  const paid = dividends + buybacks; // the cash that went out, as filed
+  // A record with no stock comp line for its latest year is read before stock comp; the card says so.
+  const beforeMark = ownerEarningsBasis(c).after ? "" : ", before stock comp";
   if (oc == null || oc <= 0)
-    return { value: "—", formula: "", tone: "warn", label: "No surplus to allocate", note: oc != null ? `Owner earnings were ${$(oc)} this year${returned > 0 ? `; dividends and buybacks came to ${$(returned)}` : ""}.` : "" };
+    return { value: "—", formula: "", tone: "warn", label: "No surplus to allocate", note: oc != null ? `Owner earnings${beforeMark ? `${beforeMark},` : ""} were ${$(oc)} this year${paid > 0 ? `; dividends and buybacks came to ${$(paid)}` : ""}.` : "" };
   const payout = returned / oc;
   const label = payout > 1 ? "Returned more than it generated" : payout >= 0.9 ? "Returns most of it" : payout >= 0.4 ? "Returns about half" : "Reinvests most of it";
   let note = dividends > 0 && buybacks > 0 ? `${$(dividends)} in dividends and ${$(buybacks)} in buybacks.`
     : dividends > 0 ? `${$(dividends)} in dividends; no buybacks.`
     : buybacks > 0 ? `No dividends; ${$(buybacks)} in buybacks.`
     : "No dividends or buybacks.";
-  if (buybacks > 0 && sbc != null)
-    note += buybacks - sbc <= 0
-      ? ` The buybacks did not exceed the ${$(sbc)} of stock-based compensation.`
-      : ` Net of ${$(sbc)} of stock-based compensation, the buybacks were ${$(buybacks - sbc)}.`;
+  const offset = buybacks > 0 && sbc > 0; // part of the repurchase stood against the year's stock comp
+  if (offset)
+    note += buybacksNet <= 0
+      ? ` The buybacks did not exceed the ${$(sbc)} of stock comp already charged to owner earnings, so none of them counts as returned.`
+      : ` ${$(sbc)} of the buybacks offset the year's stock comp, already charged to owner earnings; ${$(buybacksNet)} went beyond it.`;
   // THE WINDOW, NAMED (UX survey M-D): this card reads one fiscal year while the capital-
   // allocation section under it reads the whole record — Coca-Cola met 150% here and 112% there
   // with neither naming its span, and the reader was left to reconcile two figures alone. The
@@ -818,10 +947,13 @@ export function capitalAllocation(c) {
   // the pair reads as one argument. Call-time circular import; capital.mjs and this module only
   // reference each other inside function bodies.
   let spanRatio = null, spanYears = null;
-  try { const capH = capitalHistory(c); if (capH?.returnedOfOE != null) { spanRatio = capH.returnedOfOE; spanYears = capH.span; } } catch {}
+  try { const capH = capitalHistory(c); if (capH?.returnedOfOE != null) { spanRatio = capH.returnedOfOE; spanYears = capH.oeSpan || capH.span; } } catch {}
   if (spanRatio != null && Math.round(spanRatio * 100) !== Math.round(payout * 100))
     note += ` Across the record (${spanYears}) the proportion is ${(spanRatio * 100).toFixed(0)}%.`;
-  return { value: `${(payout * 100).toFixed(0)}%`, formula: `Dividends + buybacks ${$(returned)} ÷ Owner Earnings ${$(oc)} — this fiscal year`, tone: "info", label, note };
+  const formula = offset
+    ? `Dividends ${$(dividends)} + buybacks beyond stock comp ${$(buybacksNet)} ÷ Owner Earnings ${$(oc)} — this fiscal year`
+    : `Dividends + buybacks ${$(returned)} ÷ Owner Earnings ${$(oc)}${beforeMark} — this fiscal year`;
+  return { value: `${(payout * 100).toFixed(0)}%`, formula, tone: "info", label, note };
 }
 
 // A business that certainly carries inventory: makers and builders (agriculture through
@@ -1362,10 +1494,12 @@ export function ownerEarningsMargin(L, company) {
   if (!L || L.cashFromOps == null || L.capex == null || !L.revenue) return null;
   if (!revenueIsScale(L)) return null; // a rate per dollar of revenue, where revenue is not the scale
   // Buffett's owner earnings: operating cash less maintenance capex, not total capex (which would be
-  // free cash flow). `company` carries the record the growth test needs; without it we fall back to
-  // total capex, so a stray call can never read higher than free cash flow.
-  const maint = company ? maintenanceCapexFor(L, company) : Math.abs(L.capex);
-  return (L.cashFromOps - maint) / L.revenue;
+  // free cash flow), less stock comp (ownerEarningsAbs, the one definition). `company` carries the
+  // record the growth test and the stock comp basis need; without it we fall back to total capex and
+  // deduct what the lines carry, so a stray call can never read higher than free cash flow.
+  if (!company) return (L.cashFromOps - Math.abs(L.capex) - (stockCompOf(L) ?? 0)) / L.revenue;
+  const oe = ownerEarningsAbs(L, company);
+  return oe == null ? null : oe / L.revenue;
 }
 
 // The through-cycle reading of a per-year metric: its median across the record (up to the ~10 years

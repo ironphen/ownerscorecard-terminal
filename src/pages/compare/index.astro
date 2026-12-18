@@ -53,13 +53,13 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
       <div class="bases" role="group" aria-label="Owner-earnings base">
         <span class="ctlLbl">Base</span>
         <label class="tog"><input type="checkbox" id="bNorm" /> Normalize</label>
-        <label class="tog"><input type="checkbox" id="bSbc" /> Net of stock comp</label>
+        <label class="tog"><input type="checkbox" id="bSbc" /> Add back stock comp</label>
         <label class="tog"><input type="checkbox" id="bMaint" /> Steady-state</label>
       </div>
       <button class="copyLink" id="cmpCopy" type="button" title="The whole comparison lives in the URL">Copy link</button>
     </div>
     <p class="ctlNote">
-      One required return applies to every column. {bondDefault != null ? <>The 10-year Treasury is {bondDefault}%{bondAsOf ? ` as of ${bondAsOf}` : ""}. </> : null}Owner-earnings columns grow for ten years, then 2.5%;
+      One required return applies to every column. {bondDefault != null ? <>The 10-year Treasury is {bondDefault}%{bondAsOf ? ` as of ${bondAsOf}` : ""}. </> : null}Owner-earnings columns are after stock comp, grow for ten years, then 2.5%;
       a bank is read on its return on tangible book, a REIT on its FFO.
     </p>
   </section>
@@ -216,7 +216,8 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
       const prices = {};             // ticker -> price string
       const userShares = {};         // ticker -> shares in millions (only for filers whose count is untagged)
       let rate = parseFloat(rDial.value) || 9; // the server-rendered rest (dated Treasury, snapped); ?r= in the URL still wins below
-      const base = { norm: false, sbc: false, maint: false };
+      // addsbc ADDS stock comp back: every base is after stock comp at rest (owner ruling, 2026-12-18).
+      const base = { norm: false, addsbc: false, maint: false };
 
       // ---- formatting ----
       const pctRate = (v, signed, dp = 0) => v == null || !isFinite(v) ? "—" : (signed ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "")) + Math.abs(v * 100).toFixed(dp) + "%";
@@ -235,6 +236,11 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
       const tc = (t, signed) => t && t.median != null ? { main: pctRate(t.median, signed, 0), sub: `${pctRate(t.lo, false, 0)}–${pctRate(t.hi, false, 0)} · ${t.n}y` } : null;
       const ps = (m) => m && (m.full != null || m.five != null) ? { main: pctRate(m.full, true, 1), sub: m.five != null ? `5-yr ${pctRate(m.five, true, 1)}` : null } : null;
       const cell = (main, sub) => main == null ? null : { main, sub: sub || null };
+      // A column whose record carries no stock comp line reads its owner earnings before stock comp;
+      // every owner-earnings cell of that column says so, so it is never set beside an after-stock-comp
+      // figure unmarked.
+      const bsc = (c) => (c.oeBasis && c.oeBasis.gap ? "before stock comp" : null);
+      const withBsc = (c, v) => { const m = v && bsc(c); return m ? { main: v.main, sub: v.sub ? v.sub + " · " + m : m } : v; };
 
       const BANDS = [
         { band: "Quality", rows: [
@@ -242,13 +248,13 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
           { label: "Return on equity", rsub: "through the cycle", get: (c) => tc(c.quality.roeThroughCycle, false) },
           { label: "Return on tangible equity", rsub: "bank / insurer", get: (c) => c.quality.rotce != null ? cell(pctRate(c.quality.rotce, false, 0)) : null },
           { label: "Operating margin", rsub: "through the cycle", get: (c) => tc(c.quality.operatingMarginThroughCycle, false) },
-          { label: "Owner-earnings margin", rsub: "through the cycle", get: (c) => tc(c.quality.ownerEarningsMarginThroughCycle, false) },
+          { label: "Owner-earnings margin", rsub: "through the cycle, after stock comp", get: (c) => withBsc(c, tc(c.quality.ownerEarningsMarginThroughCycle, false)) },
           { label: "Gross margin", rsub: "latest", get: (c) => c.quality.grossMarginLatest != null ? cell(pctRate(c.quality.grossMarginLatest, false, 0)) : null },
           { label: "FFO / share", rsub: "REIT", get: (c) => c.quality.ffoPerShare != null ? cell(c.sym + c.quality.ffoPerShare.toFixed(2)) : null },
         ] },
         { band: "Compounding, per share", rows: [
           { label: "Revenue / share", rsub: "annual growth", get: (c) => ps(c.compounding.perShare && c.compounding.perShare.revenuePS) },
-          { label: "Owner earnings / share", rsub: "annual growth", get: (c) => ps(c.compounding.perShare && c.compounding.perShare.ownerEarningsPS) },
+          { label: "Owner earnings / share", rsub: "annual growth", get: (c) => withBsc(c, ps(c.compounding.perShare && c.compounding.perShare.ownerEarningsPS)) },
           { label: "EPS", rsub: "annual growth", get: (c) => ps(c.compounding.perShare && c.compounding.perShare.eps) },
           { label: "Dividends / share", rsub: "annual growth", get: (c) => ps(c.compounding.perShare && c.compounding.perShare.dps) },
           { label: "Book value / share", rsub: "annual growth", get: (c) => ps(c.compounding.perShare && c.compounding.perShare.bvps) },
@@ -263,7 +269,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
         { band: "Stewardship", rows: [
           { label: "Share count change", rsub: "over the record", get: (c) => c.stewardship.shareChange != null ? cell(pctRate(c.stewardship.shareChange, true, 1)) : null },
           { label: "Return on retained earnings", get: (c) => c.stewardship.returnOnRetained != null ? cell(pctRate(c.stewardship.returnOnRetained, false, 0)) : null },
-          { label: "Payout of owner earnings", rsub: "dividends + buybacks", get: (c) => c.stewardship.payoutOfOwnerEarnings != null ? cell(pctRate(c.stewardship.payoutOfOwnerEarnings, false, 0)) : null },
+          { label: "Payout of owner earnings", rsub: "dividends + buybacks beyond stock comp", get: (c) => c.stewardship.payoutOfOwnerEarnings != null ? cell(pctRate(c.stewardship.payoutOfOwnerEarnings, false, 0), bsc(c)) : null },
           { label: "Buyback price paid", rsub: "blended, over the record", get: (c) => c.stewardship.avgBuybackPrice != null ? cell(c.sym + c.stewardship.avgBuybackPrice.toFixed(2), c.stewardship.buybackSpan || null) : null },
           { label: "Dividend record", get: (c) => c.stewardship.dividendEverCut == null ? null : cell(c.stewardship.dividendEverCut ? "cut within the record" : "never cut in the record", c.stewardship.divYears ? `${c.stewardship.divYears} paying years` : null) },
           { label: "Retained to equity", rsub: "latest", get: (c) => c.stewardship.retainedToEquity != null ? cell(pctRate(c.stewardship.retainedToEquity, true, 1)) : null },
@@ -293,9 +299,12 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
           const maint = base.maint && p.oeMaint != null && p.offerMaint;
           const norm = base.norm;
           let b = maint ? (norm && p.oe3Maint > 0 ? p.oe3Maint : p.oeMaint) : (norm && p.oeNormalized > 0 ? p.oeNormalized : p.oe);
-          if (base.sbc && p.sbc > 0) b -= p.sbc;
+          // The switch moves the base and the delivered rate together, onto the same footing.
+          const back = base.addsbc && p.sbc > 0;
+          if (back) b += p.sbc;
           const SH = effShares(card);
-          out.delivered = p.gDeliv != null ? pctRate(p.gDeliv, true, 1) + "/yr" : "—";
+          const gd = back ? p.gDelivGross : p.gDeliv;
+          out.delivered = gd != null ? pctRate(gd, true, 1) + "/yr" : "—";
           // No reference dollar is computed anywhere on this page — a per-share value under the
           // masthead would be a published fair-value sheet (docs/valuation-doctrine-review.md).
           if (price > 0 && b > 0 && SH > 0) {
@@ -320,6 +329,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
         if (p.mode === "off") return `Read on the balance sheet, not an owner-earnings DCF. <a href="${href}#sec-price">See the full read →</a>`;
         let n = "";
         if (p.mode === "owner-earnings" && p.shares == null) n = "The share count isn't tagged for this multi-class filer; enter it too (any quote page lists it). ";
+        if (p.mode === "owner-earnings" && card.oeBasis && card.oeBasis.gap) n += `Before stock comp: ${esc(card.oeBasis.gap)}. `;
         const b = card.basis;
         if (b && b.auto) {
           // Converted column: the reader types the US dollar quote they actually hold.
@@ -494,7 +504,9 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
         syncURL(); renderChips(); renderTable();
       }
 
-      // ---- URL state: ?c=KO,PEP&p=60,170&r=9&base=norm.sbc ----
+      // ---- URL state: ?c=KO,PEP&p=60,170&r=9&base=norm.addsbc ----
+      // (A link saved before 2026-12 may carry the old "sbc" token, which asked for a base net of
+      // stock comp: that is now the resting state, so the token is simply not read.)
       function syncURL() {
         try {
           const u = new URL(location.href);
@@ -504,7 +516,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
           const ss = cols.map((t) => userShares[t] || "");
           ss.some((x) => x) ? u.searchParams.set("s", ss.join(",")) : u.searchParams.delete("s");
           rate !== 9 ? u.searchParams.set("r", String(rate)) : u.searchParams.delete("r");
-          const bs = [base.norm ? "norm" : "", base.sbc ? "sbc" : "", base.maint ? "maint" : ""].filter(Boolean).join(".");
+          const bs = [base.norm ? "norm" : "", base.addsbc ? "addsbc" : "", base.maint ? "maint" : ""].filter(Boolean).join(".");
           bs ? u.searchParams.set("base", bs) : u.searchParams.delete("base");
           history.replaceState(null, "", u);
         } catch (e) {}
@@ -519,7 +531,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
           c.forEach((t, i) => { if (s[i]) userShares[t] = s[i]; });
           const r = parseFloat(u.searchParams.get("r")); if (r >= 4 && r <= 15) rate = r;
           const bs = (u.searchParams.get("base") || "").split(".");
-          base.norm = bs.includes("norm"); base.sbc = bs.includes("sbc"); base.maint = bs.includes("maint");
+          base.norm = bs.includes("norm"); base.addsbc = bs.includes("addsbc"); base.maint = bs.includes("maint");
           return c;
         } catch (e) { return []; }
       }
@@ -614,7 +626,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
 
       // ---- controls ----
       rDial.addEventListener("input", () => { rate = parseFloat(rDial.value); rOut.textContent = rate + "%"; syncURL(); updatePrices(); });
-      [["bNorm", "norm"], ["bSbc", "sbc"], ["bMaint", "maint"]].forEach(([id, key]) => {
+      [["bNorm", "norm"], ["bSbc", "addsbc"], ["bMaint", "maint"]].forEach(([id, key]) => {
         document.getElementById(id).addEventListener("change", (e) => { base[key] = e.target.checked; syncURL(); updatePrices(); });
       });
 
@@ -636,7 +648,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
       // ---- boot from the URL ----
       const initial = readURL();
       rDial.value = String(rate); rOut.textContent = rate + "%";
-      bNorm.checked = base.norm; bSbc.checked = base.sbc; bMaint.checked = base.maint;
+      bNorm.checked = base.norm; bSbc.checked = base.addsbc; bMaint.checked = base.maint;
       renderChips();
       if (initial.length) {
         Promise.all(initial.map(loadCard)).then((loaded) => {

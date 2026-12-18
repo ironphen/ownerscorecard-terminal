@@ -10,7 +10,7 @@ import language from "../data/language.json";
 import segmentsData from "../data/segments.json";
 import { compositionSentence } from "../lib/segments.mjs";
 import { classify } from "../lib/archetype.mjs";
-import { roicValue, ownerEarningsMargin, cashConversionCycle, debtTrusted } from "../lib/fundamentals.mjs";
+import { roicValue, ownerEarningsMargin, ownerEarningsBasis, cashConversionCycle, debtTrusted } from "../lib/fundamentals.mjs";
 import { financialQuality } from "../lib/financials.mjs";
 import { reitQuality } from "../lib/reits.mjs";
 import { insurerQuality } from "../lib/insurers.mjs";
@@ -29,7 +29,8 @@ const sourceUrl = L?.sourceUrl || null;
 
 const fk = financialKind(company);
 
-const pc = (v, dp = 0) => (v == null ? "—" : `${v < 0 ? "−" : ""}${(Math.abs(v) * 100).toFixed(dp)}%`);
+// A figure that rounds to zero prints without a sign: "−0%" is not a reading.
+const pc = (v, dp = 0) => { if (v == null) return "—"; const n = (Math.abs(v) * 100).toFixed(dp); return `${v < 0 && Number(n) !== 0 ? "−" : ""}${n}%`; };
 const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // A reviewed, model-drafted note (docs/qualitative-doctrine.md) for the names a human
@@ -141,8 +142,9 @@ if (!isFin && debtOk && roicSeries.length >= 3 && roicMed != null) {
   if (roicInflated && (band === "high" || band === "mid"))
     s1 += " Buybacks and expensed R&D and brand spending shrink the capital base, so the ratio overstates the underlying return.";
 
-  const s2 = oeMed != null
-    ? `Owner earnings: median ${pc(oeMed)} of revenue, positive in ${oePositive} of ${oeSeries.length} years.`
+  // Three years with a figure at least, the same floor the return-on-capital sentence has.
+  const s2 = oeMed != null && oeSeries.length >= 3
+    ? `Owner earnings${ownerEarningsBasis(company).after ? "" : ", before stock comp"}: median ${pc(oeMed)} of revenue, positive in ${oePositive} of ${oeSeries.length} years.`
     : "";
   // Stated only when materially negative: a cycle of a day or two either side of zero is not a fact
   // about how the business is funded (the same −5-day floor lib/needle.mjs uses).

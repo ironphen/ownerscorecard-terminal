@@ -2,7 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { GROUPS, CONCEPTS, conceptById } from "../data/concepts.mjs";
 import fundamentals from "../data/fundamentals.json";
-import { roicValue, roicOfRecord, roicWithLeases, roicWithLeasesValue, ownerEarningsMargin, liquidAssets, cashConversionCycle, debtReliable, topLineRevenue } from "../lib/fundamentals.mjs";
+import { roicValue, roicOfRecord, roicWithLeases, roicWithLeasesValue, ownerEarningsMargin, ownerEarningsBasis, liquidAssets, cashConversionCycle, debtReliable, topLineRevenue } from "../lib/fundamentals.mjs";
 import { financialKind, classify } from "../lib/archetype.mjs";
 
 // The glossary: every measure the company pages use, defined once, with its arithmetic. The /concepts
@@ -30,7 +30,9 @@ const leaseCut = (c) => { if (!roicWithLeases(c)) return null; const a = roicVal
 const EXEMPLARS = {
   roic: { label: "Returns that have held highest across the record", tickers: topBy(ind, medianRoic) },
   "roic-with-leases": { label: "Where counting the leases cuts the return most", tickers: topBy(ind, leaseCut, 6, true) },
-  "owner-earnings": { label: "Most cash reaching owners", tickers: topBy(ind, (c) => ownerEarningsMargin(c.lines, c)) },
+  // Ranked among the records read after stock comp only: a margin read before it (no stock comp
+  // line on record) would outrank its neighbours for the deduction it lacks, not the cash it earns.
+  "owner-earnings": { label: "Most cash reaching owners", tickers: topBy(ind.filter((c) => ownerEarningsBasis(c).after), (c) => ownerEarningsMargin(c.lines, c)) },
   "gross-margin": { label: "Widest gross margins (brands and asset-light)", tickers: topBy(brandLike, grossM) },
   "net-debt": { label: "Deepest net-cash balance sheets", tickers: topBy(ind, netCashOf) },
   "cash-conversion-cycle": { label: "Funded by customers and suppliers", tickers: big.filter((c) => cashConversionCycle(c)?.tone === "good").sort((a, b) => (topLineRevenue(b.lines, b) || 0) - (topLineRevenue(a.lines, a) || 0)).slice(0, 6).map((c) => c.ticker) },
