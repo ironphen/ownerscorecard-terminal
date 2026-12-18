@@ -2437,10 +2437,18 @@ async function main() {
     // the normalizer is about to settle. And the second witness, for the filers no cover count
     // speaks for (Hub Group carries none since 2010): the earnings per share each year's 10-K
     // printed, which with that year's net income gives the count the filer itself divided by
-    // (src/lib/shareScale.mjs, pass 3).
+    // (src/lib/shareScale.mjs, passes 3 and 4; pass 4 is the record mistagged in every year,
+    // Tempus AI's and Repay's, where that witness is the only testimony there is).
     const sharesAsFiled = { ...ha.sharesDiluted };
     const epsAsFiled = collectAnnual(facts, ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic"], "USD/shares");
     ha.sharesDiluted = normalizeShareScale(ha.sharesDiluted, coverByYear, perShareWitness(ha.netIncome, epsAsFiled));
+    // The witness moves a count on the filer's arithmetic alone, and pass 4 moves a whole record
+    // that way, so every year it moves is named in the log: that should never happen unseen.
+    {
+      const unwitnessed = normalizeShareScale(sharesAsFiled, coverByYear);
+      const moved = Object.keys(sharesAsFiled).filter((y) => ha.sharesDiluted[y] !== unwitnessed[y]);
+      if (moved.length) console.warn(`  ! ${ticker} shares: rescaled on the filer's own net income ÷ EPS — ${moved.map((y) => `FY${y} ${unwitnessed[y]} → ${ha.sharesDiluted[y]}`).join(", ")}`);
+    }
     // Repurchased shares are a fraction of outstanding — the cover count does not arbitrate them.
     ha.repurchasedShares = normalizeShareScale(ha.repurchasedShares);
     // The majority-scale reference, never the max: a single mistagged-HIGH history year must not
@@ -2457,9 +2465,10 @@ async function main() {
     const sharesNowClimbed = fixShareScale(sharesNowAsFiled, shareRef);
     const sharesNow = sharesNowClimbed === sharesNowAsFiled ? settledShareCount(sharesNowAsFiled, sharesAsFiled, ha.sharesDiluted) : sharesNowClimbed;
     // A fresh single count (the trailing average, the average or instant a price is multiplied by)
-    // read beside that annual count: see scaleBesideAnnual. Never applied to a cover count, which
-    // is raw units by definition.
-    const freshShareScale = (v) => scaleBesideAnnual(fixShareScale(v, shareRef), sharesNow, shareMajority);
+    // read beside that annual count: see scaleBesideAnnual. It climbs to the annual count, or
+    // comes down in step with it where the annual fact itself was filed too high (Repay). Never
+    // applied to a cover count, which is raw units by definition.
+    const freshShareScale = (v) => scaleBesideAnnual(fixShareScale(v, shareRef), sharesNow, shareMajority, sharesNowAsFiled);
     // GATE B (record-table accounting survey, 2026-07-31, scripts/equityGate.mjs): the equity
     // line ships only corroborated by the filer's own arithmetic. Twelve issuer-years of bogus
     // equity were live when it was built — National Fuel Gas printed −$625.7M against a true

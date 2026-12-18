@@ -29,7 +29,12 @@
 //     a year with no printed EPS): untouched.
 //   - Phreesia, Hayward, Peabody (a witness that disagrees oddly): untouched.
 //   - A year ON the record's scale whose witness is a thousandfold off (the witness itself is the
-//     mistag: a net income tagged in thousands): untouched. The witness never moves an in-band year.
+//     mistag: a net income tagged in thousands): untouched. One witness never moves an in-band year.
+//   - Tempus AI and Solaris (EVERY year tagged in thousands, no cover count) and Repay (every
+//     year from 2020 tagged ×1000 HIGH, and its one correct year dragged up by pass 1): pass 4
+//     moves the whole record, and only on unanimity: one year that agrees with its witness as it
+//     stands, a cover count that agrees, too few witnessed years or witnesses that disagree with
+//     each other each leave the record as filed.
 import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual } from "../src/lib/shareScale.mjs";
 
 let failed = 0;
@@ -187,6 +192,53 @@ tw("witness-would-move-a-genuine-edge-year-away-refuses", { 2019: 1.09e5, 2020: 
   { ni: { 2019: -1090 }, eps: { 2019: -10 } });
 // No strict majority on one scale: the witness is not asked (Shoulder Innovations' two years).
 tw("no-majority-the-witness-is-not-asked", { 2024: 64530, 2025: 8673148 }, [], { ni: { 2024: -15620000000 }, eps: { 2024: -242.04 } });
+
+// ---- pass 4: the record mistagged in every year ----
+const TEM = {
+  shares: { 2022: 63032, 2023: 63306, 2024: 119849, 2025: 174264 },
+  ni: { 2022: -289811000, 2023: -214118000, 2024: -705809000, 2025: -245028000 },
+  eps: { 2022: -5.3, 2023: -4.2, 2024: -6.23, 2025: -1.41 },
+};
+t("tempus-without-the-witness-stays-in-thousands", TEM.shares, []);
+tw("tempus-every-year-in-thousands-no-cover", TEM.shares, [2022, 2023, 2024, 2025],
+  { ni: TEM.ni, eps: TEM.eps, exact: { 2022: 63032000, 2023: 63306000, 2024: 119849000, 2025: 174264000 } });
+tw("solaris-two-years-both-in-thousands", { 2017: 12117, 2018: 25829 }, [2017, 2018],
+  { ni: { 2017: -4174000, 2018: 42431000 }, eps: { 2017: -0.34, 2018: 1.59 }, exact: { 2017: 12117000, 2018: 25829000 } });
+// Unanimity. One year whose count agrees with its witness as it stands (here 2025's net income
+// is made to fit 174,264 shares) and the record is not "mistagged throughout": nothing moves.
+tw("one-year-agreeing-as-it-stands-refuses-the-whole-record", TEM.shares, [], { ni: { ...TEM.ni, 2025: -245712 }, eps: TEM.eps });
+// A cover count is raw units by definition: one that agrees with a year as it stands outranks
+// every witness.
+tw("a-cover-that-agrees-as-it-stands-refuses-the-whole-record", TEM.shares, [], { cover: { 2025: 180049 }, ni: TEM.ni, eps: TEM.eps });
+// One witnessed year is one opinion, and two of six is a minority.
+tw("one-witnessed-year-is-not-a-record", TEM.shares, [], { ni: { 2025: -245028000 }, eps: { 2025: -1.41 } });
+tw("fewer-than-half-the-years-witnessed-refuses", { 2020: 61000, 2021: 62000, 2022: 63032, 2023: 63306, 2024: 119849, 2025: 174264 }, [],
+  { ni: { 2024: -705809000, 2025: -245028000 }, eps: { 2024: -6.23, 2025: -1.41 } });
+// Witnesses that disagree with each other (one says thousands, one says millions) settle nothing.
+tw("witnesses-that-disagree-on-the-step-refuse", TEM.shares, [], { ni: { ...TEM.ni, 2025: -245028000000 }, eps: TEM.eps });
+// Tagged in millions throughout: two steps, every year.
+tw("every-year-in-millions-climbs-twice", { 2023: 752, 2024: 748, 2025: 741 }, [2023, 2024, 2025],
+  { ni: { 2023: 8469000000, 2024: 8223000000, 2025: 8560000000 }, eps: { 2023: 11.56, 2024: 11.39, 2025: 11.95 }, exact: { 2023: 752000000, 2024: 748000000, 2025: 741000000 } });
+// Repay: six years tagged ×1000 high, every one a thousandfold above its witness; 2018 is right
+// as filed (7,166,771; a profit against a per-share loss, so no witness) and pass 1 climbs it to
+// join the rest. Without the witness that is the record as it was published. With it, every
+// year comes down, and 2018 is back where the filer put it.
+const RPAY = {
+  shares: { 2018: 7166771, 2020: 52180911000, 2021: 83318189000, 2022: 110671731000, 2023: 90048638000, 2024: 89915137000, 2025: 85558300000 },
+  ni: { 2017: 9448244, 2018: 10537443, 2020: -105597000, 2021: -50084000, 2022: 12836000, 2023: -110490000, 2024: -10156000, 2025: -256724000 },
+  eps: { 2018: -0.14, 2020: -2.02, 2021: -0.6, 2022: 0.12, 2023: -1.23, 2024: -0.11, 2025: -3 },
+};
+t("repay-without-the-witness-drags-its-one-correct-year-up", RPAY.shares, ["2018"]);
+tw("repay-every-year-a-thousandfold-high-comes-down", RPAY.shares, [2020, 2021, 2022, 2023, 2024, 2025],
+  { ni: RPAY.ni, eps: RPAY.eps, exact: { 2018: 7166771, 2020: 52180911, 2021: 83318189, 2022: 110671731, 2023: 90048638, 2024: 89915137, 2025: 85558300 } });
+// The same in the other direction is not a licence to pick: two years that say "down" beside
+// one that says "up" settle nothing.
+tw("witnesses-that-disagree-on-the-direction-refuse", { 2023: 90048638000, 2024: 89915137000, 2025: 85558300000 }, [],
+  { ni: { 2023: -110490000, 2024: -10156000, 2025: -256724000000000 }, eps: { 2023: -1.23, 2024: -0.11, 2025: -3 } });
+// And the ordinary record, whose witnesses agree: nothing to do (Bicycle from its IPO on).
+tw("ordinary-record-with-agreeing-witnesses-untouched", { 2019: 11045370, 2020: 19145938, 2021: 25061734, 2022: 29660659, 2023: 35592362 }, [],
+  { ni: { 2019: -30608000, 2020: -51010000, 2021: -66819000, 2022: -112717000, 2023: -180664000 }, eps: { 2019: -2.77, 2020: -2.66, 2021: -2.67, 2022: -3.8, 2023: -5.08 } });
+
 // The witness's own floor: a printed EPS under five cents, and a profit against a per-share loss.
 eq("witness-refuses-an-eps-under-five-cents", JSON.stringify(perShareWitness({ 2020: 3390000, 2021: 43300000 }, { 2020: 0.04, 2021: 0.25 })), JSON.stringify({ 2021: 173200000 }));
 eq("witness-refuses-opposite-signs", JSON.stringify(perShareWitness({ 2019: 3390000, 2024: 28000000 }, { 2019: -0.07, 2024: -0.11 })), "{}");
@@ -215,14 +267,45 @@ eq("fresh-count-in-millions-climbs-twice", scaleBesideAnnual(752, 750000000, 770
 eq("fresh-count-after-a-reverse-split-is-left-alone", scaleBesideAnnual(1220000, 61104000, 37063000), 1220000);
 eq("fresh-count-on-scale-is-left-alone", scaleBesideAnnual(92659000, 80308000, 40000000), 92659000);
 // Up only: Taboola's trailing average is tagged ×1000 HIGH (290,216,810,000 beside an annual
-// 295,670,620), and that stays as filed (see the module).
-eq("taboola-trailing-count-a-thousandfold-over-is-left-alone", scaleBesideAnnual(290216810000, 295670620, 254284781), 290216810000);
+// 295,670,620 that was filed as it stands), and that stays as filed (see the module).
+eq("taboola-trailing-count-a-thousandfold-over-is-left-alone", scaleBesideAnnual(290216810000, 295670620, 254284781, 295670620), 290216810000);
+// Down only in step with an annual fact that was itself settled down, and only when that lands
+// beside it: a fresh count already on scale stays, and so does one the same step does not fit.
+eq("fresh-count-on-scale-beside-a-settled-down-annual-is-left-alone", scaleBesideAnnual(83105427, 85558300, 85558300, 85558300000), 83105427);
+eq("fresh-count-the-step-does-not-fit-is-left-alone", scaleBesideAnnual(3000000000, 85558300, 85558300, 85558300000), 3000000000);
 // The annual count must itself sit on the record's scale: a last year tagged ×1000 high (the
 // shape of bradesco-last-year-high above) must not pull a correct quarter up after it. And
 // without a majority there is no scale to sit on.
 eq("fresh-count-beside-an-off-scale-annual-is-left-alone", scaleBesideAnnual(5300000000, 1.06e13, 4500000000), 5300000000);
 eq("fresh-count-without-a-majority-is-left-alone", scaleBesideAnnual(80878, 79677000, null), 80878);
-eq("fresh-count-null-stays-null", scaleBesideAnnual(null, 79677000, 56591000), null);
+eq("fresh-count-null-stays-null", scaleBesideAnnual(null, 79677000, 55981000), null);
+
+// ---- the rules composed as the fetcher composes them ----
+// Tempus AI: the rows settle by pass 4, the current count (the FY2025 fact, 174,264 as filed)
+// follows its row, and the trailing average (180,049 as filed) is read beside that.
+{
+  const rows = normalizeShareScale(TEM.shares, {}, perShareWitness(TEM.ni, TEM.eps));
+  const current = settledShareCount(174264, TEM.shares, rows);
+  eq("tempus-current-count-follows-its-settled-row", current, 174264000);
+  eq("tempus-trailing-count-beside-the-settled-annual", scaleBesideAnnual(180049, current, majorityShareRef(rows)), 180049000);
+}
+// Repay: the rows come down by pass 4, the current count (85,558,300,000 as filed) follows its
+// row, and the trailing average, filed the same multiple too high, comes down in step with it.
+{
+  const rows = normalizeShareScale(RPAY.shares, {}, perShareWitness(RPAY.ni, RPAY.eps));
+  const current = settledShareCount(85558300000, RPAY.shares, rows);
+  eq("repay-current-count-follows-its-settled-row", current, 85558300);
+  eq("repay-trailing-count-comes-down-in-step-with-its-annual-fact", scaleBesideAnnual(83105427000, current, majorityShareRef(rows), 85558300000), 83105427);
+}
+// Hub Group: rows by passes 1 and 3, the current count is the FY2024 fact, the trailing average
+// and the basic average a price is multiplied by are read beside it.
+{
+  const rows = normalizeShareScale(HUBG.shares, HUBG.cover, perShareWitness(HUBG.ni, HUBG.eps));
+  const current = settledShareCount(61104, HUBG.shares, rows);
+  eq("hub-group-current-count-follows-its-settled-row", current, 61104000);
+  eq("hub-group-median-after-the-rows-settle", majorityShareRef(rows), 37063000);
+  eq("hub-group-for-value-count-beside-the-settled-annual", scaleBesideAnnual(60066, current, majorityShareRef(rows)), 60066000);
+}
 
 if (failed) { console.error(`\n❌ shareScaleTest: ${failed} failure(s).`); process.exit(1); }
 console.log(`\n✅ shareScaleTest passed.`);
