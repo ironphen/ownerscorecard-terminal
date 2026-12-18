@@ -590,7 +590,7 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
 <style>
   .tenyear { margin: 22px 0; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 5px; }
-  .hint { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); }
+  .hint { font-family: var(--sans); font-size: 12.5px; color: var(--muted); }
 
   /* The scroll pane: relative so the left-edge fade can sit OVER the scroller (a child of the
      scroller itself would ride along with the content). */
@@ -612,7 +612,7 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
   tr.gtop td, tr.gtop th.rowlabel { border-top: 2px solid var(--rule-strong); padding-top: 11px; }
   /* Statement band headers (Income statement / Cash flow & returns / Balance sheet): the name
      rides in the frozen label column so the section is always identifiable mid-scroll. */
-  tr.band th.band { font-family: var(--serif); font-style: italic; font-weight: 600; color: var(--muted); text-align: left; font-size: 12px; letter-spacing: 0.01em; padding: 15px 0 5px 14px; border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); background: var(--paper); position: sticky; right: 0; text-transform: none; border-left: 1px solid var(--rule-strong); box-shadow: -6px 0 8px -8px rgba(0,0,0,0.4); white-space: normal; }
+  tr.band th.band { font-family: var(--sans); font-weight: 600; color: var(--muted); text-align: left; font-size: 12px; letter-spacing: 0.01em; padding: 15px 0 5px 14px; border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); background: var(--paper); position: sticky; right: 0; text-transform: none; border-left: 1px solid var(--rule-strong); box-shadow: -6px 0 8px -8px rgba(0,0,0,0.4); white-space: normal; }
   tr.band td.bandfill { border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); padding: 0; }
   tbody tr.band:first-child th.band, tbody tr.band:first-child td.bandfill { border-top: none; }
   tbody tr.band:first-child th.band { padding-top: 2px; }
@@ -624,15 +624,15 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
 
   /* The share-count basis, named: a split restatement or a real issuance under the table. */
   .basis { margin: 8px 0 0; }
-  .basisNote { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
+  .basisNote { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
 
   /* Per-share growth (Value Line's "annual rates of change per sh"): a compact CAGR block under the
      record, the compounding an owner actually earned. Sits apart from the year grid since it summarizes
      the whole span rather than reading a column. */
   .growth { margin: 16px 0 0; max-width: 420px; }
   .ghead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 2px solid var(--rule-strong); padding-top: 9px; }
-  .gtitle { font-family: var(--serif); font-style: italic; font-weight: 600; color: var(--muted); font-size: 13px; }
-  .gnote { font-family: var(--serif); font-style: italic; font-size: 11.5px; color: var(--muted); }
+  .gtitle { font-family: var(--sans); font-weight: 600; color: var(--muted); font-size: 13px; }
+  .gnote { font-family: var(--sans); font-size: 11.5px; color: var(--muted); }
   .gtab { width: 100%; margin-top: 7px; white-space: nowrap; }
   .gtab thead th { text-align: right; font-size: 11px; color: var(--muted); padding: 3px 10px 5px; border-bottom: 1px solid var(--rule); }
   .gtab tbody th.rowlabel { text-align: left; font-weight: 600; color: var(--ink); padding: 6px 14px 6px 0; position: static; background: none; font-size: 13px; }
@@ -700,7 +700,14 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
       const cbar = document.querySelector(".cbar");
       let shown = false;
 
-      function freezeTop() { return cbar ? Math.max(0, cbar.getBoundingClientRect().bottom) : 0; }
+      const mast = document.querySelector(".masthead");
+      // Under whichever sticks lowest: the site bar, or the section bar when it is showing (it is
+      // hidden at desktop width, where the left rail replaces it).
+      function freezeTop() {
+        const m = mast ? mast.getBoundingClientRect().bottom : 0;
+        const c = cbar && cbar.offsetParent !== null ? cbar.getBoundingClientRect().bottom : 0;
+        return Math.max(0, m, c);
+      }
 
       // Lock the copy's columns to the live table's measured widths, so the floating row lines up
       // exactly with the data. A table column shares one width, so the header cell's width is the

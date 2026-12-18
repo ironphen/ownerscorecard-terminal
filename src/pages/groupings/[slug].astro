@@ -313,7 +313,7 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
     .crumbHere { color: var(--muted); }
     .hero h1 { margin: 4px 0 0; }
     .range { font-size: 13.5px; line-height: 1.6; color: var(--ink-dim); margin: 10px 0 0; max-width: 78ch; }
-    .dateline { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+    .dateline { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
 
     /* The group line: a description of the list, dated, naming no member. */
     .groupLine { font-family: var(--serif); font-size: 13.5px; line-height: 1.65; color: var(--ink-soft); margin: 14px 0 0; max-width: 88ch; border-top: 1px solid var(--rule); padding-top: 10px; }
@@ -341,7 +341,7 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
     .tableWrap { margin: 12px 0 0; overflow: auto; overscroll-behavior-x: contain; max-height: 82vh; }
     table.grp { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
     table.grp th, table.grp td { padding: 7px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
-    table.grp thead th { position: sticky; top: 0; z-index: 2; background: var(--paper); border-bottom: 2px solid var(--rule-strong); vertical-align: bottom; text-align: left; }
+    table.grp thead th { position: sticky; top: var(--bar-h, 0px); z-index: 2; background: var(--paper); border-bottom: 2px solid var(--rule-strong); vertical-align: bottom; text-align: left; }
     table.grp thead th.num { text-align: right; }
 
     table.grp .sel { width: 34px; min-width: 34px; max-width: 34px; text-align: center; padding-left: 8px; padding-right: 4px; }
@@ -414,6 +414,6 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
       .tableWrap { max-height: 62vh; }
     }
 
-    .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 20px 0 0; line-height: 1.6; max-width: 78ch; border-top: 1px solid var(--rule-strong); padding-top: 12px; }
+    .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 20px 0 0; line-height: 1.6; max-width: 78ch; border-top: 1px solid var(--rule-strong); padding-top: 12px; }
   </style>
 </BaseLayout>

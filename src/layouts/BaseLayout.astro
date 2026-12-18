@@ -1,5 +1,6 @@
 ---
 import SiteSearch from "../components/SiteSearch.astro";
+import Dock from "../components/Dock.astro";
 import { dataAsOf, fmtAsOf } from "../lib/freshness.mjs";
 import { SITE_NAME, DEFAULT_DESCRIPTION } from "../lib/seo.mjs";
 import { GROUPINGS } from "../lib/groupingColumns.mjs";
@@ -16,7 +17,32 @@ const {
   // A path only: the layout resolves it against the site host like the canonical above.
   ogImage = "/og-default.png",
   ogImageAlt = null,
+  // wide: the 1240px data layout (company pages). rail: reserve the left section rail, which
+  // SectionBar fills client-side from the sections that actually rendered.
+  wide = false,
+  rail = false,
 } = Astro.props;
+// The bar's you-are-here: Catalog, Groupings, Manual and Almanac are four views of one thing
+// (the companies), so they share one top-level link and a tab row beneath it.
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+const under = (p) => path === p || path.startsWith(p + "/");
+const COMPANY_TABS = [
+  { href: "/catalog", label: "A\u2013Z", on: under("/catalog") },
+  { href: "/groupings", label: "Groupings", on: under("/groupings") || under("/industries") },
+  { href: "/manual", label: "Manual", on: under("/manual") },
+  { href: "/almanac", label: "Almanac", on: under("/almanac") },
+];
+const inCompanies = COMPANY_TABS.some((t) => t.on);
+const onCompany = under("/c") || under("/jp") || under("/eu");
+const section = inCompanies || onCompany ? "companies" : under("/compare") ? "compare" : under("/wire") ? "wire" : under("/account") || under("/owner") ? "account" : "";
+// Staleness without words: the status dot turns amber once the records are over 30 days old. The
+// page is static, so the build's verdict is only the no-script fallback: the script at the end of
+// the body judges again on the day the page is read (a build from last month must not stay green).
+const staleDays = dataAsOf ? Math.floor((Date.now() - new Date(dataAsOf + "T00:00:00Z").getTime()) / 86400000) : null;
+const stale = staleDays != null && staleDays > 30;
+const refreshedShort = dataAsOf
+  ? new Date(dataAsOf + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+  : null;
 // The masthead carries the DATA's vintage (the pipeline's own as-of stamps), not the build clock, so
 // stale data shows as stale rather than wearing today's date. Falls back to nothing if unstamped.
 const refreshed = fmtAsOf(dataAsOf);
@@ -26,7 +52,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" class={inCompanies ? "hasSub" : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -43,6 +69,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           document.documentElement.dataset.theme = light ? "light" : "dark";
           var m = document.querySelector('meta[name="theme-color"]');
           if (m && light) m.setAttribute("content", "#fcfcfa");
+          if (localStorage.getItem("oss-density") === "compact") document.documentElement.dataset.density = "compact";
         } catch (e) {}
       })();
     </script>
@@ -163,6 +190,10 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         --viz-5: #95b285; --viz-6: #8ca5bf; --viz-muted: #494b51;
       }
 
+      /* The sticky bar's height, for everything that sticks or scrolls beneath it. */
+      :root { --bar-h: 49px; }
+      :root.hasSub { --bar-h: 83px; }
+      html { scroll-padding-top: var(--bar-h); }
       :root { color-scheme: light; }
       :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -177,13 +208,14 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
       body {
         font-family: var(--sans);
-        font-size: 17px;
-        line-height: 1.6;
+        font-size: 16px;
+        line-height: 1.55;
         color: var(--ink);
         background: var(--paper);
-        max-width: 880px;
-        margin: 0 auto;
-        padding: 0 20px 64px;
+        margin: 0;
+        padding: 0 0 64px;
+        --page-w: 880px;
+        font-variant-numeric: tabular-nums;
         font-feature-settings: "kern" 1;
         -webkit-font-smoothing: antialiased;
       }
@@ -218,103 +250,116 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
       ::selection { background: var(--accent-tint); color: var(--ink); }
 
       .tnum { font-variant-numeric: tabular-nums; }
-
-      /* ---- masthead ---- */
-      .masthead { margin: 26px 0 22px; }
-      .mastRule { border: 0; border-top: 1px solid var(--rule-strong); margin: 0; }
-      .mastRuleThin { border: 0; border-top: 1px solid var(--rule); margin: 0; }
-
-      .mastBar {
-        display: flex; align-items: baseline; justify-content: space-between;
-        gap: 16px; flex-wrap: wrap; padding: 14px 0 12px;
+      body.wide { --page-w: 1240px; }
+      /* One horizontal measure for the bar, the page and the footer. */
+      .shell { max-width: var(--page-w); margin: 0 auto; padding: 0 20px; }
+      /* Compact density: a smaller base and tighter tables; the reader's choice, remembered. */
+      :root[data-density="compact"] body { font-size: 14px; line-height: 1.45; }
+      :root[data-density="compact"] td, :root[data-density="compact"] th { padding-top: 3px !important; padding-bottom: 3px !important; }
+      :root[data-density="compact"] .sec { margin-bottom: 0; }
+      /* Company pages at desktop width: a left rail of every section beside the content. */
+      .pageGrid { display: block; }
+      .railCol { display: none; }
+      @media (min-width: 1100px) {
+        body.hasRail .pageGrid { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 32px; align-items: start; }
+        body.hasRail .railCol { display: block; position: sticky; top: calc(var(--bar-h) + 14px); max-height: calc(100vh - var(--bar-h) - 80px); overflow-y: auto; scrollbar-width: thin; font-size: 13px; padding-bottom: 12px; }
       }
-      .brand {
-        font-family: var(--serif);
-        font-weight: 600;
-        font-size: clamp(28px, 6vw, 38px);
-        letter-spacing: -0.02em;
-        color: var(--ink);
-        line-height: 1;
-      }
+      /* With the rail the company bar is gone, so a jumped-to section needs only a breath below the site bar
+         (the pages' own 52px allowance was for that second sticky row). */
+      @media (min-width: 1100px) { body.hasRail .sec, body.hasRail .actGroup { scroll-margin-top: 12px; } }
+      .railCol .railAct { display: block; font-weight: 600; color: var(--ink); padding: 10px 0 3px; font-size: 12.5px; }
+      .railCol .railAct:first-child { padding-top: 0; }
+      .railCol .railSec { display: block; color: var(--muted); padding: 3px 0 3px 10px; border-left: 2px solid var(--rule); line-height: 1.3; }
+      .railCol a:hover { color: var(--ink); text-decoration: none; }
+      .railCol .railSec.active { color: var(--ink); border-left-color: var(--accent); }
+
+      /* ---- the bar: one sticky row ---- */
+      .masthead { position: sticky; top: 0; z-index: 60; background: var(--paper); border-bottom: 1px solid var(--rule-strong); }
+      .mastBar { display: flex; align-items: center; gap: 16px; height: 48px; }
+      .brand { font-family: var(--serif); font-weight: 600; font-size: 18px; letter-spacing: -0.01em; color: var(--ink); line-height: 1; white-space: nowrap; flex: 0 0 auto; }
       .brand:hover { text-decoration: none; }
-      .dateline {
-        font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase;
-        color: var(--muted); font-weight: 500;
-      }
-
-      /* The masthead nav reads as SECTIONS, not a list of links: clusters — the records
-         (catalog/manual/groupings/almanac/compare), the wire and the principles, and the reader's
-         own pages — divided by hairline rules. New areas join as new clusters. */
-      .nav {
-        display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
-        padding: 9px 0;
-        font-size: 14px; letter-spacing: 0.02em;
-      }
-      .navGroup { display: inline-flex; gap: 18px; align-items: center; }
-      .navSep { width: 1px; height: 15px; background: var(--rule-strong); flex: 0 0 auto; }
-      .nav a {
-        color: var(--ink); font-weight: 500; text-transform: uppercase;
-        font-size: 12.5px; letter-spacing: 0.07em;
-        padding: 3px 1px; border-bottom: 2px solid transparent;
-      }
-      .nav a:hover { color: var(--accent); text-decoration: none; border-bottom-color: var(--accent); }
-      .navAside { color: var(--muted) !important; font-weight: 400 !important; }
-      .navAside:hover { color: var(--accent) !important; }
-      @media (max-width: 700px) {
-        .navSep { display: none; }
-        .nav { gap: 14px; }
-        .navGroup { gap: 14px; }
-      }
-      /* On a phone the wrapped masthead rows sit close; taller link padding keeps each row a
-         real tap target without changing the type. */
-      @media (max-width: 520px) {
-        .nav a { padding: 8px 1px; }
-      }
-
-      /* The search affordance: a pill that reads as the primary action, sitting just left of the
-         section links. Opens the site-wide search overlay (or, on the home page, its own box). */
+      .brandShort { display: none; }
       .navSearch {
-        display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
-        font-family: var(--sans); color: var(--ink-dim); background: var(--surface);
-        border: 1px solid var(--rule-strong); border-radius: 999px; padding: 5px 11px;
-        font-size: 12px; letter-spacing: 0.04em; line-height: 1;
+        flex: 1 1 160px; min-width: 0; max-width: 360px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+        font-family: var(--sans); color: var(--muted); background: var(--surface);
+        border: 1px solid var(--rule-strong); border-radius: 6px; padding: 0 10px; height: 32px;
+        font-size: 13px; line-height: 1; text-align: left;
       }
-      .navSearch:hover { border-color: var(--accent); color: var(--accent); }
+      .navSearch:hover { border-color: var(--accent); color: var(--ink); }
       .navSearch svg { width: 14px; height: 14px; flex: 0 0 auto; }
-      .navSearch .navSearchTxt { text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; font-size: 12px; }
+      .navSearch .navSearchTxt { flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       .navSearch kbd {
-        font-family: var(--sans); font-size: 10.5px; font-weight: 600; color: var(--muted);
+        font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--muted);
         border: 1px solid var(--rule); border-radius: 3px; padding: 1px 5px; line-height: 1.2; background: var(--paper);
       }
-      @media (max-width: 520px) { .navSearch kbd { display: none; } .navSearch { padding: 5px 10px; } }
-
-      .themeToggle {
-        margin-left: auto; background: none; border: 1px solid var(--rule-strong);
-        color: var(--ink); width: 32px; height: 26px; border-radius: 3px; cursor: pointer;
-        display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
-        line-height: 1; padding: 0; align-self: center;
+      .nav { display: flex; gap: 18px; align-items: center; margin-left: auto; font-size: 14px; }
+      .nav a { color: var(--ink-dim); font-weight: 500; padding: 4px 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+      .nav a:hover { color: var(--ink); text-decoration: none; }
+      .nav a.on { color: var(--ink); border-bottom-color: var(--accent); }
+      .asof { font-size: 12.5px; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+      .asof i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); display: inline-block; }
+      .asof.stale i { background: var(--warn); }
+      .barBtn {
+        background: none; border: 1px solid var(--rule-strong); color: var(--ink-dim); height: 28px; min-width: 30px; border-radius: 4px;
+        cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; padding: 0 6px; font-family: var(--sans);
       }
-      .themeToggle:hover { border-color: var(--accent); color: var(--accent); }
+      .barBtn:hover { border-color: var(--accent); color: var(--accent); }
       .ttSun { display: none; } .ttMoon { display: inline; }
       :root[data-theme="dark"] .ttSun { display: inline; }
       :root[data-theme="dark"] .ttMoon { display: none; }
+      .densOn { display: none; }
+      :root[data-density="compact"] .densOn { display: inline; }
+      :root[data-density="compact"] .densOff { display: none; }
+      /* The companies tab row: four views of the same list. */
+      .subNav { border-top: 1px solid var(--rule); }
+      .subNav .shell { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; align-items: stretch; height: 33px; }
+      .subNav .shell::-webkit-scrollbar { display: none; }
+      .subNav a { flex: 0 0 auto; display: inline-flex; align-items: center; font-size: 13px; line-height: 1; color: var(--muted); padding-top: 2px; border-bottom: 2px solid transparent; white-space: nowrap; }
+      .subNav a:hover { color: var(--ink); text-decoration: none; }
+      .subNav a.on { color: var(--ink); border-bottom-color: var(--accent); }
+      .subNav .subAside { margin-left: auto; }
+      @media (max-width: 860px) { .asof .asofTxt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+      @media (max-width: 700px) {
+        .mastBar { gap: 10px; }
+        .nav { gap: 12px; font-size: 13.5px; }
+        .navSearch { flex: 0 0 34px; padding: 0; justify-content: center; }
+        .navSearch .navSearchTxt, .navSearch kbd { display: none; }
+        .brand { font-size: 16px; margin-right: auto; }
+        .nav { margin-left: 0; }
+        #densToggle { display: none; }
+      }
+      @media (max-width: 520px) {
+        .brand .brandLong { display: none; } .brand .brandShort { display: inline; }
+        .shell { padding: 0 14px; }
+        .nav { gap: 11px; font-size: 13px; }
+      }
+      @media (max-width: 400px) { #themeToggle { display: none; } }
 
       main { margin-top: 22px; }
+
+      /* ---- company identity line: the US, ADR, Japan and Europe company pages share it ---- */
+      .idLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+      .idLine h1 { margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: clamp(24px, 3.4vw, 30px); }
+      .idNm { font-family: var(--sans); font-weight: 500; font-size: 16px; letter-spacing: 0; color: var(--ink-dim); }
+      .idActs { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; }
+      .cmpAdd { font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--ink-dim); background: none; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 4px 12px; cursor: pointer; white-space: nowrap; }
+      .cmpAdd:hover { color: var(--accent); border-color: var(--accent); }
+      .cmpAdd.is-on { color: var(--solid-ink); background: var(--solid); border-color: var(--solid); }
       /* The proven kicker idiom, promoted global (UX survey item 21): seven pages carried the
          identical rule, two drifting to 0.08em for no stated reason. Pages with a genuinely
          different label (the dateline, the nav) keep their own. */
       .kicker { font-family: var(--sans); font-size: 11px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
 
       /* ---- footer ---- */
-      footer { border-top: 1px solid var(--rule-strong); margin-top: 48px; padding-top: 16px; }
-      footer .colophon {
-        font-family: var(--serif); font-size: 14px; color: var(--muted); margin: 0 0 10px;
-      }
+      footer { margin-top: 48px; }
+      footer .shell > div { border-top: 1px solid var(--rule-strong); padding-top: 14px; }
+      footer .colophon { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+      footer .colBtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+      footer .colBtn:hover { text-decoration: underline; }
       footer small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
 
       @media (max-width: 520px) {
-        body { font-size: 16px; padding: 0 14px 48px; }
-        .nav { gap: 16px; }
+        body { font-size: 15.5px; padding: 0 0 48px; }
       }
 
       /* Cross-document view transitions, CSS only: a soft cross-fade with the masthead held
@@ -346,9 +391,11 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           --good: #1a7a3c; --bad: #8b1a1a; --warn: #9a6a00; --info: #1b3b6f;
           --tag-bg: #f0efe9; --tag-ink: #565961; --shadow: none;
         }
-        body { background: #ffffff; color: #18191d; max-width: none; padding: 0; font-size: 12.5px; }
-        .nav, .navSearch, .themeToggle, .skipLink, footer small { display: none !important; }
-        .masthead { margin: 0 0 14px; }
+        body { background: #ffffff; color: #18191d; padding: 0; font-size: 12.5px; }
+        .shell { max-width: none; padding: 0; }
+        .nav, .navSearch, .barBtn, .subNav, .railCol, .skipLink, footer small, #keysFoot, .idActs { display: none !important; }
+        .masthead { position: static; margin: 0 0 14px; }
+        .pageGrid { display: block !important; }
         a { color: inherit; text-decoration: none; }
         main { margin-top: 0; }
 
@@ -399,64 +446,70 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     ) : null}
   </head>
 
-  <body data-print-asof={refreshed ? ` · records as of ${refreshed}` : ""}>
+  <body class:list={[wide && "wide", rail && "hasRail"]} data-print-asof={refreshed ? ` · records as of ${refreshed}` : ""}>
     <a class="skipLink" href="#main">Skip to content</a>
     <header class="masthead">
-      <hr class="mastRule" />
-      <div class="mastBar">
-        <a class="brand" href="/">Owner Scorecard</a>
-        {refreshed ? <div class="dateline">Records as of {refreshed}</div> : null}
-      </div>
-      <hr class="mastRuleThin" />
-      <nav class="nav">
-        <button id="siteSearchOpen" class="navSearch" type="button" aria-label="Search companies" title="Search companies  ( / )">
+      <div class="shell mastBar">
+        <a class="brand" href="/" aria-label="Owner Scorecard"><span class="brandLong">Owner Scorecard</span><span class="brandShort" aria-hidden="true">OS</span></a>
+        <button id="siteSearchOpen" class="navSearch" type="button" aria-label="Search companies, sections and commands" title="Search  ( / )">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
           <span class="navSearchTxt">Search</span>
           <kbd aria-hidden="true">/</kbd>
         </button>
-        <span class="navGroup">
-          <a href="/catalog">Catalog</a>
-          <a href="/manual">Manual</a>
-          <a href="/groupings">Groupings</a>
-          <a href="/almanac">Almanac</a>
-          <a href="/compare">Compare</a>
-        </span>
-        <span class="navSep" aria-hidden="true"></span>
-        <span class="navGroup">
-          <a href="/wire">Wire</a>
-          <a href="/concepts">Principles</a>
-        </span>
-        <span class="navSep" aria-hidden="true"></span>
-        <span class="navGroup">
-          <a href="/owner">My statement</a>
-          <a href="/account">Account</a>
-        </span>
-        <a href="/groupings" id="openAnywhere" class="navAside" title="A uniformly random grouping — one shelf's comparative table">Open anywhere</a>
-        <button id="themeToggle" class="themeToggle" type="button" aria-label="Switch between light and dark theme" title="Switch theme">
+        <nav class="nav" aria-label="Sections">
+          <a href="/catalog" class={section === "companies" ? "on" : undefined}>Companies</a>
+          <a href="/compare" class={section === "compare" ? "on" : undefined}>Compare</a>
+          <a href="/wire" class={section === "wire" ? "on" : undefined}>Wire</a>
+          <a href="/account" class={section === "account" ? "on" : undefined}>Account</a>
+        </nav>
+        {refreshedShort ? (
+          <span class={`asof${stale ? " stale" : ""}`} data-asof={dataAsOf} data-label={refreshed} title={`Records as of ${refreshed}${stale ? `, ${staleDays} days old` : ""}`}>
+            <i aria-hidden="true"></i><span class="asofTxt">Records {refreshedShort}</span>
+          </span>
+        ) : null}
+        <button id="densToggle" class="barBtn" type="button" aria-label="Switch between comfortable and compact density" title="Density">
+          <span class="densOff" aria-hidden="true">≡</span><span class="densOn" aria-hidden="true">☰</span>
+        </button>
+        <button id="themeToggle" class="barBtn" type="button" aria-label="Switch between light and dark theme" title="Theme">
           <span class="ttSun" aria-hidden="true">☀</span><span class="ttMoon" aria-hidden="true">☾</span>
         </button>
-      </nav>
-      <hr class="mastRule" />
+      </div>
+      {inCompanies ? (
+        <nav class="subNav" aria-label="Companies">
+          <div class="shell">
+            {COMPANY_TABS.map((t) => <a href={t.href} class={t.on ? "on" : undefined}>{t.label}</a>)}
+            <a href="/groupings" id="openAnywhere" class="subAside" title="A random grouping">Random</a>
+          </div>
+        </nav>
+      ) : null}
     </header>
 
-    <main id="main">
-      <slot />
-    </main>
+    <div class="shell">
+      <div class="pageGrid">
+        {rail ? <nav class="railCol" id="railCol" aria-label="On this page"></nav> : null}
+        <main id="main">
+          <slot />
+        </main>
+      </div>
+    </div>
 
     <SiteSearch />
+    <Dock />
 
     <footer>
-      <p class="colophon">Owner Scorecard · Ryan Reinsant, founder · <a href="/terms">Terms of Use</a> · <a href="/docs/data">Data endpoints</a> · <a href="/wire.xml">Wire feed</a></p>
-      <small>
-        Owner Scorecard is an independent publisher of financial research and is not registered as an investment adviser or broker-dealer.
-        This material is for informational and educational purposes only and does not constitute investment, tax, or legal advice, or a recommendation to buy or sell any security.
-        Figures are drawn from public SEC filings and believed reliable, but accuracy and completeness are not guaranteed.
-        Any positions or results mentioned are the author's own and may change at any time without notice.
-        Past performance is not indicative of future results; do your own research and consult a qualified professional before investing.
-        Full <a href="/terms">Terms of Use</a>.
-      </small>
+      <div class="shell"><div>
+        <p class="colophon"><a href="/concepts">Principles</a> · <a href="/terms">Terms</a> · <a href="/docs/data">Data endpoints</a> · <a href="/wire.xml">Wire feed</a><span id="keysFoot" hidden> · <button type="button" class="colBtn" data-keys-open>Keyboard</button></span></p>
+        <small>
+          Owner Scorecard is an independent publisher of financial research and is not registered as an investment adviser or broker-dealer.
+          This material is for informational and educational purposes only and does not constitute investment, tax, or legal advice, or a recommendation to buy or sell any security.
+          Figures are drawn from public SEC filings and believed reliable, but accuracy and completeness are not guaranteed.
+          Any positions or results mentioned are the author's own and may change at any time without notice.
+          Past performance is not indicative of future results; do your own research and consult a qualified professional before investing.
+          Full <a href="/terms">Terms of Use</a>.
+        </small>
+      </div></div>
     </footer>
 
     <script is:inline>
@@ -469,6 +522,15 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           meta.setAttribute("content", dark ? "#15161a" : "#fcfcfa");
         }
         syncMeta();
+        var asof = document.querySelector(".asof[data-asof]");
+        if (asof) {
+          var at = Date.parse(asof.getAttribute("data-asof") + "T00:00:00Z");
+          if (!isNaN(at)) {
+            var days = Math.floor((Date.now() - at) / 86400000), old = days > 30;
+            asof.classList.toggle("stale", old);
+            asof.title = "Records as of " + asof.getAttribute("data-label") + (old ? ", " + days + " days old" : "");
+          }
+        }
         if (!btn) return;
         btn.addEventListener("click", function () {
           var cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
@@ -476,6 +538,12 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           document.documentElement.dataset.theme = next;
           try { localStorage.setItem("oss-theme", next); } catch (e) {}
           syncMeta();
+        });
+        var dens = document.getElementById("densToggle");
+        if (dens) dens.addEventListener("click", function () {
+          var compact = document.documentElement.dataset.density === "compact";
+          if (compact) delete document.documentElement.dataset.density; else document.documentElement.dataset.density = "compact";
+          try { localStorage.setItem("oss-density", compact ? "comfortable" : "compact"); } catch (e) {}
         });
       })();
     </script>

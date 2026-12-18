@@ -1,0 +1,198 @@
+---
+// Site-wide reader conveniences, included once in the base layout:
+//  - the compare tray: companies picked with any [data-compare-add] button, kept on the reader's
+//    own device (localStorage), opening /compare with them filled in (compare's own ?c= format);
+//  - the keyboard: 1–4 acts, j/k sections, p price, c compare, ? this list. Single-key shortcuts
+//    collide with speech input and type-ahead find, so the list carries their off switch (kept on
+//    the device, read by every page's own "/" handler through <html data-keys="off">), and the
+//    list itself opens from the footer and the search box as well as from "?".
+// No data leaves the device; with scripts off, nothing here renders and nothing is lost.
+---
+
+<div class="ctray" id="compareTray" hidden>
+  <span class="ctChips" id="ctChips"></span>
+  <a class="ctGo" id="ctGo" href="/compare">Compare</a>
+</div>
+
+<div class="keys" id="keysHelp" hidden role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="keysBack" data-keys-close></div>
+  <div class="keysBox">
+    <table>
+      <tbody>
+        <tr><td><kbd id="keysMod">Ctrl</kbd> <kbd>K</kbd></td><td>Search companies, sections, commands</td></tr>
+        <tr class="one"><td><kbd>/</kbd></td><td>Search</td></tr>
+        <tr class="one coOnly"><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Jump to an act</td></tr>
+        <tr class="one coOnly"><td><kbd>j</kbd> <kbd>k</kbd></td><td>Next, previous section</td></tr>
+        <tr class="one coOnly"><td><kbd>p</kbd></td><td>Price</td></tr>
+        <tr class="one coOnly"><td><kbd>c</kbd></td><td>Add to compare</td></tr>
+        <tr class="one"><td><kbd>t</kbd></td><td>Top of page</td></tr>
+        <tr class="one"><td><kbd>?</kbd></td><td>This list</td></tr>
+      </tbody>
+    </table>
+    <div class="keysFoot">
+      <label><input type="checkbox" id="keysOn" checked /> Single-key shortcuts</label>
+      <button type="button" data-keys-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .ctray {
+    position: fixed; right: 16px; bottom: 16px; z-index: 55; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    max-width: calc(100vw - 32px); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 8px;
+    padding: 6px 8px; box-shadow: 0 8px 24px var(--shadow); font-size: 13px;
+  }
+  /* Above the price bar, whatever height it wrapped to (PriceBar publishes --pb-h). */
+  :global(body.hasPriceBar) .ctray { bottom: calc(var(--pb-h, 50px) + 12px); }
+  .ctChips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .ctChips :global(button) {
+    font: 600 12.5px var(--sans); color: var(--ink); background: var(--surface-2); border: 1px solid var(--rule);
+    border-radius: 4px; padding: 4px 8px; cursor: pointer; min-height: 28px;
+  }
+  .ctChips :global(button:hover) { border-color: var(--bad); color: var(--bad); }
+  .ctGo { font-weight: 600; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 4px; white-space: nowrap; }
+  .ctGo:hover { background: var(--accent-tint); text-decoration: none; }
+  .ctGo[aria-disabled="true"] { color: var(--muted); border-color: var(--rule-strong); pointer-events: none; }
+  .keys { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+  .keysBack { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); }
+  .keysBox { position: relative; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 10px; padding: 14px 18px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4); font-size: 14px; }
+  .keysBox td { padding: 5px 14px 5px 0; color: var(--ink-dim); }
+  .keysBox kbd { font: 600 12px var(--sans); border: 1px solid var(--rule-strong); border-radius: 3px; padding: 1px 6px; color: var(--ink); background: var(--paper); }
+  .keysBox tr.one td { transition: opacity 0.15s; }
+  :global(html[data-keys="off"]) .keysBox tr.one td { opacity: 0.4; }
+  .keysFoot { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--ink-dim); }
+  .keysFoot label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .keysFoot input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .keysFoot button { font: 500 13px var(--sans); color: var(--ink-dim); background: none; border: 1px solid var(--rule-strong); border-radius: 4px; padding: 4px 10px; cursor: pointer; min-height: 28px; }
+  .keysFoot button:hover { color: var(--accent); border-color: var(--accent); }
+  @media print { .ctray, .keys { display: none !important; } }
+</style>
+
+<script is:inline>
+  (function () {
+    var KEY = "osc-compare", MAX = 4;
+    var tray = document.getElementById("compareTray"), chips = document.getElementById("ctChips"), go = document.getElementById("ctGo");
+    function load() { try { var v = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(v) ? v.filter(function (x) { return x && x.k; }).slice(0, MAX) : []; } catch (e) { return []; } }
+    function save(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
+    var picks = load();
+    var onCompare = /^\/compare\/?$/.test(location.pathname);
+    function paint() {
+      if (!tray) return;
+      tray.hidden = !picks.length || onCompare;
+      chips.textContent = "";
+      picks.forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = (p.l || p.k) + " ×"; b.setAttribute("aria-label", "Remove " + (p.l || p.k) + " from compare");
+        b.addEventListener("click", function () { picks = picks.filter(function (x) { return x.k !== p.k; }); save(picks); paint(); });
+        chips.appendChild(b);
+      });
+      go.textContent = picks.length >= 2 ? "Compare " + picks.length + " →" : "Add one more";
+      go.setAttribute("aria-disabled", picks.length >= 2 ? "false" : "true");
+      go.href = "/compare?c=" + picks.map(function (p) { return encodeURIComponent(p.k); }).join(",");
+      document.querySelectorAll("[data-compare-add]").forEach(function (b) {
+        var on = picks.some(function (p) { return p.k === b.dataset.compareAdd; });
+        b.classList.toggle("is-on", on);
+        b.textContent = on ? "In compare" : "+ Compare";
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    function toggle(k, l) {
+      if (picks.some(function (p) { return p.k === k; })) picks = picks.filter(function (p) { return p.k !== k; });
+      else { if (picks.length >= MAX) picks.shift(); picks.push({ k: k, l: l }); }
+      save(picks); paint();
+    }
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-compare-add]");
+      if (b) toggle(b.dataset.compareAdd, b.dataset.compareLabel || b.dataset.compareAdd);
+    });
+    window.addEventListener("storage", function (e) { if (e.key === KEY) { picks = load(); paint(); } });
+    paint();
+
+    // ---- keyboard ----
+    var help = document.getElementById("keysHelp"), sw = document.getElementById("keysOn");
+    var KEYS = "osc-keys", root = document.documentElement, lastFocus = null;
+    var mod = document.getElementById("keysMod");
+    if (mod && /Mac|iPhone|iPad/.test(navigator.platform || "")) mod.textContent = "\u2318";
+    try { if (localStorage.getItem(KEYS) === "off") root.dataset.keys = "off"; } catch (e) {}
+    function keysOff() { return root.dataset.keys === "off"; }
+    if (sw) {
+      sw.checked = !keysOff();
+      sw.addEventListener("change", function () {
+        if (sw.checked) delete root.dataset.keys; else root.dataset.keys = "off";
+        try { localStorage.setItem(KEYS, sw.checked ? "on" : "off"); } catch (e) {}
+      });
+    }
+    // The switch thrown in another tab reaches this one without a reload.
+    window.addEventListener("storage", function (e) {
+      if (e.key !== KEYS) return;
+      if (e.newValue === "off") root.dataset.keys = "off"; else delete root.dataset.keys;
+      if (sw) sw.checked = !keysOff();
+    });
+    // Text entry only: a ticked checkbox or a pressed toggle keeps focus but takes no letters.
+    function typing() {
+      var a = document.activeElement; if (!a) return false;
+      var tag = (a.tagName || "").toLowerCase();
+      if (tag === "textarea" || tag === "select" || a.isContentEditable) return true;
+      if (tag !== "input") return false;
+      return !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/.test((a.getAttribute("type") || "text").toLowerCase());
+    }
+    function secs() { return Array.prototype.filter.call(document.querySelectorAll(".actGroup > .sec"), function (el) { return el.children.length && el.offsetHeight > 0; }); }
+    function step(dir) {
+      var list = secs(); if (!list.length) return;
+      var line = (parseFloat(getComputedStyle(root).getPropertyValue("--bar-h")) || 0) + 70;
+      var cur = -1;
+      for (var i = 0; i < list.length; i++) if (list[i].getBoundingClientRect().top <= line) cur = i;
+      var next = Math.max(0, Math.min(list.length - 1, cur + dir));
+      if (dir < 0 && cur >= 0 && list[cur].getBoundingClientRect().top < line - 80) next = cur;   // k first returns to this section's top
+      list[next].scrollIntoView({ block: "start" });
+    }
+    function openHelp() {
+      if (!help || !help.hidden) return;
+      var co = !!document.querySelector(".actGroup");
+      help.querySelectorAll(".coOnly").forEach(function (r) { r.hidden = !co; });
+      lastFocus = document.activeElement;
+      help.hidden = false;
+      if (sw) sw.focus();
+    }
+    function closeHelp() {
+      if (!help || help.hidden) return;
+      help.hidden = true;
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+      lastFocus = null;
+    }
+    if (help) help.addEventListener("click", function (e) { if (e.target.closest("[data-keys-close]")) closeHelp(); });
+    // The footer's way in exists only where this script runs to answer it. The footer is parsed
+    // after this component, so wait for the document before looking for it.
+    var showFoot = function () { var foot = document.getElementById("keysFoot"); if (foot && help) foot.hidden = false; };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showFoot); else showFoot();
+    document.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-keys-open]")) { e.preventDefault(); openHelp(); }
+    });
+    document.addEventListener("keydown", function (e) {
+      if (help && !help.hidden) {
+        if (e.key === "Escape" || (e.key === "?" && !keysOff())) { closeHelp(); e.preventDefault(); }
+        else if (e.key === "Tab") {
+          // Two stops, held inside the dialog while it is open.
+          var stops = help.querySelectorAll("input, button"), first = stops[0], last = stops[stops.length - 1];
+          if (!help.contains(document.activeElement)) { first.focus(); e.preventDefault(); }
+          else if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
+          else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
+        }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Escape hands the keys back from the price box (p put the reader there).
+      if (e.key === "Escape" && document.activeElement && document.activeElement.id === "pbPx") { document.activeElement.blur(); return; }
+      if (keysOff() || typing() || document.body.classList.contains("ssOpen")) return;
+      var acts = document.querySelectorAll(".actGroup");
+      if (e.key === "?") { openHelp(); e.preventDefault(); return; }
+      if (e.key === "t") { window.scrollTo(0, 0); return; }
+      if (!acts.length) return;
+      if (e.key >= "1" && e.key <= "9") { var a = acts[+e.key - 1]; if (a) { a.scrollIntoView({ block: "start" }); e.preventDefault(); } return; }
+      if (e.key === "j") { step(1); return; }
+      if (e.key === "k") { step(-1); return; }
+      if (e.key === "p") { var px = document.getElementById("pbPx"); if (px && px.offsetParent !== null) { px.focus(); px.select(); e.preventDefault(); } return; }
+      if (e.key === "c") { var b = document.querySelector("[data-compare-add]"); if (b) b.click(); return; }
+    });
+  })();
+</script>
