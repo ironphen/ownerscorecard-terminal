@@ -106,11 +106,11 @@ check("quarterSeries: year-ago Q2 present for momentum", qs.some((q) => q.end ==
   check("capitalAllocation: FCF<0 with OE>0 is not 'No surplus to allocate'",
     freeCashFlowAbs(c2.lines) < 0 && capitalAllocation(c2).label !== "No surplus to allocate",
     capitalAllocation(c2));
-  // Returned more than it generated: payout > 1 says so in plain words.
+  // Returned more than it generated: payout > 1 says so in the label; the note carries the split.
   const c3 = { lines: { cashFromOps: 100, capex: -20, depreciation: 20, revenue: 1000, dividendsPaid: -70, buybacks: -30 } };
   const a3 = capitalAllocation(c3);
   check("capitalAllocation: payout > 1 reads 'Returned more than it generated'",
-    a3.value === "125%" && a3.label === "Returned more than it generated" && /returned more than it generated/i.test(a3.note),
+    a3.value === "125%" && a3.label === "Returned more than it generated" && /\$70 in dividends and \$30 in buybacks/.test(a3.note),
     a3);
 }
 

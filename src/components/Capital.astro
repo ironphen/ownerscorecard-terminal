@@ -114,10 +114,10 @@ const facts = cap
         note: cap.shareChange == null
           ? "No continuous share count across the span."
           : cap.shareChange <= -0.01
-          ? `The diluted count fell from ${(cap.firstShares / 1e6).toFixed(0)}M to ${(cap.lastShares / 1e6).toFixed(0)}M, so the buybacks outran the stock issued to staff.`
+          ? `The diluted count fell from ${(cap.firstShares / 1e6).toFixed(0)}M to ${(cap.lastShares / 1e6).toFixed(0)}M.`
           : cap.shareChange >= 0.01
-          ? `The diluted count rose from ${(cap.firstShares / 1e6).toFixed(0)}M to ${(cap.lastShares / 1e6).toFixed(0)}M: issuance (stock pay, deals) outran any buybacks, so owners were diluted on net.`
-          : `The diluted count barely moved (${(cap.firstShares / 1e6).toFixed(0)}M to ${(cap.lastShares / 1e6).toFixed(0)}M): buybacks roughly offset the stock issued to staff.`,
+          ? `The diluted count rose from ${(cap.firstShares / 1e6).toFixed(0)}M to ${(cap.lastShares / 1e6).toFixed(0)}M.`
+          : `The diluted count went from ${(cap.firstShares / 1e6).toFixed(0)}M to ${(cap.lastShares / 1e6).toFixed(0)}M.`,
         show: true,
       },
       {
@@ -126,8 +126,8 @@ const facts = cap
         value: cap.dpsLast != null ? `${per(cap.dpsLast)}/sh` : (cap.divYears > 0 ? "Pays" : cap.divReported ? "None" : "—"),
         note: cap.divYears === 0
           ? (cap.divReported
-            ? "Paid no dividend over the span; it returns cash through buybacks or retains it."
-            : "No dividend line was reported in the filing data over the span; the record here neither confirms nor rules out a payout.")
+            ? "Paid no dividend over the span."
+            : "No dividend line is tagged in the filing data over the span, which neither confirms nor rules out a payout.")
           : `Paid in ${cap.divYears} of the years on record${cap.dpsGrowth != null ? `, the per-share dividend ${cap.dpsGrowth >= 0 ? "growing" : "shrinking"} about ${pct(Math.abs(cap.dpsGrowth))} a year` : ""}. ${cap.everCut ? "It was cut at least once along the way." : "It was never cut over the span."}`,
         show: true,
       },
@@ -136,8 +136,8 @@ const facts = cap
         label: "Return on what it retained",
         value: cap.returnOnRetained != null ? pct(cap.returnOnRetained) : "—",
         note: cap.returnOnRetained != null
-          ? `Of the earnings it kept rather than paid out (${$(cap.retainedEarnings)} over the span), annual owner earnings (first three years vs last three) ${cap.incrementalOE >= 0 ? "grew" : "fell"} ${$(Math.abs(cap.incrementalOE))}, so each retained ${sym}1 ${cap.returnOnRetained >= 0 ? "added about" : "gave back about"} ${Math.abs(cap.returnOnRetained).toFixed(2)} of yearly owner earnings. Buffett's test, run on owner earnings instead of market value.`
-          : "Not read here: owner earnings are negative over the span, or the company returned nearly all its earnings rather than retaining them, so there is too little retained to measure a return on.",
+          ? `Of the earnings it kept rather than paid out (${$(cap.retainedEarnings)} over the span), annual owner earnings (first three years vs last three) ${cap.incrementalOE >= 0 ? "grew" : "fell"} ${$(Math.abs(cap.incrementalOE))}, so each retained ${sym}1 ${cap.returnOnRetained >= 0 ? "added about" : "gave back about"} ${Math.abs(cap.returnOnRetained).toFixed(2)} of yearly owner earnings.`
+          : "Not computed: owner earnings are negative over the span, or nearly all earnings were paid out, leaving too little retained to measure a return on.",
         show: cap.returnOnRetained != null || cap.retainedEarnings > 0,
       },
     ].filter((f) => f.show)
@@ -151,8 +151,8 @@ const facts = cap
     </div>
 
     <p class="lede">
-      Over the record, the business generated <b>{$(cap.cfo)}</b> of operating cash; how management split it
-      reads as <b>{cap.character}</b>.
+      Over the record the business generated <b>{$(cap.cfo)}</b> of operating cash. Its use classifies as
+      <b>{cap.character}</b>.
     </p>
 
     <div class="bar" role="img" aria-label="Allocation of operating cash">
@@ -181,9 +181,8 @@ const facts = cap
     </ul>
 
     <p class="foot">
-      Buybacks are gross of stock issued to staff; the share-count line above is the net of that, the figure that
-      decides whether owners gained. The average price paid blends a year of purchases (and any accelerated
-      repurchase), so it is close, not exact. The record of where the cash went and on what terms.
+      Buybacks are gross of stock issued to staff; the share-count line is the net. The average price paid
+      blends each year’s purchases, so it is approximate.
     </p>
   </section>
 ) : null}

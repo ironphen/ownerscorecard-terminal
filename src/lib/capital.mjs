@@ -161,11 +161,11 @@ export function capitalHistory(company) {
 
   const p = (x) => x / cfo;
   let character;
-  if (p(returned) >= 0.6) character = "a cash returner, paying most of what it earns straight back to owners";
-  else if (p(capex) >= 0.5) character = "a reinvestor, most operating cash is plowed back into the business";
-  else if (debtChange != null && debtChange < -0.2 * cfo) character = "a deleverager, a meaningful share of cash went to paying down debt";
-  else if (cashChange != null && cashChange > 0.25 * cfo) character = "a cash builder, a large share of cash simply built up on the balance sheet";
-  else character = "a balanced allocator, splitting cash between the business, owners, and the balance sheet";
+  if (p(returned) >= 0.6) character = "a cash returner (60% or more went back to owners)";
+  else if (p(capex) >= 0.5) character = "a reinvestor (half or more went into capital spending)";
+  else if (debtChange != null && debtChange < -0.2 * cfo) character = "a deleverager (debt fell by more than 20% of it)";
+  else if (cashChange != null && cashChange > 0.25 * cfo) character = "a cash builder (cash and short-term investments rose by more than 25% of it)";
+  else character = "a balanced allocator (no single use dominated)";
 
   // ---- the report-card facts ----
   const oeTotal = per.reduce((a, q) => a + (q.oe || 0), 0);
