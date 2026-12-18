@@ -21,6 +21,7 @@ import { adrBasis } from "../lib/adrBasis.mjs";
 import DeliveredGrowth from "./DeliveredGrowth.astro";
 import Sparkline from "./Sparkline.astro";
 import FullModel from "./FullModel.astro";
+import FullModelBook from "./FullModelBook.astro";
 
 // The series behind a delivered-growth anchor: the same window the CAGR above is read over
 // (the last `maxSpan` years, with the latest figure as the final point), so the rate, the
@@ -743,6 +744,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       for their own templates, and so does a record without positive owner earnings (the
       young-company template). */}
   {!offModel && runnable ? <FullModel company={co} peers={peers} sym={sym} priceInputId="px" /> : null}
+  {bankRunnable ? <FullModelBook company={co} peers={peers} sym={sym} priceInputId="pxb" /> : null}
   <NotebookStrip ticker={co.ticker} />
 </section>
 

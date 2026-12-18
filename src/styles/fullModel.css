@@ -1,0 +1,55 @@
+/* The full model's styles (FullModel.astro, FullModelBook.astro), every rule scoped under .fm. */
+.fm { margin: 22px 0 0; border-top: 1px solid var(--rule-strong); padding-top: 10px; }
+.fm > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.fm > summary::-webkit-details-marker { display: none; }
+.fm > summary::before { content: "+"; font-weight: 700; color: var(--accent); width: 1em; }
+.fm[open] > summary::before { content: "−"; }
+.fm .fmTitle { font-weight: 700; font-size: 15px; color: var(--ink); }
+.fm .fmSub { font-size: 12.5px; color: var(--muted); }
+.fm .fmBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 14px 0 0; }
+.fm .fmStart { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--paper, #fff); border-radius: 3px; cursor: pointer; }
+.fm .fmPresetsLbl { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.fm .fmPresets { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.fm .fmCases { display: inline-flex; margin: 14px 0 0; border: 1px solid var(--rule-strong); border-radius: 3px; overflow: hidden; }
+.fm .fmCases button { font: inherit; font-size: 13px; padding: 5px 14px; border: 0; background: transparent; color: var(--ink-dim); cursor: pointer; }
+.fm .fmCases button + button { border-left: 1px solid var(--rule-strong); }
+.fm .fmCases button[aria-selected="true"] { background: var(--accent-tint); color: var(--ink); font-weight: 700; }
+.fm .fmGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; }
+.fm .fmGroup { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
+.fm .fmGroup legend { font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0; }
+.fm .fmGroup label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 7px 0 0; font-size: 13.5px; color: var(--ink-dim); }
+.fm .fmGroup input[type="number"] { width: 6.5em; font: inherit; font-variant-numeric: tabular-nums; padding: 3px 6px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink); }
+.fm .fmGroup select { font: inherit; font-size: 13px; padding: 2px 4px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink); }
+.fm .fmGroup .u { font-size: 12px; color: var(--muted); }
+.fm .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0; }
+.fm .chip { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 12px; background: transparent; color: var(--ink-dim); cursor: pointer; font-variant-numeric: tabular-nums; }
+.fm .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+.fm .chip:disabled { opacity: 0.4; cursor: not-allowed; }
+.fm .anc { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 0 0; max-width: 60ch; }
+.fm .fmShared { border-top: 1px solid var(--rule); padding-top: 10px; }
+.fm .fmOut { margin: 18px 0 0; padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.fm .fmWait { font-size: 13.5px; color: var(--ink-dim); margin: 0; }
+.fm .fmVals { display: flex; flex-wrap: wrap; gap: 10px 32px; }
+.fm .fmVals[hidden], .fm .fmLayers[hidden], .fm .fmSched[hidden] { display: none; }
+.fm .fmVal { display: flex; flex-direction: column; }
+.fm .fmVal .src { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.fm .cl { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.fm .cv { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; color: var(--ink); }
+.fm .fmLayers { margin: 14px 0 0; max-width: 560px; }
+.fm .fmLayers .bar { display: flex; height: 10px; margin: 6px 0 0; background: var(--rule); border-radius: 2px; overflow: hidden; }
+.fm .fmLayers .seg.epv { background: var(--ink-soft, #555); }
+.fm .fmLayers .seg.gro { background: var(--accent); }
+.fm .fmLayers .seg.gro.negGro { background: var(--warn); }
+.fm .fmLayers .legend { font-size: 12.5px; color: var(--ink-dim); margin: 6px 0 0; }
+.fm .fmLede { font-family: var(--serif); font-size: 14px; line-height: 1.55; color: var(--ink-soft); margin: 12px 0 0; max-width: 74ch; }
+.fm .fmChecks { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-dim); }
+.fm .fmChecks:empty { display: none; }
+.fm .fmSched { margin: 12px 0 0; }
+.fm .fmSched summary { cursor: pointer; font-size: 13px; color: var(--ink-dim); }
+.fm .tblWrap { overflow-x: auto; }
+.fm .fmSched table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; margin: 8px 0 0; }
+.fm .fmSched th, .fm .fmSched td { padding: 3px 10px 3px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--rule); }
+.fm .fmSched th { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+.fm .fmSched th:first-child, .fm .fmSched td:first-child { text-align: left; }
+.fm .fmCsv { font: inherit; font-size: 12px; margin: 8px 0 0; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink-dim); cursor: pointer; }
+.fm .foot { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 12px 0 0; max-width: 78ch; }

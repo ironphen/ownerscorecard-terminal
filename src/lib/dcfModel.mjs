@@ -323,3 +323,138 @@ export function presets(a = {}, rates = {}, r) {
     ? { growth: a.worstWindow5, margin: a.marginWorst, reinvestment: { mode: "roiic", value: r }, fadeYears: 5, terminal: { ronic: r } } : null;
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// BOOK TEMPLATE: banks, insurers and other balance-sheet businesses, valued as tangible book plus
+// the present value of the returns earned above the required return on that book (the excess
+// return model; Damodaran, Investment Valuation ch. 21). A lender's reinvestment is the equity it
+// must retain to grow its balance sheet at a constant capital ratio, so book growth is the growth
+// driver and the payout is what is left: cash to owners = net income − the increase in book.
+// A bank earning exactly its required return on book is worth its book, whatever it grows.
+//
+//   value = B0 + Σ (ROE_t − r) × B_(t−1) / (1 + r)^t + [(ROE_T − r) × B_N / (r − g)] / (1 + r)^N
+//
+// End-of-year discounting: the identity with the dividend discount model is exact (pinned by the
+// test), which is the check that the arithmetic is right.
+// Inputs: { book0, roe, bookGrowth, explicitYears, fadeYears, requiredReturn,
+//           terminal: { growth, roe (null = the required return), growthCap }, shares }
+export function normalizeBookInputs(inp = {}) {
+  const errors = [];
+  const N = Math.round(inp.explicitYears ?? 10), F = Math.round(inp.fadeYears ?? 0);
+  if (!(N >= 1 && N <= 20)) errors.push("explicitYears must be 1 to 20");
+  if (!(F >= 0 && F <= 20)) errors.push("fadeYears must be 0 to 20");
+  if (!(isNum(inp.book0) && inp.book0 > 0)) errors.push("book0 must be positive (tangible book)");
+  const r = inp.requiredReturn;
+  if (!isNum(r)) errors.push("requiredReturn is required");
+  const gT = inp.terminal?.growth;
+  if (!isNum(gT)) errors.push("terminal.growth is required");
+  else if (isNum(r) && gT >= r) errors.push("terminal.growth must be below requiredReturn");
+  if (isNum(gT) && isNum(inp.terminal?.growthCap) && gT > inp.terminal.growthCap) errors.push("terminal.growth is above its cap (the long bond)");
+  const roe = pathOf(inp.roe, Math.max(1, N)), bg = pathOf(inp.bookGrowth, Math.max(1, N));
+  if (!roe) errors.push("roe must be a number, an array or a ramp");
+  if (!bg) errors.push("bookGrowth must be a number, an array or a ramp");
+  const roeT = inp.terminal?.roe ?? null;
+  if (roeT != null && !isNum(roeT)) errors.push("terminal.roe must be a number or null");
+  if (!(isNum(inp.shares) && inp.shares > 0)) errors.push("shares must be a positive number");
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, errors, m: { N, F, book0: inp.book0, r, gT, roe, bg, roeT: roeT ?? r, roeTGiven: roeT != null, shares: inp.shares } };
+}
+
+function bookValueAt(m, r) {
+  if (!(r > m.gT)) return null;
+  const T = m.N + m.F, rows = [];
+  const roeN = m.roe[m.N - 1], gN = m.bg[m.N - 1];
+  // Unless the reader holds a long-run return of their own, it fades to the rate being discounted at.
+  const roeT = m.roeTGiven ? m.roeT : r;
+  let B = m.book0, pvRi = 0;
+  for (let t = 1; t <= T; t++) {
+    let roe, g;
+    if (t <= m.N) { roe = m.roe[t - 1]; g = m.bg[t - 1]; }
+    else { const f = (t - m.N) / (m.F + 1); roe = lerp(roeN, roeT, f); g = lerp(gN, m.gT, f); }
+    const ni = roe * B, B1 = B * (1 + g), payout = ni - (B1 - B), ri = (roe - r) * B, df = Math.pow(1 + r, -t);
+    rows.push({ t, roe, growth: g, bookStart: B, netIncome: ni, bookEnd: B1, toOwners: payout, payoutRatio: ni > 0 ? payout / ni : null, excess: ri, discount: df, pv: ri * df });
+    pvRi += ri * df;
+    B = B1;
+  }
+  const tvRi = ((roeT - r) * B) / (r - m.gT);
+  const pvTerminal = tvRi * Math.pow(1 + r, -T);
+  const equity = m.book0 + pvRi + pvTerminal;
+  return {
+    rows, pvExcess: pvRi, tv: tvRi, pvTerminal, equity, perShare: equity / m.shares,
+    terminalShare: equity > 0 ? pvTerminal / equity : null,
+    layers: { asset: m.book0 / m.shares, earningPower: m.book0 / m.shares, growth: (pvRi + pvTerminal) / m.shares },
+  };
+}
+
+export function runBookCase(inp) {
+  const n = normalizeBookInputs(inp);
+  if (!n.ok) return { ok: false, errors: n.errors };
+  const v = bookValueAt(n.m, n.m.r);
+  return v ? { ok: true, ...v } : { ok: false, errors: ["requiredReturn must be above terminal.growth"] };
+}
+
+// Expected return at the reader's price, and the return on book the price implies.
+export function bookExpectedReturn(inp, price) {
+  const n = normalizeBookInputs(inp);
+  if (!n.ok || !(price > 0)) return null;
+  const m = n.m;
+  const f = (r) => { const v = bookValueAt(m, r); return v ? v.perShare - price : null; };
+  const lo = m.gT + 1e-4, flo = f(lo);
+  if (flo == null) return null;
+  if (flo < 0) return { r: null, none: true };
+  const res = bisect(f, lo, 1.0);
+  return res ? { r: res.x, floor: !!res.floor, cap: !!res.cap } : null;
+}
+export function bookImpliedRoe(inp, price) {
+  if (!(price > 0)) return null;
+  const f = (x) => { const c = runBookCase({ ...inp, roe: x }); return c.ok ? c.perShare - price : null; };
+  const res = bisect(f, -0.2, 0.6);
+  return res ? { value: res.x, floor: !!res.floor, cap: !!res.cap } : null;
+}
+
+export function runBookCases(cases, price) {
+  const out = {};
+  for (const k of ["bear", "base", "bull"]) if (cases?.[k]) out[k] = runBookCase(cases[k]);
+  const ok = Object.values(out).filter((c) => c.ok);
+  const range = ok.length ? { low: Math.min(...ok.map((c) => c.perShare)), high: Math.max(...ok.map((c) => c.perShare)) } : null;
+  let place = null;
+  if (range && price > 0) {
+    place = {
+      spreadToLow: range.low / price - 1,
+      priceToBook: out.base?.ok ? price / out.base.layers.asset : null,
+      expectedReturn: cases.base ? bookExpectedReturn(cases.base, price) : null,
+    };
+  }
+  return { cases: out, range, place };
+}
+
+// Facts about a book case's assumptions. `anchors`: { roeBest, treasury }.
+export function bookChecks(inp, res, anchors = {}) {
+  const out = [];
+  const n = normalizeBookInputs(inp);
+  if (!n.ok || !res?.ok) return out;
+  const m = n.m;
+  const maxRoe = Math.max(...m.roe);
+  if (isNum(anchors.roeBest) && maxRoe > anchors.roeBest + 1e-9) out.push({ id: "roe-above-record", text: `Return on tangible book reaches ${(maxRoe * 100).toFixed(1)}%, above any year in the record (${(anchors.roeBest * 100).toFixed(1)}%).` });
+  const short = res.rows.filter((row) => row.toOwners < 0).length;
+  if (short) out.push({ id: "needs-capital", text: `In ${short} of ${res.rows.length} years book grows faster than earnings can fund: the model has owners putting capital in.` });
+  if (m.roeTGiven && m.roeT > m.r) out.push({ id: "terminal-excess", text: `The long run keeps a ${((m.roeT - m.r) * 100).toFixed(1)}-point return above the required return forever.` });
+  if (isNum(anchors.treasury) && m.gT > anchors.treasury - 0.005) out.push({ id: "terminal-near-bond", text: `Long-run growth is within half a point of the ${(anchors.treasury * 100).toFixed(2)}% bond yield.` });
+  if (res.terminalShare != null && res.terminalShare > 0.5) out.push({ id: "terminal-heavy", text: `${(res.terminalShare * 100).toFixed(0)}% of the value is excess return earned after year ${res.rows.length}.` });
+  return out;
+}
+
+// Presets for the book template. `a`: { roeMedian, roeWorst, roeTopQuartile, bookGrowthTrend, payoutMedian }.
+export function bookPresets(a = {}, rates = {}, r) {
+  const ok = (...xs) => xs.every(isNum);
+  const out = {};
+  out.recordContinues = ok(a.roeMedian, a.bookGrowthTrend, r)
+    ? { roe: a.roeMedian, bookGrowth: Math.max(0, a.bookGrowthTrend), fadeYears: 10, terminal: { roe: null } } : null;
+  out.revertsToMean = ok(a.roeMedian, r, rates.inflation)
+    ? { roe: { from: a.roeMedian, to: r, years: 5 }, bookGrowth: rates.inflation, fadeYears: 5, terminal: { roe: null } } : null;
+  out.franchiseHolds = ok(a.roeTopQuartile, a.bookGrowthTrend, r) && a.roeTopQuartile > r
+    ? { roe: a.roeTopQuartile, bookGrowth: Math.max(0, a.bookGrowthTrend), fadeYears: 10, terminal: { roe: a.roeTopQuartile } } : null;
+  out.stress = ok(a.roeWorst, r)
+    ? { roe: a.roeWorst, bookGrowth: 0, fadeYears: 5, terminal: { roe: null } } : null;
+  return out;
+}

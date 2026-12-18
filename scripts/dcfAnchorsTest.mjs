@@ -4,9 +4,9 @@
 //   2. Unknown debt stays null (the model then refuses to run), never zero.
 //   3. A lease-heavy record carries the lease liability in the bridge AND the rent's interest in the
 //      margin; a light one carries neither.
-//   4. Banks and insurers (and REITs, by the same financialKind route) are not run through the general engine; fee businesses are.
+//   4. Banks and insurers go to the book engine; fee businesses stay on the earnings engine.
 //   5. An incremental-return window too thin to read is skipped, not capped.
-import { dcfAnchors, templateOf } from "../src/lib/dcfAnchors.mjs";
+import { dcfAnchors, templateOf, bookAnchors } from "../src/lib/dcfAnchors.mjs";
 import { chips, presets, runCase } from "../src/lib/dcfModel.mjs";
 
 let pass = 0, fail = 0;
@@ -59,9 +59,10 @@ function co({ sic = "3571", years = 10, debt = 2e9, interest = 1e8, lease = null
   check("lease-light: neither", !light.start.leasesInBridge && light.start.bridge.leases === 0 && near(light.anchors.marginLatest, 0.2, 1e-9));
 }
 {
-  check("banks are not run through the general engine", !templateOf(co({ sic: "6022" })).supported);
-  check("life insurers are not either", !templateOf(co({ sic: "6311" })).supported);
-  check("P&C insurers with premiums are not either", !templateOf(co({ sic: "6331", extra: { premiumsEarned: 8e9 } })).supported);
+  check("banks go to the book engine, not the general one", templateOf(co({ sic: "6022" })).engine === "book");
+  check("life insurers too", templateOf(co({ sic: "6311" })).engine === "book");
+  check("P&C insurers with premiums too", templateOf(co({ sic: "6331", extra: { premiumsEarned: 8e9 } })).engine === "book");
+  check("a general business stays on the earnings engine", templateOf(co()).engine === "earnings");
   check("an asset manager is (fee business)", templateOf(co({ sic: "6282" })).supported);
 }
 {
@@ -75,6 +76,17 @@ function co({ sic = "3571", years = 10, debt = 2e9, interest = 1e8, lease = null
   const a = dcfAnchors(co({ years: 3 }));
   check("a short record has no five-year windows", a.anchors.bestWindow5 === null && a.anchors.incrementalReturn === null);
   check("…and no trend from three points", a.anchors.trend10 === null);
+}
+
+// Book anchors (banks, insurers): tangible common book and the return on it.
+{
+  const bank = co({ sic: "6022", extra: { goodwill: 1e9, intangibleAssets: 0, preferredEquity: 5e8, dividendsPaid: -1e8 } });
+  const b = bookAnchors(bank);
+  const L = bank.lines;
+  check("book0 is equity less goodwill, intangibles and preferred", near(b.start.book0, L.stockholdersEquity - 1e9 - 5e8, 1e-12));
+  check("return on tangible book is read on the average book", b.anchors.roeMedian > 0 && b.anchors.roeMedian < 1);
+  check("tangible book trend is read", b.anchors.bookGrowthTrend > 0.1 && b.anchors.bookGrowthTrend < 0.13);
+  check("a bank has no combined ratio", b.anchors.combinedRatioMedian === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
