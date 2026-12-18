@@ -6,7 +6,7 @@
 //   4. Mid-year discounting is the end-of-year value times (1 + r)^0.5.
 //   5. Unknown debt is an error, never zero; debt comes off equity one for one.
 //   6. The expected return and every implied driver round-trip through the price.
-import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate } from "../src/lib/dcfModel.mjs";
+import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate, runOff } from "../src/lib/dcfModel.mjs";
 import { pv } from "../src/lib/reverseDcf.mjs";
 
 let pass = 0, fail = 0;
@@ -190,6 +190,18 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("utility: no allowed-return preset without the plant record", bookPresets({ roeMedian: 0.11, allowedRoe: 0.0975 }, { inflation: 0.025 }, 0.09).earnsAllowed === null);
   const u = runBookCase({ book0: 1000, shares: 10, roe: 0.0975, bookGrowth: 0.07, explicitYears: 10, fadeYears: 10, requiredReturn: 0.09, terminal: { growth: 0.025, roe: 0.0975 } });
   check("utility: a return above the required one, kept, is worth more than book", u.ok && u.perShare > 100);
+}
+
+// ---- Oil and gas: the producing base run off.
+{
+  const ro = runOff({ cash0: 100, decline: 0.1, requiredReturn: 0.1, years: 100, midYear: false, bridge: { debt: 0 }, shares: 1 });
+  // Geometric series: Σ 100(0.9)^t / 1.1^t = 100 × 0.9 / (1.1 − 0.9) less the tail beyond year 100.
+  check("run-off: a declining perpetuity (cash(1 − d) / (r + d))", near(ro.pv, (100 * 0.9) / 0.2 * (1 - Math.pow(0.9 / 1.1, 100)), 1e-9));
+  check("run-off: the undiscounted cash adds up to cash(1 − d) / d", near(ro.undiscounted, 900 * (1 - Math.pow(0.9, 100)), 1e-9));
+  const net = runOff({ cash0: 100, decline: 0.1, requiredReturn: 0.1, years: 100, midYear: false, bridge: { debt: 150, cash: 50 }, shares: 2 });
+  check("run-off: net debt comes off, per share", near(net.perShare, (ro.pv - 100) / 2, 1e-9));
+  check("run-off: unknown debt is refused", !runOff({ cash0: 100, decline: 0.1, requiredReturn: 0.1, bridge: {}, shares: 1 }).ok);
+  check("run-off: a faster decline is worth less", runOff({ cash0: 100, decline: 0.3, requiredReturn: 0.1, bridge: { debt: 0 }, shares: 1 }).pv < ro.pv);
 }
 
 // ---- REITs: distributable cash and asset value.

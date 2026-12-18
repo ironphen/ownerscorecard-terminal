@@ -595,3 +595,31 @@ export function propertyPresets(a = {}, rates = {}, r) {
     ? { recurring: 0.25, growth: Math.min(0, a.cashGrowthWorst), investReturn: r, fadeYears: 5, terminal: { investReturn: null } } : null;
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// RUN-OFF: what an oil and gas producer's reserves are worth if it stopped drilling today. The
+// producing base declines each year by the reader's rate, the cash it throws off declines with it,
+// nothing is reinvested, and the stream is discounted at the required return until it is spent
+// (or `years`, 50 by default). Less net debt, per share. It is a floor under the going-concern case
+// (the asset layer), not a forecast: no producer stops drilling while drilling pays.
+// Inputs: { cash0 (yearly cash from the producing base, total), decline (0 < d < 1), requiredReturn,
+//   years?, midYear?, bridge: { debt (required), cash?, preferred?, minority? }, shares }
+export function runOff(inp = {}) {
+  const errors = [];
+  const { cash0, decline: d, requiredReturn: r } = inp;
+  const N = Math.round(inp.years ?? 50);
+  if (!(isNum(cash0) && cash0 > 0)) errors.push("cash from the producing base must be positive");
+  if (!(isNum(d) && d > 0 && d < 1)) errors.push("decline must be between 0% and 100%");
+  if (!(isNum(r) && r > 0)) errors.push("requiredReturn must be positive");
+  if (!(N >= 1 && N <= 100)) errors.push("years must be 1 to 100");
+  const b = inp.bridge || {};
+  if (!isNum(b.debt)) errors.push("bridge.debt is required (unknown debt is not zero)");
+  if (!(isNum(inp.shares) && inp.shares > 0)) errors.push("shares must be a positive number");
+  if (errors.length) return { ok: false, errors };
+  const shift = inp.midYear === false ? 0 : 0.5;
+  let pv = 0, total = 0, half = null, cum = 0;
+  for (let t = 1; t <= N; t++) { const c = cash0 * Math.pow(1 - d, t); total += c; pv += c * Math.pow(1 + r, -(t - shift)); }
+  for (let t = 1; t <= N; t++) { cum += cash0 * Math.pow(1 - d, t); if (half == null && cum >= total / 2) half = t; }
+  const equity = pv - b.debt - (b.preferred || 0) - (b.minority || 0) + (b.cash || 0);
+  return { ok: true, pv, undiscounted: total, halfSpentYear: half, equity, perShare: equity / inp.shares };
+}

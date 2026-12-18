@@ -342,3 +342,33 @@ export function propertyAnchors(company) {
     },
   };
 }
+
+// Anchors for the run-off lens (oil and gas producers, SIC 1311). The yearly cash is operating cash
+// as filed: the latest year and the 5- and 10-year medians, because one year of a commodity
+// producer is one point on the price cycle. The record's decline is production over the proved
+// developed reserves at the start of the year (developed: what flows without new drilling), where
+// the filer tags them; otherwise over all proved reserves, labelled so.
+export function runOffAnchors(company) {
+  if (Number(company?.sic) !== 1311) return null;
+  const L = company?.lines || {};
+  const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines);
+  const cfo = hist.map((h) => h.lines.cashFromOps).filter((v) => isNum(v) && v > 0);
+  const produced = isNum(L.reservesProduced) && L.reservesProduced > 0 ? L.reservesProduced : null;
+  const pd = isNum(L.provedDevelopedReserves) && L.provedDevelopedReserves > 0 ? L.provedDevelopedReserves : null;
+  const proved = isNum(L.provedReserves) && L.provedReserves > 0 ? L.provedReserves : null;
+  const base = pd ?? proved;
+  const decline = produced && base ? produced / (base + produced) : null;
+  const debt = debtCaveat(company) ? null : isNum(L.totalDebt) ? L.totalDebt : null;
+  const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
+  return {
+    cfoLatest: isNum(L.cashFromOps) && L.cashFromOps > 0 ? L.cashFromOps : null,
+    cfoMedian5: cfo.length >= 3 ? median(cfo.slice(-5)) : null,
+    cfoMedian10: cfo.length >= 6 ? median(cfo.slice(-10)) : null,
+    decline: isNum(decline) && decline > 0 && decline < 0.6 ? decline : null,
+    declineBasis: decline == null ? null : pd ? "developed" : "proved",
+    reserveLifeYears: isNum(L.reserveLifeYears) ? L.reserveLifeYears : null,
+    fy: company?.fy ?? null,
+    shares,
+    bridge: { debt, cash: isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0, preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0, minority: isNum(L.minorityInterest) ? L.minorityInterest : 0 },
+  };
+}

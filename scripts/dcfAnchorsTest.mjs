@@ -6,7 +6,7 @@
 //      margin; a light one carries neither.
 //   4. Banks and insurers go to the book engine; fee businesses stay on the earnings engine.
 //   5. An incremental-return window too thin to read is skipped, not capped.
-import { dcfAnchors, templateOf, bookAnchors, propertyAnchors, isRegulatedUtility } from "../src/lib/dcfAnchors.mjs";
+import { dcfAnchors, templateOf, bookAnchors, propertyAnchors, isRegulatedUtility, runOffAnchors } from "../src/lib/dcfAnchors.mjs";
 import { chips, presets, runCase } from "../src/lib/dcfModel.mjs";
 
 let pass = 0, fail = 0;
@@ -110,6 +110,12 @@ function co({ sic = "3571", years = 10, debt = 2e9, interest = 1e8, lease = null
   check("a power producer in the same SIC without regulatory tags does not", !isRegulatedUtility(co({ sic: "4911" })) && templateOf(co({ sic: "4911" })).engine === "earnings");
   check("utility book growth anchor reads the plant", near(bookAnchors(u).anchors.plantGrowth10, 0.06, 1e-9));
   check("gas pipelines are not utilities", !isRegulatedUtility(co({ sic: "4922", extra: { regulatoryAssets: 1e9 } })));
+}
+{
+  const o = co({ sic: "1311", extra: { reservesProduced: 100, provedDevelopedReserves: 900, provedReserves: 2000 } });
+  const a = runOffAnchors(o);
+  check("run-off decline = production over developed reserves at the start of the year", near(a.decline, 0.1, 1e-12) && a.declineBasis === "developed");
+  check("run-off anchors only for oil and gas producers", runOffAnchors(co()) === null);
 }
 function median10(r) { const v = r.history.slice(-10).map((h) => h.lines.cashFromOps / 20e9).sort((x, y) => x - y); return (v[4] + v[5]) / 2; }
 
