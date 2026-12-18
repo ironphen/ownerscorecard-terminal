@@ -216,6 +216,7 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
       ["Wire", "/wire", "wire filings"], ["Account", "/account", "account following"], ["Principles", "/concepts", "principles concepts terms glossary"], ["My statement", "/owner", "statement holdings owner"],
     ];
     const SECTIONS = [
+      ["Ten-year lines", "sec-lines", "lines ten year bars"], ["Vital signs", "sec-snapshot", "vital signs snapshot"],
       ["Ten-year record", "sec-record", "record ten year history revenue income"], ["Segments", "sec-mix", "segments mix"],
       ["Business", "sec-business", "business"], ["Capital allocation", "sec-capalloc", "capital allocation buybacks dividends"],
       ["Owner earnings", "sec-bridge", "owner earnings bridge"], ["Scorecard", "sec-scorecard", "scorecard quality roic returns"],
@@ -237,6 +238,7 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
         PAGES.forEach((p) => { if (p[2].split(" ").some((w) => w.indexOf(t) === 0)) out.after.push(cmd(p[0], "\u2192", "Page", p[1])); });
         if ("theme".indexOf(t) === 0 || "dark".indexOf(t) === 0 || "light".indexOf(t) === 0) out.after.push(cmd("Switch theme", "\u25d0", "Command", null, () => { const b = document.getElementById("themeToggle"); if (b) b.click(); }));
         if ("compact".indexOf(t) === 0 || "density".indexOf(t) === 0) out.after.push(cmd("Switch density", "\u2261", "Command", null, () => { const b = document.getElementById("densToggle"); if (b) b.click(); }));
+        if ("keys".indexOf(t) === 0 || "keyboard".indexOf(t) === 0 || "shortcuts".indexOf(t) === 0) out.after.push(cmd("Keyboard shortcuts", "?", "Command", null, () => { const b = document.querySelector("[data-keys-open]"); if (b) b.click(); }));
       }
       // "<company> <section word>": sections of the best company match for the leading words.
       const parts = t.split(/\s+/);
@@ -408,6 +410,7 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
       // "/" opens too, but never when a field is focused, and never on the home page (its own box
       // owns "/" there — detected by the presence of #omni).
       if (e.key === "/" && !root.hidden) return;
+      if (e.key === "/" && document.documentElement.dataset.keys === "off") return;   // the reader's switch (Dock)
       if (e.key === "/") {
         const tag = ((document.activeElement || {}).tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea" || tag === "select") return;

@@ -8,6 +8,8 @@ import Scorecard from "../../components/Scorecard.astro";
 import Capital from "../../components/Capital.astro";
 import Valuation from "../../components/Valuation.astro";
 import PriceBar from "../../components/PriceBar.astro";
+import TearSheet from "../../components/TearSheet.astro";
+import { compareKeyOf } from "../../lib/compareKey.mjs";
 import { currencySymbol as pbSymbol } from "../../lib/fundamentals.mjs";
 import CompareLink from "../../components/CompareLink.astro";
 import ActHeader from "../../components/ActHeader.astro";
@@ -163,19 +165,32 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
 
   {fund ? (
     <>
+      {/* The same tear sheet the US pages open on: identity on one line, the filing it is read
+          from, then the ten-year lines. The vital-signs strip is US-only (it reads the quarterly
+          series and the filing calendar these pools do not carry). */}
       <header class="hero" id="top">
-        <h1>{ticker} · {name}</h1>
-        <div class="ident">
-          {chapterHref ? (
-            <a class="ichip" href={chapterHref} title={`The ${indEntry.label} chapter`}>{fund.industry}</a>
-          ) : (
-            <span class="ichip">{fund.industry}</span>
-          )}
-          <span class="model">{sectorLabel}</span>
-          <span class="jp">Japan · ¥</span>
-          {fund.accountingStandard ? <span class="std">{fund.accountingStandard}</span> : null}
+        <div class="idLine">
+          <h1><span class="idTk">{ticker}</span><span class="idNm">{name}</span></h1>
+          <span class="ident">
+            {chapterHref ? (
+              <a class="ichip" href={chapterHref} title={`The ${indEntry.label} chapter`}>{fund.industry}</a>
+            ) : (
+              <span class="ichip">{fund.industry}</span>
+            )}
+            <span class="model">{sectorLabel}</span>
+            <span class="jp">Japan · ¥</span>
+            {fund.accountingStandard ? <span class="std">{fund.accountingStandard}</span> : null}
+          </span>
+          <span class="idActs">
+            <button class="cmpAdd" type="button" data-compare-add={compareKeyOf(fund, "JP")} data-compare-label={ticker} title="Add to compare  ( c )">+ Compare</button>
+          </span>
         </div>
-        <div class="meta">Latest filing: FY{fund.fy} annual securities report (有価証券報告書) · EDINET</div>
+        <div class="meta">
+          FY{fund.fy} annual securities report (有価証券報告書) · EDINET · figures in yen
+          {fund.sourceUrl ? <> · <a href={fund.sourceUrl} target="_blank" rel="noopener">EDINET code {ticker} →</a></> : null}
+          {!note ? " · narrative not machine-read" : null}
+        </div>
+        <div id="sec-lines" class="sec" data-label="Ten-year lines"><TearSheet company={fund} /></div>
       </header>
 
       <SectionBar
@@ -190,26 +205,6 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
           { href: "#act-price", label: "Price" },
         ]}
       />
-
-      <section class="band note">
-        {note ? (
-          <p>
-            The numbers below are read directly from {name}&rsquo;s EDINET filing, in yen. The
-            Japanese-language narrative is not machine-read; the short business note that follows
-            is written and reviewed by hand, grounded in the filing and the company&rsquo;s
-            established facts.
-            <a href={fund.sourceUrl} target="_blank" rel="noopener"> Find it on EDINET (code {ticker}) →</a>
-          </p>
-        ) : (
-          <p>
-            This is a quantitative scorecard. The numbers below are read directly from
-            {name}&rsquo;s EDINET filing, in yen. The Japanese-language narrative, what the
-            business does, its risks, what changed this year, is not machine-read here, so we
-            do not paraphrase it. 
-            <a href={fund.sourceUrl} target="_blank" rel="noopener"> Find it on EDINET (code {ticker}) →</a>
-          </p>
-        )}
-      </section>
 
       {note ? (
         <section id="sec-business" class="brief sec">
@@ -293,20 +288,14 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
     .manFoot { display: flex; gap: 14px; align-items: baseline; justify-content: center; font-size: 12.5px; border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 12px; flex-wrap: wrap; }
     .manFoot a { font-family: var(--sans); font-weight: 600; }
     .indFoot { border-top: 0; margin-top: 6px; padding-top: 0; }
-    .hero h1 { margin: 0; }
-    .ident { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+    .ident { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
     .ichip { font-family: var(--sans); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--rule-strong); padding: 2px 8px; }
     a.ichip { text-decoration: none; }
     a.ichip:hover { color: var(--accent); border-color: var(--accent); }
     .model { font-family: var(--sans); font-size: 11.5px; letter-spacing: 0.03em; color: var(--muted); }
     .jp { font-family: var(--sans); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); padding: 1px 7px; border-radius: 2px; }
     .std { font-family: var(--sans); font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); padding: 1px 6px; }
-    .meta { color: var(--ink-dim); font-size: 13px; margin-top: 8px; }
-
-    .note { margin: 18px 0 0; background: var(--accent-tint); border-left: 2px solid var(--accent); padding: 12px 16px; }
-    .note p { font-size: 14px; line-height: 1.6; color: var(--ink-soft); margin: 0; max-width: 76ch; }
-    .note b { color: var(--ink); }
-    .note a { color: var(--accent); white-space: nowrap; }
+    .meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
 
     /* The reviewed business note: the one narrative a JP page carries, styled to match
        the US "business in brief". */

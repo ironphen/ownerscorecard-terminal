@@ -50,7 +50,7 @@ const totalLabel = (rows.length + jpCount + adrCount + euCount).toLocaleString("
   <div class="catalogPage">
 
   <div class="poolTabs" role="tablist" aria-label="Choose a market">
-    <button class="poolTab" data-pool="us" role="tab" aria-selected="true" id="tab-us">United States<span class="ct">{rows.length}</span></button>
+    <button class="poolTab" data-pool="us" role="tab" aria-selected="true" id="tab-us"><span class="ptLong">United States</span><span class="ptShort">US</span><span class="ct">{rows.length}</span></button>
     <button class="poolTab" data-pool="jp" role="tab" aria-selected="false" id="tab-jp">Japan<span class="ct">{jpCount}</span></button>
     {euCount ? <button class="poolTab" data-pool="eu" role="tab" aria-selected="false" id="tab-eu">Europe<span class="ct">{euCount}</span></button> : null}
     {adrCount ? <button class="poolTab" data-pool="adr" role="tab" aria-selected="false" id="tab-adr">ADRs<span class="ct">{adrCount}</span></button> : null}
@@ -133,7 +133,15 @@ const totalLabel = (rows.length + jpCount + adrCount + euCount).toLocaleString("
     .catalogPage .poolTab:hover { color: var(--ink); }
     .catalogPage .poolTab[aria-selected="true"] { background: var(--solid); color: var(--solid-ink); }
     .catalogPage .poolTab .ct { font-size: 11px; font-weight: 500; opacity: 0.7; font-variant-numeric: tabular-nums; }
-    @media (max-width: 480px) { .catalogPage .poolTabs { display: flex; } .catalogPage .poolTab { flex: 1 1 0; justify-content: center; } }
+    .catalogPage .ptShort { display: none; }
+    /* Four pools on a phone: the long name gives way and the padding tightens, so the switch fits. */
+    @media (max-width: 480px) {
+      .catalogPage .poolTabs { display: flex; }
+      .catalogPage .poolTab { flex: 1 1 auto; justify-content: center; padding: 7px 8px; gap: 5px; }
+      .catalogPage .ptLong { display: none; }
+      .catalogPage .ptShort { display: inline; }
+    }
+    .catalogPage .catalogWrap, #pool-jp, #pool-eu, #pool-adr { margin-top: 18px; }
 
     .catalogPage .method { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 66ch; }
 
@@ -193,7 +201,7 @@ const totalLabel = (rows.length + jpCount + adrCount + euCount).toLocaleString("
 
       /* "/" focuses the visible pool's own filter box. */
       document.addEventListener("keydown", (e) => {
-        if (e.key !== "/") return;
+        if (e.key !== "/" || document.documentElement.dataset.keys === "off") return;
         const tag = ((document.activeElement || {}).tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea" || tag === "select") return;
         const box = document.querySelector('#pool-us:not([hidden]) #q, #pool-jp:not([hidden]) #jp-q, #pool-eu:not([hidden]) #eu-q, #pool-adr:not([hidden]) #adr-q');

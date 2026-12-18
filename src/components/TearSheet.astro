@@ -1,48 +1,84 @@
 ---
-// The ten-year rows under the vital signs: the filed lines a reader checks first, as bars, with
-// the latest figure and the change across the span on file. See lib/tearSheet.mjs.
+// The ten-year lines under a company's name: a subset of the record table's own rows, each
+// with its first and latest fiscal-year figure and the years between as bars. The rules that
+// keep it in step with the record live in lib/tearSheet.mjs. The bars are decoration for a
+// reader who can see them (each carries its year and figure as a tooltip); the figures
+// themselves are the first and last cells, and the full series is the record table below.
 import { tearSheetRows } from "../lib/tearSheet.mjs";
 const { company } = Astro.props;
 const { years, rows } = tearSheetRows(company);
-const pct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}%`;
+const y0 = years[0], y1 = years[years.length - 1];
+// Two tables side by side when there is room and enough rows; each carries its own year heads.
+const half = Math.ceil(rows.length / 2);
+const cols = rows.length > 4 ? [rows.slice(0, half), rows.slice(half)] : [rows];
 ---
 
 {rows.length ? (
-  <div class="tsheet" aria-label="Ten-year lines">
-    {rows.map((r) => (
-      <div class="tsRow">
-        <span class="tsLbl">{r.label}</span>
-        <span class="tsBars" role="img" aria-label={`${r.label}, FY${years[0]} to FY${years[years.length - 1]}`}>
-          {r.bars.map((b, i) => <i class:list={[b.neg && "neg", b.none && "none"]} style={`height:${b.h}%`} title={`FY${years[i]}`}></i>)}
-        </span>
-        <span class="tsVal">{r.last}</span>
-        <span class="tsChg">{r.change != null ? `${pct(r.change)} · ${r.span}y` : ""}</span>
-      </div>
+  <div class="tsheet">
+    {cols.map((col) => (
+      <table class="ts">
+        <thead>
+          <tr>
+            <th scope="col" class="tsL"><span class="tsSr">Filed line</span></th>
+            <th scope="col" class="tsV tsFirst">FY{y0}</th>
+            <th class="tsB" aria-hidden="true"></th>
+            <th scope="col" class="tsV">FY{y1}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {col.map((r) => (
+            <tr>
+              <th scope="row" class="tsL">{r.label}</th>
+              <td class="tsV tsFirst">{r.first}</td>
+              <td class="tsB" aria-hidden="true">
+                <span class:list={["tsBars", r.hasNeg && "hasNeg"]} style={r.hasNeg ? `--z:${r.zero}%` : undefined}>
+                  {r.bars.map((b, i) => (
+                    b.none
+                      ? <span class="b none" title={`FY${years[i]}: no figure`}></span>
+                      : <span class="b" title={`FY${years[i]}: ${b.text}`}><i class={b.neg ? "neg" : undefined} style={`height:${b.h}%${b.b ? `;bottom:${b.b}%` : ""}`}></i></span>
+                  ))}
+                </span>
+              </td>
+              <td class="tsV tsLast">{r.last}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     ))}
-    <div class="tsRow tsAxis" aria-hidden="true">
-      <span></span>
-      <span class="tsYears"><span>{years[0]}</span><span>{years[years.length - 1]}</span></span>
-      <span></span><span></span>
-    </div>
   </div>
 ) : null}
 
 <style>
-  .tsheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); column-gap: 36px; margin: 14px 0 0; border-top: 1px solid var(--rule); }
-  .tsRow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 72px 76px; gap: 10px; align-items: end; padding: 5px 0; border-bottom: 1px solid var(--rule-soft); font-size: 13px; }
-  .tsLbl { color: var(--ink-dim); line-height: 1.25; }
-  .tsBars { display: flex; align-items: flex-end; gap: 2px; height: 26px; }
-  .tsBars i { flex: 1 1 0; background: var(--viz-6); border-radius: 1px 1px 0 0; min-height: 1px; }
-  .tsBars i:last-child { background: var(--accent); }
-  .tsBars i.neg { background: var(--bad); opacity: 0.75; }
-  .tsBars i.none { background: transparent; border-bottom: 1px dotted var(--faint); }
-  .tsVal { text-align: right; font-weight: 600; color: var(--ink); }
-  .tsChg { text-align: right; color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .tsAxis { border-bottom: 0; padding-top: 2px; }
-  .tsYears { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
+  .tsheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); column-gap: 40px; margin: 14px 0 0; align-items: start; container-type: inline-size; }
+  /* Under 880px the two tables stack into one list (2 × 420 + the gap no longer fit): the second
+     table's year heads would then repeat mid-list, so the first table's heads stand for both. */
+  @container (max-width: 879.98px) { .ts + .ts thead { display: none; } }
+  .ts { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+  .ts th, .ts td { padding: 5px 0; border-bottom: 1px solid var(--rule-soft); vertical-align: bottom; }
+  .ts thead th { font-size: 11px; font-weight: 500; color: var(--muted); padding: 0 0 3px; border-bottom: 1px solid var(--rule); }
+  /* Each cell rule names the table: scoped, ".ts td" would otherwise outrank a bare ".tsB". */
+  .ts .tsL { width: 168px; text-align: left; font-weight: 400; color: var(--ink-dim); line-height: 1.25; padding-right: 8px; }
+  .ts .tsV { width: 78px; text-align: right; white-space: nowrap; }
+  .ts td.tsFirst { color: var(--muted); }
+  .ts td.tsLast { font-weight: 600; color: var(--ink); }
+  .ts .tsB { padding-left: 10px; padding-right: 2px; }
+  .tsBars { position: relative; display: flex; gap: 2px; height: 24px; }
+  .tsBars .b { position: relative; flex: 1 1 0; min-width: 0; }
+  .tsBars .b i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--viz-6); border-radius: 1px; min-height: 1px; }
+  .tsBars .b:last-child i { background: var(--accent); }
+  .tsBars .b i.neg { background: var(--bad); }
+  .tsBars .b.none::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; border-bottom: 1px dotted var(--faint); }
+  /* A row with a loss year draws its zero line; bars hang from it. */
+  .tsBars.hasNeg::before { content: ""; position: absolute; left: 0; right: 0; bottom: var(--z); border-bottom: 1px solid var(--rule-strong); }
+  .tsBars.hasNeg .b.none::after { bottom: var(--z); }
+  .tsSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 520px) {
-    .tsRow { grid-template-columns: 104px minmax(0, 1fr) 62px; }
-    .tsChg { display: none; }
+    .ts .tsL { width: 118px; }
+    .ts .tsV { width: 70px; }
+    .ts .tsFirst { display: none; }
   }
-  @media print { .tsBars i { background: #5b616c; } }
+  @media print {
+    .tsBars .b i, .tsBars .b:last-child i { background: #5b616c; }
+    .tsBars .b i.neg { background: #8b1a1a; }
+  }
 </style>

@@ -70,6 +70,10 @@ const { ticker, symbol = "$" } = Astro.props;
       }
       bar.hidden = false;
       document.body.classList.add("hasPriceBar");
+      // The bar wraps on a narrow screen: publish its height so the compare tray sits above it.
+      var setH = function () { document.documentElement.style.setProperty("--pb-h", bar.offsetHeight + "px"); };
+      setH();
+      if ("ResizeObserver" in window) new ResizeObserver(setH).observe(bar); else window.addEventListener("resize", setH, { passive: true });
       mine.value = src.value;
       mine.addEventListener("input", function () {
         src.value = mine.value;

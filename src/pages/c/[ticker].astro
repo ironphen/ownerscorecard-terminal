@@ -257,8 +257,8 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
         ) : null}
       </div>
     ) : null}
-    {fund ? <div id="sec-snapshot" class="sec"><Portrait company={fund} /></div> : null}
-    {fund ? <TearSheet company={fund} /> : null}
+    {fund ? <div id="sec-snapshot" class="sec" data-label="Vital signs"><Portrait company={fund} /></div> : null}
+    {fund ? <div id="sec-lines" class="sec" data-label="Ten-year lines"><TearSheet company={fund} /></div> : null}
     {bizLine ? <p class="lede">{bizLine}</p> : null}
     {brief.length ? (
       <details class="leadWrap"><summary>From the filing</summary><div class="leadMore">{brief.map((s) => <p>{s}</p>)}</div></details>
@@ -403,13 +403,6 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
     .manFoot { display: flex; gap: 14px; align-items: baseline; justify-content: center; font-size: 12.5px; border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 12px; flex-wrap: wrap; }
     .manFoot a { font-family: var(--sans); font-weight: 600; }
     .indFoot { border-top: 0; margin-top: 6px; padding-top: 0; }
-    .idLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
-    .hero h1 { margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: clamp(24px, 3.4vw, 30px); }
-    .idNm { font-family: var(--sans); font-weight: 500; font-size: 16px; letter-spacing: 0; color: var(--ink-dim); }
-    .idActs { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; }
-    .cmpAdd { font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--ink-dim); background: none; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
-    .cmpAdd:hover { color: var(--accent); border-color: var(--accent); }
-    .cmpAdd.is-on { color: var(--solid-ink); background: var(--solid); border-color: var(--solid); }
     .ident { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
     .ichip { font-family: var(--sans); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--rule-strong); padding: 2px 8px; }
     a.ichip { text-decoration: none; }

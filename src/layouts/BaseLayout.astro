@@ -35,7 +35,9 @@ const COMPANY_TABS = [
 const inCompanies = COMPANY_TABS.some((t) => t.on);
 const onCompany = under("/c") || under("/jp") || under("/eu");
 const section = inCompanies || onCompany ? "companies" : under("/compare") ? "compare" : under("/wire") ? "wire" : under("/account") || under("/owner") ? "account" : "";
-// Staleness without words: the status dot turns amber once the records are over 30 days old.
+// Staleness without words: the status dot turns amber once the records are over 30 days old. The
+// page is static, so the build's verdict is only the no-script fallback: the script at the end of
+// the body judges again on the day the page is read (a build from last month must not stay green).
 const staleDays = dataAsOf ? Math.floor((Date.now() - new Date(dataAsOf + "T00:00:00Z").getTime()) / 86400000) : null;
 const stale = staleDays != null && staleDays > 30;
 const refreshedShort = dataAsOf
@@ -50,7 +52,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" class={inCompanies ? "hasSub" : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -190,7 +192,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
       /* The sticky bar's height, for everything that sticks or scrolls beneath it. */
       :root { --bar-h: 49px; }
-      :root:has(.subNav) { --bar-h: 83px; }
+      :root.hasSub { --bar-h: 83px; }
       html { scroll-padding-top: var(--bar-h); }
       :root { color-scheme: light; }
       :root[data-theme="dark"] { color-scheme: dark; }
@@ -262,6 +264,9 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         body.hasRail .pageGrid { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 32px; align-items: start; }
         body.hasRail .railCol { display: block; position: sticky; top: calc(var(--bar-h) + 14px); max-height: calc(100vh - var(--bar-h) - 80px); overflow-y: auto; scrollbar-width: thin; font-size: 13px; padding-bottom: 12px; }
       }
+      /* With the rail the company bar is gone, so a jumped-to section needs only a breath below the site bar
+         (the pages' own 52px allowance was for that second sticky row). */
+      @media (min-width: 1100px) { body.hasRail .sec, body.hasRail .actGroup { scroll-margin-top: 12px; } }
       .railCol .railAct { display: block; font-weight: 600; color: var(--ink); padding: 10px 0 3px; font-size: 12.5px; }
       .railCol .railAct:first-child { padding-top: 0; }
       .railCol .railSec { display: block; color: var(--muted); padding: 3px 0 3px 10px; border-left: 2px solid var(--rule); line-height: 1.3; }
@@ -307,12 +312,13 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
       :root[data-density="compact"] .densOff { display: none; }
       /* The companies tab row: four views of the same list. */
       .subNav { border-top: 1px solid var(--rule); }
-      .subNav .shell { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; align-items: center; }
-      .subNav a { flex: 0 0 auto; font-size: 13px; color: var(--muted); padding: 7px 0 6px; border-bottom: 2px solid transparent; }
+      .subNav .shell { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; align-items: stretch; height: 33px; }
+      .subNav .shell::-webkit-scrollbar { display: none; }
+      .subNav a { flex: 0 0 auto; display: inline-flex; align-items: center; font-size: 13px; line-height: 1; color: var(--muted); padding-top: 2px; border-bottom: 2px solid transparent; white-space: nowrap; }
       .subNav a:hover { color: var(--ink); text-decoration: none; }
       .subNav a.on { color: var(--ink); border-bottom-color: var(--accent); }
       .subNav .subAside { margin-left: auto; }
-      @media (max-width: 860px) { .asof .asofTxt { display: none; } }
+      @media (max-width: 860px) { .asof .asofTxt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
       @media (max-width: 700px) {
         .mastBar { gap: 10px; }
         .nav { gap: 12px; font-size: 13.5px; }
@@ -326,11 +332,19 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         .brand .brandLong { display: none; } .brand .brandShort { display: inline; }
         .shell { padding: 0 14px; }
         .nav { gap: 11px; font-size: 13px; }
-        .asof .asofTxt { display: none; }
       }
       @media (max-width: 400px) { #themeToggle { display: none; } }
 
       main { margin-top: 22px; }
+
+      /* ---- company identity line: the US, ADR, Japan and Europe company pages share it ---- */
+      .idLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+      .idLine h1 { margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: clamp(24px, 3.4vw, 30px); }
+      .idNm { font-family: var(--sans); font-weight: 500; font-size: 16px; letter-spacing: 0; color: var(--ink-dim); }
+      .idActs { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; }
+      .cmpAdd { font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--ink-dim); background: none; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 4px 12px; cursor: pointer; white-space: nowrap; }
+      .cmpAdd:hover { color: var(--accent); border-color: var(--accent); }
+      .cmpAdd.is-on { color: var(--solid-ink); background: var(--solid); border-color: var(--solid); }
       /* The proven kicker idiom, promoted global (UX survey item 21): seven pages carried the
          identical rule, two drifting to 0.08em for no stated reason. Pages with a genuinely
          different label (the dateline, the nav) keep their own. */
@@ -340,6 +354,8 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
       footer { margin-top: 48px; }
       footer .shell > div { border-top: 1px solid var(--rule-strong); padding-top: 14px; }
       footer .colophon { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+      footer .colBtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+      footer .colBtn:hover { text-decoration: underline; }
       footer small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
 
       @media (max-width: 520px) {
@@ -377,7 +393,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         }
         body { background: #ffffff; color: #18191d; padding: 0; font-size: 12.5px; }
         .shell { max-width: none; padding: 0; }
-        .nav, .navSearch, .barBtn, .subNav, .railCol, .skipLink, footer small { display: none !important; }
+        .nav, .navSearch, .barBtn, .subNav, .railCol, .skipLink, footer small, #keysFoot, .idActs { display: none !important; }
         .masthead { position: static; margin: 0 0 14px; }
         .pageGrid { display: block !important; }
         a { color: inherit; text-decoration: none; }
@@ -449,7 +465,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           <a href="/account" class={section === "account" ? "on" : undefined}>Account</a>
         </nav>
         {refreshedShort ? (
-          <span class={`asof${stale ? " stale" : ""}`} title={`Records as of ${refreshed}${stale ? `, ${staleDays} days old` : ""}`}>
+          <span class={`asof${stale ? " stale" : ""}`} data-asof={dataAsOf} data-label={refreshed} title={`Records as of ${refreshed}${stale ? `, ${staleDays} days old` : ""}`}>
             <i aria-hidden="true"></i><span class="asofTxt">Records {refreshedShort}</span>
           </span>
         ) : null}
@@ -472,7 +488,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
     <div class="shell">
       <div class="pageGrid">
-        {rail ? <aside class="railCol" id="railCol" aria-label="Sections"></aside> : null}
+        {rail ? <nav class="railCol" id="railCol" aria-label="On this page"></nav> : null}
         <main id="main">
           <slot />
         </main>
@@ -484,7 +500,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
     <footer>
       <div class="shell"><div>
-        <p class="colophon"><a href="/concepts">Principles</a> · <a href="/terms">Terms</a> · <a href="/docs/data">Data endpoints</a> · <a href="/wire.xml">Wire feed</a></p>
+        <p class="colophon"><a href="/concepts">Principles</a> · <a href="/terms">Terms</a> · <a href="/docs/data">Data endpoints</a> · <a href="/wire.xml">Wire feed</a><span id="keysFoot" hidden> · <button type="button" class="colBtn" data-keys-open>Keyboard</button></span></p>
         <small>
           Owner Scorecard is an independent publisher of financial research and is not registered as an investment adviser or broker-dealer.
           This material is for informational and educational purposes only and does not constitute investment, tax, or legal advice, or a recommendation to buy or sell any security.
@@ -506,6 +522,15 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           meta.setAttribute("content", dark ? "#15161a" : "#fcfcfa");
         }
         syncMeta();
+        var asof = document.querySelector(".asof[data-asof]");
+        if (asof) {
+          var at = Date.parse(asof.getAttribute("data-asof") + "T00:00:00Z");
+          if (!isNaN(at)) {
+            var days = Math.floor((Date.now() - at) / 86400000), old = days > 30;
+            asof.classList.toggle("stale", old);
+            asof.title = "Records as of " + asof.getAttribute("data-label") + (old ? ", " + days + " days old" : "");
+          }
+        }
         if (!btn) return;
         btn.addEventListener("click", function () {
           var cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
