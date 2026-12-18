@@ -6,7 +6,7 @@
 //      margin; a light one carries neither.
 //   4. Banks and insurers go to the book engine; fee businesses stay on the earnings engine.
 //   5. An incremental-return window too thin to read is skipped, not capped.
-import { dcfAnchors, templateOf, bookAnchors } from "../src/lib/dcfAnchors.mjs";
+import { dcfAnchors, templateOf, bookAnchors, propertyAnchors, isRegulatedUtility, runOffAnchors } from "../src/lib/dcfAnchors.mjs";
 import { chips, presets, runCase } from "../src/lib/dcfModel.mjs";
 
 let pass = 0, fail = 0;
@@ -88,6 +88,36 @@ function co({ sic = "3571", years = 10, debt = 2e9, interest = 1e8, lease = null
   check("tangible book trend is read", b.anchors.bookGrowthTrend > 0.1 && b.anchors.bookGrowthTrend < 0.13);
   check("a bank has no combined ratio", b.anchors.combinedRatioMedian === null);
 }
+
+{
+  // A trust that doubles its shares while its total cash grows 10% a year: per-share growth is what
+  // the owner keeps, so issuance must not read as growth.
+  const r = co({ sic: "6798", extra: { realEstateGross: 40e9, totalAssets: 1e12 } });
+  r.history.forEach((h, i) => { h.lines.cashFromOps = 1e9 * Math.pow(1.1, i); h.lines.sharesDiluted = 1e9 * Math.pow(1.05, i); h.lines.realEstateGross = 40e9; h.lines.totalDebt = 20e9; });
+  r.lines = r.history[r.history.length - 1].lines; r.sharesForValue = { val: r.lines.sharesDiluted };
+  const t = templateOf(r);
+  if (t.key === "reit") {
+    const a = propertyAnchors(r);
+    check("equity REITs go to the property engine", t.engine === "property" && t.supported);
+    check("REIT cash growth is read per share", near(a.anchors.cashGrowth10, 1.1 / 1.05 - 1, 1e-9));
+    check("REIT return on owners' money in the buildings = cash / (gross cost - debt)", near(a.anchors.yieldOnCost, median10(r), 1e-9));
+  } else check("sic 6798 classifies as a REIT", false);
+}
+{
+  const u = co({ sic: "4911", extra: { regulatoryAssets: 5e9, utilityPlant: 50e9 } });
+  u.history.forEach((h, i) => { h.lines.utilityPlant = 40e9 * Math.pow(1.06, i); });
+  check("a regulated utility goes to the book engine", isRegulatedUtility(u) && templateOf(u).key === "utility" && templateOf(u).engine === "book");
+  check("a power producer in the same SIC without regulatory tags does not", !isRegulatedUtility(co({ sic: "4911" })) && templateOf(co({ sic: "4911" })).engine === "earnings");
+  check("utility book growth anchor reads the plant", near(bookAnchors(u).anchors.plantGrowth10, 0.06, 1e-9));
+  check("gas pipelines are not utilities", !isRegulatedUtility(co({ sic: "4922", extra: { regulatoryAssets: 1e9 } })));
+}
+{
+  const o = co({ sic: "1311", extra: { reservesProduced: 100, provedDevelopedReserves: 900, provedReserves: 2000 } });
+  const a = runOffAnchors(o);
+  check("run-off decline = production over developed reserves at the start of the year", near(a.decline, 0.1, 1e-12) && a.declineBasis === "developed");
+  check("run-off anchors only for oil and gas producers", runOffAnchors(co()) === null);
+}
+function median10(r) { const v = r.history.slice(-10).map((h) => h.lines.cashFromOps / 20e9).sort((x, y) => x - y); return (v[4] + v[5]) / 2; }
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -17,7 +17,7 @@ import { chips } from "../lib/dcfModel.mjs";
 import rates from "../data/rates.json";
 import "../styles/fullModel.css";
 
-const { company, peers = [], sym = "$", priceInputId = "px" } = Astro.props;
+const { company, peers = [], sym = "$", priceInputId = "px", young = false } = Astro.props;
 const fm = dcfAnchors(company, { peers });
 const ccy = fm.start.currency;
 // The local long bond. Yen records rest on the JGB; a record in dollars (including an ADR translated
@@ -31,8 +31,18 @@ const bondAsOf = bondAsOfRaw ? new Date(bondAsOfRaw).toLocaleDateString("en-US",
 const bondNote = !useJgb && ccy !== "USD" ? `No ${ccy} 10-year yield is on file yet; the Treasury stands in.` : null;
 const rateCtx = { bond, inflation: 0.025, nominalGdp: 0.04 };
 const chipSet = chips(fm.anchors, rateCtx);
+if (young) {
+  // A loss-maker's own margins are losses: the mature-margin chips are the peers' and the record's
+  // best year, positive ones only, plus the chance-of-failure chips.
+  chipSet.margin = [
+    { label: "Mature peers' median", value: fm.anchors.maturePeerMargin, source: "peers" },
+    { label: "Mature peers' top quartile", value: fm.anchors.maturePeerTop, source: "peers" },
+    { label: "Break-even", value: 0, source: "fixed" },
+  ].filter((ch) => typeof ch.value === "number");
+  chipSet.failure = [0, 0.1, 0.25, 0.5].map((v) => ({ label: `${Math.round(v * 100)}%`, value: v, source: "fixed" }));
+}
 const run = fm.template.supported && fm.template.engine === "earnings" && fm.start.revenue0 > 0;
-const payload = JSON.stringify({ anchors: fm.anchors, start: fm.start, chips: chipSet, rates: rateCtx, bondName, bondAsOf, ccy, sym, priceInputId, fy: fm.start.fy });
+const payload = JSON.stringify({ young, anchors: fm.anchors, start: fm.start, chips: chipSet, rates: rateCtx, bondName, bondAsOf, ccy, sym, priceInputId, fy: fm.start.fy });
 const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 ---
 {run ? (
@@ -55,6 +65,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     <fieldset class="fmGroup">
       <legend>Revenue</legend>
       <label>Growth a year <input data-k="growth" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <p class="anc rampNote" data-ramp="growth" hidden></p>
       <label>For how many years <input data-k="explicitYears" type="number" step="1" min="1" max="20" placeholder="—" /></label>
       <div class="chips" data-chips="growth"></div>
       <p class="anc">Record: 10-yr trend {pct(fm.anchors.trend10)}, 5-yr {pct(fm.anchors.trend5)}; five-year windows {pct(fm.anchors.worstWindow5)} to {pct(fm.anchors.bestWindow5)}.</p>
@@ -62,7 +73,15 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 
     <fieldset class="fmGroup">
       <legend>Operating margin, after stock comp</legend>
-      <label>Margin <input data-k="margin" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      {young ? (
+        <>
+          <label>Today <b>{pct(fm.anchors.marginLatest)}</b>, rising to <input data-k="matureMargin" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+          <label>Reached in <input data-k="rampYears" type="number" step="1" min="1" max="20" placeholder="—" /> <span class="u">yrs</span></label>
+        </>
+      ) : (
+        <label>Margin <input data-k="margin" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+        <p class="anc rampNote" data-ramp="margin" hidden></p>
+      )}
       <div class="chips" data-chips="margin"></div>
       <p class="anc">Record: latest {pct(fm.anchors.marginLatest)}, 10-yr median {pct(fm.anchors.marginMedian10)}, range {pct(fm.anchors.marginWorst)} to {pct(fm.anchors.marginBest)}{fm.anchors.peerMarginMedian != null ? `; peers' median ${pct(fm.anchors.peerMarginMedian)}` : ""}.{fm.start.leasesInBridge ? " Before the interest inside the rent, which the lease liability below carries." : ""}</p>
     </fieldset>
@@ -79,6 +98,16 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       <div class="chips" data-chips="reinvestment"></div>
       <p class="anc">Record: latest five-year incremental return {pct(fm.anchors.incrementalReturn, 0)} (capex beyond depreciation plus acquisitions; working capital not counted), sales-to-capital {fm.anchors.salesToCapital != null ? `${fm.anchors.salesToCapital.toFixed(2)}×` : "—"}{fm.anchors.leaseAdjustedRoic != null ? `, return on capital with leases ${pct(fm.anchors.leaseAdjustedRoic, 0)}` : fm.anchors.roicMedian != null ? `, median return on capital ${pct(fm.anchors.roicMedian, 0)}` : ""}.</p>
     </fieldset>
+
+    {young ? (
+      <fieldset class="fmGroup">
+        <legend>If it does not get there</legend>
+        <label>Chance it fails <input data-k="failChance" type="number" step="5" min="0" max="95" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+        <label>A share is then worth <input data-k="failValue" type="number" step="0.5" min="0" inputmode="decimal" placeholder="0" /> <span class="u">{sym}</span></label>
+        <div class="chips" data-chips="failure"></div>
+        <p class="anc">{fm.anchors.cashRunwayYears != null ? `At the latest year's cash burn, cash and short-term investments last about ${fm.anchors.cashRunwayYears.toFixed(1)} years.` : "The latest year did not burn cash."} Value = the going-concern value × (1 − the chance) + the failed value × the chance.</p>
+      </fieldset>
+    ) : null}
 
     <fieldset class="fmGroup">
       <legend>After the growth years</legend>
@@ -133,14 +162,14 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 ) : null}
 
 <script>
-  import { runCase, runCases, impliedDriver, checks, presets } from "../lib/dcfModel.mjs";
+  import { runCase, runCases, impliedDriver, checks, presets, youngPresets } from "../lib/dcfModel.mjs";
 
   const root = document.getElementById("fullModel");
   if (root) {
     const D = JSON.parse(root.dataset.fm);
     const A = D.anchors, S = D.start;
     const CASES = ["bear", "base", "bull"];
-    const blank = () => ({ growth: null, explicitYears: null, margin: null, reMode: "roiic", reValue: null, fadeYears: null, ronicMode: "r", ronicValue: null, touched: false, src: null });
+    const blank = () => ({ growth: null, explicitYears: null, margin: null, reMode: D.young ? "salesToCapital" : "roiic", reValue: null, fadeYears: null, ronicMode: "r", ronicValue: null, touched: false, src: null, failChance: null, failValue: null });
     const state = {
       sel: "base",
       cases: { bear: blank(), base: blank(), bull: blank() },
@@ -148,6 +177,9 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     };
     const P = (v) => (v == null || !isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
     const money = (v) => (v == null || !isFinite(v) ? "—" : v < 0 ? `−${D.sym}${(-v).toFixed(2)}` : `${D.sym}${v.toFixed(2)}`);
+    // A case whose owners' claim is below zero: shareholders' liability is limited, so the value of a
+    // share is nil, not negative. The arithmetic below zero is still in the schedule.
+    const valueText = (v) => (v != null && isFinite(v) && v < 0 ? "nil (below zero)" : money(v));
     const big = (v) => (v == null ? "—" : `${Math.round(v / 1e6).toLocaleString("en-US")}M`);
     const num = (s) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
 
@@ -167,6 +199,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     function inputsOf(k) {
       const c = state.cases[k], h = state.shared;
       if (c.growth == null || c.margin == null || c.reValue == null || c.explicitYears == null || c.fadeYears == null) return null;
+      if (D.young && (c.failChance == null || typeof c.margin !== "object" || c.margin.to == null || c.margin.years == null)) return null;
       if (h.requiredReturn == null || h.terminalGrowth == null || h.taxRate == null || h.debt == null) return null;
       const r = h.requiredReturn;
       return {
@@ -175,6 +208,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
         reinvestment: { mode: c.reMode, value: c.reMode === "roiic" ? c.reValue : c.reValue },
         terminal: { growth: h.terminalGrowth, ronic: c.ronicMode === "r" ? r : c.ronicValue, growthCap: D.rates.bond ?? undefined },
         bridge: { ...S.bridge, debt: h.debt * 1e6 }, shares: S.shares,
+        ...(D.young ? { failure: { chance: c.failChance, valuePerShare: c.failValue ?? 0 } } : {}),
       };
     }
 
@@ -193,14 +227,19 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       c.explicitYears = c.explicitYears ?? 10; c.fadeYears = p.fadeYears;
       const ron = p.terminal?.ronic;
       if (ron == null || Math.abs(ron - state.shared.requiredReturn) < 1e-9) { c.ronicMode = "r"; c.ronicValue = null; } else { c.ronicMode = "value"; c.ronicValue = ron; }
+      // Young: pressing a fill is the reader's act, and the chance of failure starts at 0%, in view
+      // and theirs to set; it is never part of a preset.
+      if (D.young && c.failChance == null) c.failChance = 0;
       c.touched = true;
       c.src = PRESET_NAME.get(p) ?? null;
     }
     const PRESET_NAME = new Map();
     const edited = (c) => { c.src = c.src ? c.src.replace(/ \(edited\)$/, "") + " (edited)" : "Your figures"; };
-    const PRESET_LABELS = { recordContinues: "Record continues", revertsToMean: "Reverts to the mean", moatHolds: "Moat holds", stress: "Stress" };
+    const PRESET_LABELS = D.young
+      ? { reachesPeers: "Reaches peer margins", reachesTopQuartile: "Reaches top-quartile margins", stalls: "Stalls" }
+      : { recordContinues: "Record continues", revertsToMean: "Reverts to the mean", moatHolds: "Moat holds", stress: "Stress" };
     function currentPresets() {
-      const ps = presets(A, D.rates, state.shared.requiredReturn ?? 0.09);
+      const ps = (D.young ? youngPresets : presets)(A, D.rates, state.shared.requiredReturn ?? 0.09);
       for (const k in ps) if (ps[k]) PRESET_NAME.set(ps[k], PRESET_LABELS[k]);
       return ps;
     }
@@ -214,6 +253,10 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
         if (k === "reMode" || k === "ronicMode") el.value = c[k];
         else if (k === "reValue") el.value = c.reValue == null ? "" : c.reMode === "roiic" ? +(c.reValue * 100).toFixed(2) : +c.reValue.toFixed(2);
         else if (k === "explicitYears" || k === "fadeYears") el.value = c[k] == null ? "" : c[k];
+        else if (k === "matureMargin") el.value = c.margin && typeof c.margin === "object" && c.margin.to != null ? +(c.margin.to * 100).toFixed(2) : "";
+        else if (k === "rampYears") el.value = c.margin && typeof c.margin === "object" && c.margin.years != null ? c.margin.years : "";
+        else if (k === "failChance") el.value = c.failChance == null ? "" : +(c.failChance * 100).toFixed(1);
+        else if (k === "failValue") el.value = c.failValue == null ? "" : +c.failValue.toFixed(2);
         else if (k === "ronicValue") { el.value = c.ronicValue == null ? "" : +(c.ronicValue * 100).toFixed(2); el.hidden = c.ronicMode !== "value"; }
         else el.value = shown(c[k]);
       });
@@ -221,6 +264,8 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       root.querySelector("[data-relabel]").textContent = c.reMode === "roiic" ? "Return on new capital" : "Revenue per dollar of new capital";
       root.querySelector("[data-reunit]").textContent = c.reMode === "roiic" ? "%" : "×";
       root.querySelectorAll("[data-s]").forEach((el) => { const k = el.dataset.s, v = state.shared[k]; el.value = v == null ? "" : k === "debt" ? +v.toFixed(0) : +(v * 100).toFixed(2); });
+      // A ramp from a preset: the field shows where it lands, the note says where it starts.
+      root.querySelectorAll("[data-ramp]").forEach((n) => { const v = c[n.dataset.ramp]; const isRamp = v && typeof v === "object"; n.hidden = !isRamp; n.textContent = isRamp ? `Ramps from ${P(v.from)} to ${P(v.to)} over ${v.years} years; type a figure to hold it flat.` : ""; });
       root.querySelectorAll("[data-k='growth'],[data-k='margin']").forEach((el) => { const v = c[el.dataset.k]; el.title = v && typeof v === "object" ? `Ramps from ${P(v.from)} to ${P(v.to)} over ${v.years} years` : ""; });
       const ps = currentPresets();
       const host = root.querySelector("#fmPresets");
@@ -245,7 +290,9 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
             if (key === "requiredReturn") state.shared.requiredReturn = ch.value;
             else if (key === "terminalGrowth") state.shared.terminalGrowth = ch.value;
             else if (key === "growth") { c.growth = ch.value; c.explicitYears = c.explicitYears ?? 10; c.touched = true; }
+            else if (key === "margin" && D.young) { c.margin = { from: A.marginLatest, to: ch.value, years: (typeof c.margin === "object" && c.margin?.years) || 7 }; c.touched = true; }
             else if (key === "margin") { c.margin = ch.value; c.touched = true; }
+            else if (key === "failure") { c.failChance = ch.value; c.touched = true; }
             else if (key === "reinvestment") { c.reMode = /sales-to-capital/i.test(ch.label) ? "salesToCapital" : "roiic"; c.reValue = ch.value; c.touched = true; }
             else if (key === "fade") { c.fadeYears = ch.value.fadeYears; if (ch.value.ronic === "r") { c.ronicMode = "r"; c.ronicValue = null; } else { c.ronicMode = "value"; c.ronicValue = c.ronicValue ?? (c.reMode === "roiic" ? c.reValue : A.roicMedian); } c.touched = true; }
             if (key !== "requiredReturn" && key !== "terminalGrowth") edited(c);
@@ -269,7 +316,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       const out = runCases(cases, px);
       for (const k of CASES) {
         const cell = root.querySelector(`[data-out='${k}'] .cv`), res = out.cases[k];
-        cell.textContent = !res ? "—" : res.ok ? money(res.perShare) : "not run";
+        cell.textContent = !res ? "—" : res.ok ? valueText(res.perShare) : "not run";
         cell.title = res && !res.ok ? res.errors.join("; ") : "";
         root.querySelector(`[data-out='${k}'] .src`).textContent = res ? state.cases[k].src ?? "" : "";
       }
@@ -289,7 +336,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
         if (px && out.place) {
           const er = out.place.expectedReturn;
           parts.push(er && er.none ? `At ${money(px)}, the base case is worth less than the price at any required return above its long-run growth.` : `At ${money(px)}, the base case earns ${er ? `${P(er.r)} a year${er.cap ? " or more" : er.floor ? " or less" : ""}` : "no solvable return"}, against ${P(D.rates.bond)} on the ${D.bondName}.`);
-          parts.push(`The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
+          parts.push(out.range.low <= 0 ? "Your lowest case leaves nothing for owners." : `The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
           if (out.place.priceGrowthShare != null) parts.push(out.place.priceGrowthShare > 0 ? `${P(out.place.priceGrowthShare)} of the price is paid for growth beyond today's earning power.` : `The price is below today's earning power, held flat.`);
           const ig = impliedDriver(inputsOf("base"), px, "growth");
           if (ig) parts.push(`Holding your other base inputs, the price implies ${P(ig.value)} a year of revenue growth${ig.cap ? " or more" : ig.floor ? " or less" : ""} for ${state.cases.base.explicitYears} years.`);
@@ -328,6 +375,13 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       else if (k === "ronicMode") { c.ronicMode = el.value; if (el.value === "r") c.ronicValue = null; }
       else if (k === "reValue") c.reValue = v == null ? null : c.reMode === "roiic" ? v / 100 : v;
       else if (k === "explicitYears" || k === "fadeYears") c[k] = v == null ? null : Math.round(v);
+      else if (k === "matureMargin" || k === "rampYears") {
+        const m = typeof c.margin === "object" && c.margin ? { ...c.margin } : { from: A.marginLatest, to: null, years: null };
+        if (k === "matureMargin") m.to = v == null ? null : v / 100; else m.years = v == null ? null : Math.max(1, Math.round(v));
+        c.margin = m;
+      }
+      else if (k === "failChance") c.failChance = v == null ? null : Math.min(0.95, Math.max(0, v / 100));
+      else if (k === "failValue") c.failValue = v == null ? null : Math.max(0, v);
       else c[k] = v == null ? null : v / 100;
       c.touched = true;
       edited(c);
@@ -342,9 +396,8 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     root.querySelector("#fmStart").addEventListener("click", () => {
       ensureShared();
       const ps = currentPresets();
-      applyPreset("bear", ps.stress ?? ps.revertsToMean);
-      applyPreset("base", ps.recordContinues);
-      applyPreset("bull", ps.moatHolds);
+      if (D.young) { applyPreset("bear", ps.stalls); applyPreset("base", ps.reachesPeers); applyPreset("bull", ps.reachesTopQuartile); }
+      else { applyPreset("bear", ps.stress ?? ps.revertsToMean); applyPreset("base", ps.recordContinues); applyPreset("bull", ps.moatHolds); }
       update();
     });
     const pxEl = document.getElementById(D.priceInputId);

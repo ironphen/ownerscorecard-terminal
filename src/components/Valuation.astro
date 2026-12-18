@@ -22,6 +22,9 @@ import DeliveredGrowth from "./DeliveredGrowth.astro";
 import Sparkline from "./Sparkline.astro";
 import FullModel from "./FullModel.astro";
 import FullModelBook from "./FullModelBook.astro";
+import FullModelReit from "./FullModelReit.astro";
+import FullModelRunOff from "./FullModelRunOff.astro";
+import { isRegulatedUtility } from "../lib/dcfAnchors.mjs";
 
 // The series behind a delivered-growth anchor: the same window the CAGR above is read over
 // (the last `maxSpan` years, with the latest figure as the final point), so the rate, the
@@ -236,6 +239,9 @@ const tbvRange = winRangeYrs(tbvpsPairs);
 // REIT valuation: a property trust is priced on a multiple of funds from operations,
 // its cash earnings once property depreciation is added back.
 const isReit = fk === "reit";
+// A regulated utility opens the book form (the owners' equity in the plant and the return the
+// regulator allows on it) rather than the general or young-company form.
+const isUtility = isRegulatedUtility(co);
 const ffops = null; // funds from operations withdrawn — see reits.mjs
 const dpsReit = L.dividendsPaid != null && shares ? Math.abs(L.dividendsPaid) / shares : null;
 const ffopsPairs = [];
@@ -740,11 +746,16 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
     </div>
   )}
   {/* The optional full model (FullModel.astro): the reader's own three-stage DCF, beneath the
-      reverse read and reading the same price field. Off-model lenses (banks, insurers, REITs) wait
-      for their own templates, and so does a record without positive owner earnings (the
-      young-company template). */}
-  {!offModel && runnable ? <FullModel company={co} peers={peers} sym={sym} priceInputId="px" /> : null}
+      reverse read and reading the same price field. Banks and insurers get the book form
+      (FullModelBook), and so do regulated utilities; equity REITs the property form (FullModelReit, with its own price box).
+      Oil and gas producers also get the run-off lens (FullModelRunOff): the developed reserves if
+      drilling stopped today. A record without positive owner earnings opens the young-company form: a margin ramp to a mature margin and the reader's chance that it fails. */}
+  {!offModel && (runnable || negMode) ? (isUtility
+    ? <FullModelBook company={co} peers={peers} sym={sym} priceInputId={runnable ? "px" : "pxn"} />
+    : <FullModel company={co} peers={peers} sym={sym} priceInputId={runnable ? "px" : "pxn"} young={!runnable} />) : null}
+  {!offModel && (runnable || negMode) && Number(co.sic) === 1311 ? <FullModelRunOff company={co} sym={sym} priceInputId={runnable ? "px" : "pxn"} /> : null}
   {bankRunnable ? <FullModelBook company={co} peers={peers} sym={sym} priceInputId="pxb" /> : null}
+  {isReit && !isMReit && !reitRunnable ? <FullModelReit company={co} sym={sym} /> : null}
   <NotebookStrip ticker={co.ticker} />
 </section>
 

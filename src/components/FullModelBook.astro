@@ -14,6 +14,12 @@ import "../styles/fullModel.css";
 const { company, peers = [], sym = "$", priceInputId = "pxb" } = Astro.props;
 const fm = bookAnchors(company, { peers });
 const A = fm.anchors;
+const kind = fm.template.key === "insurer" ? "insurer" : fm.template.key === "utility" ? "utility" : "bank";
+const isUtil = kind === "utility";
+// What a US regulator allows on equity: recent rate-case awards have run near 9.5% to 10% (S&P
+// Global, Regulatory Research Associates). Round chips, not a reading of this company's orders.
+const ALLOWED = [0.095, 0.0975, 0.1];
+const rest = isUtil ? 0.09 : 0.1;
 const ccy = fm.start.currency;
 const useJgb = ccy === "JPY" && rates?.jp10y != null;
 const bond = useJgb ? rates.jp10y / 100 : rates?.tenYear != null ? rates.tenYear / 100 : null;
@@ -26,21 +32,20 @@ const general = chips({}, rateCtx);
 const c = (label, value) => (typeof value === "number" && Number.isFinite(value) ? { label, value } : null);
 const retention = A.roeMedian != null && A.payoutMedian != null ? A.roeMedian * Math.max(0, 1 - A.payoutMedian) : null;
 const chipSet = {
-  roe: [c("Latest", A.roeLatest), c("10-yr median", A.roeMedian), c("Best year", A.roeBest), c("Worst year", A.roeWorst), c("Top quartile of its years", A.roeTopQuartile), c("Peer median", A.peerRoeMedian)].filter(Boolean),
-  bookGrowth: [c("Record 10-yr trend", A.bookGrowthTrend), c("Record 5-yr trend", A.bookGrowth5), c("What retained earnings fund", retention), c("Inflation", 0.025), c("Flat", 0)].filter(Boolean),
-  requiredReturn: general.requiredReturn.map((x) => (x.label === "9% rest" ? { ...x, label: "10% rest", value: 0.1 } : x)),
+  roe: [...(isUtil ? ALLOWED.map((v) => c("Allowed", v)) : []), c("Latest", A.roeLatest), c("10-yr median", A.roeMedian), c("Best year", A.roeBest), c("Worst year", A.roeWorst), c("Top quartile of its years", A.roeTopQuartile), c("Peer median", A.peerRoeMedian)].filter(Boolean),
+  bookGrowth: [c("Plant 10-yr trend", A.plantGrowth10), c("Plant 5-yr trend", A.plantGrowth5), c("Record 10-yr trend", A.bookGrowthTrend), c("Record 5-yr trend", A.bookGrowth5), c("What retained earnings fund", retention), c("Inflation", 0.025), c("Flat", 0)].filter(Boolean),
+  requiredReturn: isUtil ? general.requiredReturn : general.requiredReturn.map((x) => (x.label === "9% rest" ? { ...x, label: "10% rest", value: 0.1 } : x)),
   terminalGrowth: general.terminalGrowth,
   fade: general.fade,
 };
 const run = fm.start.book0 > 0 && fm.start.shares > 0;
-const payload = JSON.stringify({ anchors: A, start: fm.start, chips: chipSet, rates: rateCtx, bondName, ccy, sym, priceInputId, fy: fm.start.fy });
+const payload = JSON.stringify({ kind, rest, allowed: ALLOWED[1], anchors: A, start: fm.start, chips: chipSet, rates: rateCtx, bondName, ccy, sym, priceInputId, fy: fm.start.fy });
 const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 const M = (v) => `${Math.round(v / 1e6).toLocaleString("en-US")}M`;
-const kind = fm.template.key === "insurer" ? "insurer" : "bank";
 ---
 {run ? (
 <details class="fm" id="fullModelBook" data-fm={payload}>
-  <summary><span class="fmTitle">Build a full model</span> <span class="fmSub">tangible book plus the returns earned above your required return</span></summary>
+  <summary><span class="fmTitle">Build a full model</span> <span class="fmSub">{isUtil ? "the owners' equity in the plant plus the return earned on it above your required return" : "tangible book plus the returns earned above your required return"}</span></summary>
 
   <div class="fmBar">
     <button type="button" class="fmStart" id="fmbStart">Start from the record</button>
@@ -56,18 +61,18 @@ const kind = fm.template.key === "insurer" ? "insurer" : "bank";
 
   <div class="fmGrid">
     <fieldset class="fmGroup">
-      <legend>Return on tangible book</legend>
+      <legend>{isUtil ? "Return earned on equity" : "Return on tangible book"}</legend>
       <label>Net income ÷ tangible common book <input data-k="roe" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
       <div class="chips" data-chips="roe"></div>
-      <p class="anc">Record: latest {pct(A.roeLatest)}, 10-yr median {pct(A.roeMedian)}, range {pct(A.roeWorst)} to {pct(A.roeBest)}{A.peerRoeMedian != null ? `; peers' median ${pct(A.peerRoeMedian)}` : ""}.{kind === "insurer" && A.combinedRatioMedian != null ? ` Combined ratio, 10-yr median ${pct(A.combinedRatioMedian)}.` : ""}{A.cet1 != null ? ` CET1 ratio ${pct(A.cet1)}.` : ""}</p>
+      <p class="anc">Record: latest {pct(A.roeLatest)}, 10-yr median {pct(A.roeMedian)}, range {pct(A.roeWorst)} to {pct(A.roeBest)}{A.peerRoeMedian != null ? `; peers' median ${pct(A.peerRoeMedian)}` : ""}.{kind === "insurer" && A.combinedRatioMedian != null ? ` Combined ratio, 10-yr median ${pct(A.combinedRatioMedian)}.` : ""}{A.cet1 != null ? ` CET1 ratio ${pct(A.cet1)}.` : ""}{isUtil ? " A regulator sets the return allowed on the rate base; utilities often earn below it (regulatory lag). The allowed chips are round figures near recent US awards, not this company's orders, and they apply to the rate base, which leaves out goodwill and is partly financed by holding-company debt: they are not a return on this tangible book." : ""}</p>
     </fieldset>
 
     <fieldset class="fmGroup">
-      <legend>Growth of book: what growth costs</legend>
+      <legend>{isUtil ? "Growth of the plant: what growth costs" : "Growth of book: what growth costs"}</legend>
       <label>Book grows a year <input data-k="bookGrowth" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
       <label>For how many years <input data-k="explicitYears" type="number" step="1" min="1" max="20" placeholder="—" /></label>
       <div class="chips" data-chips="bookGrowth"></div>
-      <p class="anc">Every point of book growth is earnings kept rather than paid out. Record: tangible book trend {pct(A.bookGrowthTrend)} a year over 10 years, {pct(A.bookGrowth5)} over 5; {A.payoutMedian != null ? `${pct(A.payoutMedian, 0)} of earnings paid out in dividends and buybacks at the median` : "payout not on record"}.</p>
+      <p class="anc">Every point of book growth is earnings kept rather than paid out. Record: tangible book trend {pct(A.bookGrowthTrend)} a year over 10 years, {pct(A.bookGrowth5)} over 5; {A.payoutMedian != null ? `${pct(A.payoutMedian, 0)} of earnings paid out in dividends and buybacks at the median` : "payout not on record"}.{isUtil && A.plantGrowth10 != null ? ` Utility plant grew ${pct(A.plantGrowth10)} a year over 10 years, ${pct(A.plantGrowth5)} over 5; book growing faster than retained earnings is new equity owners put in.` : ""}</p>
     </fieldset>
 
     <fieldset class="fmGroup">
@@ -146,11 +151,13 @@ const kind = fm.template.key === "insurer" ? "insurer" : "bank";
       if (c.roeMode === "value" && c.roeT == null) return null;
       return { book0: S.book0, shares: S.shares, roe: c.roe, bookGrowth: c.bookGrowth, explicitYears: c.explicitYears, fadeYears: c.fadeYears, requiredReturn: h.requiredReturn, terminal: { growth: h.terminalGrowth, roe: c.roeMode === "value" ? c.roeT : null, growthCap: D.rates.bond ?? undefined } };
     }
-    const PRESET_LABELS = { recordContinues: "Record continues", revertsToMean: "Reverts to the required return", franchiseHolds: "Franchise holds", stress: "Stress" };
+    const PRESET_LABELS = D.kind === "utility"
+      ? { earnsAllowed: "Earns the allowed return", recordContinues: "Record continues", revertsToMean: "Reverts to the required return", stress: "Stress" }
+      : { recordContinues: "Record continues", revertsToMean: "Reverts to the required return", franchiseHolds: "Franchise holds", stress: "Stress" };
     const PRESET_NAME = new Map();
-    function currentPresets() { const ps = bookPresets(A, D.rates, state.shared.requiredReturn ?? 0.1); for (const k in ps) if (ps[k]) PRESET_NAME.set(ps[k], PRESET_LABELS[k]); return ps; }
+    function currentPresets() { const ps = bookPresets({ ...A, allowedRoe: D.kind === "utility" ? D.allowed : null }, D.rates, state.shared.requiredReturn ?? D.rest); for (const k in ps) if (ps[k]) PRESET_NAME.set(ps[k], PRESET_LABELS[k]); return ps; }
     const edited = (c) => { c.src = c.src ? c.src.replace(/ \(edited\)$/, "") + " (edited)" : "Your figures"; };
-    function ensureShared() { const h = state.shared; if (h.requiredReturn == null) h.requiredReturn = 0.1; if (h.terminalGrowth == null) h.terminalGrowth = Math.min(0.025, D.rates.bond ?? 0.025); }
+    function ensureShared() { const h = state.shared; if (h.requiredReturn == null) h.requiredReturn = D.rest; if (h.terminalGrowth == null) h.terminalGrowth = Math.min(0.025, D.rates.bond ?? 0.025); }
     function applyPreset(k, p) {
       if (!p) return;
       const c = state.cases[k];
@@ -184,7 +191,9 @@ const kind = fm.template.key === "insurer" ? "insurer" : "bank";
         const key = host.dataset.chips, list = D.chips[key] || [];
         host.replaceChildren(...list.map((ch) => {
           const b = document.createElement("button"); b.type = "button"; b.className = "chip";
-          b.textContent = ch.label + (typeof ch.value === "number" ? ` ${(ch.value * 100).toFixed(1)}%` : "");
+          // Quarter points (9.75%) keep both decimals; everything else reads to one.
+          const qp = typeof ch.value === "number" && Math.abs(ch.value * 400 - Math.round(ch.value * 400)) < 1e-9 && Math.abs(ch.value * 40 - Math.round(ch.value * 40)) > 1e-9;
+          b.textContent = ch.label + (typeof ch.value === "number" ? ` ${(ch.value * 100).toFixed(qp ? 2 : 1)}%` : "");
           b.addEventListener("click", () => {
             const c = state.cases[state.sel];
             if (key === "requiredReturn") state.shared.requiredReturn = ch.value;
@@ -227,7 +236,7 @@ const kind = fm.template.key === "insurer" ? "insurer" : "bank";
       if (px && out.place) {
         const er = out.place.expectedReturn;
         parts.push(er && er.none ? `At ${money(px)}, the base case is worth less than the price at any required return above its long-run growth.` : `At ${money(px)}, ${out.place.priceToBook != null ? `${out.place.priceToBook.toFixed(2)}× tangible common book (after preferred), ` : ""}the base case earns ${er ? `${P(er.r)} a year${er.cap ? " or more" : er.floor ? " or less" : ""}` : "no solvable return"}, against ${P(D.rates.bond)} on the ${D.bondName}.`);
-        parts.push(`The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
+        parts.push(out.range.low <= 0 ? "Your lowest case leaves nothing for owners." : `The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
         const ir = bookImpliedRoe(inputsOf("base"), px);
         if (ir) parts.push(`Holding your other base inputs, the price implies a ${P(ir.value)} return on tangible book${ir.cap ? " or more" : ir.floor ? " or less" : ""}.`);
       } else parts.push("Type a price above to set it against your cases.");
@@ -254,8 +263,14 @@ const kind = fm.template.key === "insurer" ? "insurer" : "bank";
       ensureShared();
       const ps = currentPresets();
       applyPreset("bear", ps.stress ?? ps.revertsToMean);
-      applyPreset("base", ps.recordContinues);
-      applyPreset("bull", ps.franchiseHolds);
+      if (D.kind === "utility") {
+        // The allowed return and the record's own: the lower is the base, the higher the bull.
+        const two = [ps.earnsAllowed, ps.recordContinues].filter(Boolean).sort((x, y) => x.roe - y.roe);
+        applyPreset("base", two[0]); applyPreset("bull", two[1] ?? two[0]);
+      } else {
+        applyPreset("base", ps.recordContinues);
+        applyPreset("bull", ps.franchiseHolds);
+      }
       update();
     });
     const pxEl = document.getElementById(D.priceInputId);

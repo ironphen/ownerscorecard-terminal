@@ -34,13 +34,30 @@ export function templateOf(company) {
   // return on it (bookAnchors, runBookCase).
   if (fk === "bank") return { key: "bank", engine: "book", supported: true, reason: null };
   if (fk === "insurer") return { key: "insurer", engine: "book", supported: true, reason: null };
-  if (fk === "reit") return { key: "reit", supported: false, reason: "REITs are valued on AFFO and net asset value (a later phase)." };
+  // Equity REITs: distributable cash (operating cash less the reader's recurring capex) and asset
+  // value at the reader's cap rate (propertyAnchors, runPropertyCase). Mortgage REITs are lenders and
+  // read as banks (financialKind).
+  if (fk === "reit") return { key: "reit", engine: "property", supported: true, reason: null };
   // Fee businesses (asset managers, brokers, exchanges) and managed care run on operating profit and
   // little balance-sheet capital, so the general engine reads them as it reads any other business.
   if (fk && fk !== "fee" && fk !== "managedCare") return { key: fk, supported: false, reason: "This kind of financial company has its own template (a later phase)." };
+  // Regulated utilities: the regulator sets the return on the rate base, so the business is its
+  // equity in that base times the return it earns there. Read on the book engine; the rate base
+  // itself is not tagged, and tangible common equity stands in for the owners' share of it.
+  if (isRegulatedUtility(company)) return { key: "utility", engine: "book", supported: true, reason: null };
   if (!oiReliable(company)) return { key: "affiliates", supported: false, reason: "The operating line is not this company's earning power (it earns through affiliates)." };
   const sector = classify(company)?.sector?.key ?? classify(company)?.sectorKey ?? null;
   return { key: fk === "managedCare" ? "managedCare" : fk === "fee" ? "fee" : "general", engine: "earnings", sector, supported: true, reason: null };
+}
+
+// A regulated utility: an electric, gas-distribution, combination or water SIC (not gas pipelines,
+// not "other" power producers) whose latest balance sheet carries regulatory assets or liabilities
+// or a utility plant line. The tag is the regulator's fingerprint: Vistra, Constellation and the
+// LNG exporters share the SICs and carry none.
+const UTILITY_SIC = new Set([4900, 4911, 4923, 4924, 4931, 4932, 4939, 4941]);
+export function isRegulatedUtility(company) {
+  const L = company?.lines || {};
+  return UTILITY_SIC.has(Number(company?.sic)) && (L.regulatoryAssets > 0 || L.regulatoryLiabilities > 0 || L.utilityPlant > 0);
 }
 
 // The operating margin of one year on the model's footing: with the interest inside the rent added
@@ -163,6 +180,11 @@ export function dcfAnchors(company, { peers = [] } = {}) {
     peerMarginMedian: peerMargins.length >= 3 ? median(peerMargins) : null,
     peerMarginTopQuartile: peerMargins.length >= 3 ? quantile(peerMargins, 0.75) : null,
     peerTopMargin: peerMargins.length >= 5 ? quantile(peerMargins, 0.9) : null,
+    // The peers that have reached a positive margin through their own record: what "mature" has
+    // looked like in this business. A young company's peers are often young too, and their median
+    // margin is a loss, which is no mature margin to ramp to.
+    maturePeerMargin: (() => { const m = peerMargins.filter((v) => v > 0); return m.length >= 3 ? median(m) : null; })(),
+    maturePeerTop: (() => { const m = peerMargins.filter((v) => v > 0); return m.length >= 3 ? quantile(m, 0.75) : null; })(),
     incrementalReturn: inc.length ? inc[inc.length - 1].r : null,
     bestIncrementalReturn: inc.length ? Math.max(...inc.map((x) => x.r)) : null,
     leaseAdjustedRoic: lar && lar.toReport ? lar.headline : null,
@@ -171,6 +193,13 @@ export function dcfAnchors(company, { peers = [] } = {}) {
     taxRate,
     tangibleBook: tangibleEquity(L),
     sbcDilution: null, // needs a price; the page fills it once the reader types one
+    // Years the cash and short-term investments last at the latest year's burn (operating cash less
+    // capex, stock comp not deducted: it burns no cash). Null when the year did not burn cash.
+    cashRunwayYears: (() => {
+      const burn = isNum(L.cashFromOps) && isNum(L.capex) ? -(L.cashFromOps - Math.abs(L.capex)) : null;
+      const cash = (isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0) + (isNum(L.shortTermInvestments) ? L.shortTermInvestments : 0);
+      return burn != null && burn > 0 ? cash / burn : null;
+    })(),
   };
 
   return {
@@ -222,6 +251,12 @@ export function bookAnchors(company, { peers = [] } = {}) {
     return median(ph.map((h, i) => roeOf(h.lines, i > 0 ? ph[i - 1].lines : null)).filter((v) => isNum(v) && v > -1 && v < 1));
   }).filter(isNum);
   const book0 = tangibleCommon(L);
+  // A utility's book grows with its plant: each year the larger of the utility plant line and net
+  // PP&E (filers move between the two tags, and a year tagged only on a small subsidiary line would
+  // read as the plant collapsing). A year below half the one before ends the series there.
+  const plantAll = hist.map((h) => Math.max(h.lines.utilityPlant > 0 ? h.lines.utilityPlant : 0, h.lines.netPPE > 0 ? h.lines.netPPE : 0)).map((v) => (v > 0 ? v : null));
+  let plantV = [];
+  for (const v of plantAll) { if (!isNum(v)) continue; if (plantV.length && v < plantV[plantV.length - 1] / 2) plantV = []; plantV.push(v); }
   const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
   return {
     template,
@@ -235,6 +270,8 @@ export function bookAnchors(company, { peers = [] } = {}) {
       bookGrowthTrend: trendGrowth(books.slice(-10)),
       bookGrowth5: trendGrowth(books.slice(-6)),
       payoutMedian: payouts.length >= 3 ? median(payouts) : null,
+      plantGrowth10: template.key === "utility" ? trendGrowth(plantV.slice(-11)) : null,
+      plantGrowth5: template.key === "utility" ? trendGrowth(plantV.slice(-6)) : null,
       cet1: isNum(L.cet1Ratio) ? (L.cet1Ratio > 1 ? L.cet1Ratio / 100 : L.cet1Ratio) : null,
       // A life insurer's benefits exceed premiums by design, so a combined ratio says nothing there.
       combinedRatioMedian: financialSubtype(company) !== "life-insurer" && crs.length >= 3 ? median(crs) : null,
@@ -247,5 +284,91 @@ export function bookAnchors(company, { peers = [] } = {}) {
       goodwillAndIntangibles: (isNum(L.goodwill) ? L.goodwill : 0) + (isNum(L.intangibleAssets) ? L.intangibleAssets : 0),
       preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0,
     },
+  };
+}
+
+// Anchors for an equity REIT (the property template). Operating cash is read as filed (after
+// interest, before any capital spending); the trust's capex line mixes upkeep with development and
+// acquisitions, so it is shown beside the recurring-capex input, never used as it. Net operating
+// income is not tagged either: the record's stand-in is operating income + depreciation + general
+// and administrative cost, labelled as that, and the reader can type the trust's reported figure.
+export function propertyAnchors(company) {
+  const template = templateOf(company);
+  const L = company?.lines || {};
+  const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines).slice(-11);
+  // Growth is read per share: a trust grows by issuing shares to buy buildings, and only the cash
+  // per share an owner already holds is theirs. Growth in the total would count issuance as growth.
+  const cps = hist.map((h) => (isNum(h.lines.cashFromOps) && h.lines.cashFromOps > 0 && h.lines.sharesDiluted > 0 ? h.lines.cashFromOps / h.lines.sharesDiluted : null));
+  const cpsV = cps.filter(isNum);
+  const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
+  const sh = hist.map((h) => h.lines.sharesDiluted).filter((v) => isNum(v) && v > 0);
+  const w5 = [];
+  for (let i = 0; i + 5 < cpsV.length; i++) { const g = trendGrowth(cpsV.slice(i, i + 6)); if (isNum(g)) w5.push(g); }
+  // What owners' own money in the buildings returns: operating cash (after interest) on the gross
+  // cost of the real estate less the debt against it. Operating cash on the full gross cost would
+  // set an after-interest figure against capital the lenders supplied.
+  const yoc = hist.slice(-10).map((h) => { const H = h.lines; const eq = H.realEstateGross > 0 && isNum(H.totalDebt) ? H.realEstateGross - H.totalDebt : null; return isNum(H.cashFromOps) && eq > 0 ? H.cashFromOps / eq : null; }).filter((v) => isNum(v) && v > 0 && v < 0.6);
+  const capexShare = hist.slice(-10).map((h) => (isNum(h.lines.capex) && h.lines.cashFromOps > 0 ? Math.abs(h.lines.capex) / h.lines.cashFromOps : null)).filter(isNum);
+  const payout = hist.slice(-10).map((h) => (isNum(h.lines.dividendsPaid) && h.lines.cashFromOps > 0 ? Math.abs(h.lines.dividendsPaid) / h.lines.cashFromOps : null)).filter((v) => isNum(v) && v < 3);
+  const noiProxy = isNum(L.operatingIncome) && isNum(L.depreciation) ? L.operatingIncome + L.depreciation + (isNum(L.sgaExpense) ? L.sgaExpense : 0) : null;
+  const debt = debtCaveat(company) ? null : isNum(L.totalDebt) ? L.totalDebt : null;
+  return {
+    template,
+    anchors: {
+      cashGrowth10: trendGrowth(cpsV.slice(-11)),
+      cashGrowth5: trendGrowth(cpsV.slice(-6)),
+      cashGrowthBest: w5.length ? Math.max(...w5) : null,
+      cashGrowthWorst: w5.length ? Math.min(...w5) : null,
+      shareGrowth5: trendGrowth(sh.slice(-6)),
+      yieldOnCost: yoc.length >= 3 ? median(yoc) : null,
+      capexShareMedian: capexShare.length >= 3 ? median(capexShare) : null,
+      payoutMedian: payout.length >= 3 ? median(payout) : null,
+      cashPerShareLatest: isNum(L.cashFromOps) && L.cashFromOps > 0 && shares ? L.cashFromOps / shares : null,
+    },
+    start: {
+      cfo0: isNum(L.cashFromOps) && L.cashFromOps > 0 ? L.cashFromOps : null,
+      fy: company?.fy ?? null,
+      currency: company?.currency || "USD",
+      shares,
+      noiProxy: isNum(noiProxy) && noiProxy > 0 ? noiProxy : null,
+      realEstateGross: isNum(L.realEstateGross) ? L.realEstateGross : null,
+      bridge: {
+        debt,
+        preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0,
+        minority: isNum(L.minorityInterest) ? L.minorityInterest : 0,
+        cash: (isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0),
+      },
+      debtCaveat: !!debtCaveat(company),
+    },
+  };
+}
+
+// Anchors for the run-off lens (oil and gas producers, SIC 1311). The yearly cash is operating cash
+// as filed: the latest year and the 5- and 10-year medians, because one year of a commodity
+// producer is one point on the price cycle. The record's decline is production over the proved
+// developed reserves at the start of the year (developed: what flows without new drilling), where
+// the filer tags them; otherwise over all proved reserves, labelled so.
+export function runOffAnchors(company) {
+  if (Number(company?.sic) !== 1311) return null;
+  const L = company?.lines || {};
+  const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines);
+  const cfo = hist.map((h) => h.lines.cashFromOps).filter((v) => isNum(v) && v > 0);
+  const produced = isNum(L.reservesProduced) && L.reservesProduced > 0 ? L.reservesProduced : null;
+  const pd = isNum(L.provedDevelopedReserves) && L.provedDevelopedReserves > 0 ? L.provedDevelopedReserves : null;
+  const proved = isNum(L.provedReserves) && L.provedReserves > 0 ? L.provedReserves : null;
+  const base = pd ?? proved;
+  const decline = produced && base ? produced / (base + produced) : null;
+  const debt = debtCaveat(company) ? null : isNum(L.totalDebt) ? L.totalDebt : null;
+  const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
+  return {
+    cfoLatest: isNum(L.cashFromOps) && L.cashFromOps > 0 ? L.cashFromOps : null,
+    cfoMedian5: cfo.length >= 3 ? median(cfo.slice(-5)) : null,
+    cfoMedian10: cfo.length >= 6 ? median(cfo.slice(-10)) : null,
+    decline: isNum(decline) && decline > 0 && decline < 0.6 ? decline : null,
+    declineBasis: decline == null ? null : pd ? "developed" : "proved",
+    reserveLifeYears: isNum(L.reserveLifeYears) ? L.reserveLifeYears : null,
+    fy: company?.fy ?? null,
+    shares,
+    bridge: { debt, cash: isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0, preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0, minority: isNum(L.minorityInterest) ? L.minorityInterest : 0 },
   };
 }

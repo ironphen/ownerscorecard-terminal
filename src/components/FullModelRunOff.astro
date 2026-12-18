@@ -1,0 +1,113 @@
+---
+// The run-off lens for oil and gas producers (lib/dcfModel.mjs runOff): what the reserves already
+// developed are worth if drilling stopped today. The producing base declines at the reader's rate,
+// its cash declines with it, nothing is reinvested. A floor under the going-concern case above it,
+// not a forecast. Same rules as the full model: empty until the reader acts, one-tap chips, the
+// record's figures beside each input. Reads the page's own price box. State in ?fmo=.
+import { runOffAnchors } from "../lib/dcfAnchors.mjs";
+import { chips } from "../lib/dcfModel.mjs";
+import rates from "../data/rates.json";
+import "../styles/fullModel.css";
+
+const { company, sym = "$", priceInputId = "px" } = Astro.props;
+const A = runOffAnchors(company);
+const bond = rates?.tenYear != null ? rates.tenYear / 100 : null;
+const general = chips({}, { bond, inflation: 0.025, nominalGdp: 0.04 });
+const c = (label, value) => (typeof value === "number" && Number.isFinite(value) ? { label, value } : null);
+const chipSet = A ? {
+  cash: [c("Latest year", A.cfoLatest), c("5-yr median", A.cfoMedian5), c("10-yr median", A.cfoMedian10)].filter(Boolean),
+  decline: [c(A.declineBasis === "developed" ? "Record: developed reserves" : "Record: proved reserves", A.decline), c("10%", 0.1), c("15%", 0.15), c("25%", 0.25), c("35%", 0.35)].filter(Boolean),
+  requiredReturn: general.requiredReturn,
+} : null;
+const run = A && A.cfoLatest != null && A.shares > 0;
+const M = (v) => `${Math.round(v / 1e6).toLocaleString("en-US")}M`;
+const pct = (v) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+const payload = run ? JSON.stringify({ A, chips: chipSet, sym, priceInputId }) : "";
+---
+{run ? (
+<details class="fm" id="fullModelRunOff" data-fm={payload}>
+  <summary><span class="fmTitle">If drilling stopped today</span> <span class="fmSub">the reserves already developed, run off and discounted</span></summary>
+  <div class="fmGrid">
+    <fieldset class="fmGroup">
+      <legend>Cash from the producing base</legend>
+      <label>A year, today <input data-o="cash0" type="number" step="1" inputmode="decimal" placeholder="—" /> <span class="u">$M</span></label>
+      <div class="chips" data-chips="cash"></div>
+      <p class="anc">Operating cash as filed{A.cfoMedian5 != null ? `: latest ${M(A.cfoLatest)}, 5-yr median ${M(A.cfoMedian5)}` : ""}{A.cfoMedian10 != null ? `, 10-yr median ${M(A.cfoMedian10)}` : ""}. One year of a producer is one point on the price cycle. It carries the cash from wells drilled during the year, so it overstates the base that is left.</p>
+    </fieldset>
+    <fieldset class="fmGroup">
+      <legend>How fast it declines</legend>
+      <label>Decline a year <input data-o="decline" type="number" step="1" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <div class="chips" data-chips="decline"></div>
+      <p class="anc">{A.decline != null ? `Record: FY${A.fy} production was ${pct(A.decline)} of the ${A.declineBasis} reserves it started the year with; at that rate the cash adds up to exactly those reserves.` : "No reserves are tagged on this record."} Shale wells decline faster in their first years than the reserve ratio says; conventional fields slower.</p>
+    </fieldset>
+    <fieldset class="fmGroup">
+      <legend>Required return</legend>
+      <label>Required return <input data-o="r" type="number" step="0.25" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <div class="chips" data-chips="requiredReturn"></div>
+    </fieldset>
+  </div>
+  <div class="fmOut" aria-live="polite">
+    <p class="fmWait" data-wait>No value yet. Tap a chip or type your figures.</p>
+    <div class="fmVals" data-vals hidden>
+      <div class="fmVal"><span class="cl">Run-off value</span><span class="cv" data-v>—</span><span class="src" data-half></span></div>
+      <div class="fmVal"><span class="cl">Your price</span><span class="cv" data-px>—</span></div>
+    </div>
+    <p class="fmLede" data-lede></p>
+  </div>
+  <p class="foot">Value = each year's cash × (1 − decline)^year, discounted at your required return over 50 years, − debt{A.bridge.preferred ? " − preferred" : ""}{A.bridge.minority ? " − minority interests" : ""} + cash, per share{A.bridge.debt == null ? " (debt is not read on this record, so no value is given)" : ""}. Plugging and abandonment costs are not tagged and are not deducted.</p>
+</details>
+) : null}
+
+<script>
+  import { runOff } from "../lib/dcfModel.mjs";
+  const root = document.getElementById("fullModelRunOff");
+  if (root) {
+    const D = JSON.parse(root.dataset.fm), A = D.A;
+    const st = { cash0: null, decline: null, r: null };
+    const num = (s) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
+    const money = (v) => (v < 0 ? `−${D.sym}${(-v).toFixed(2)}` : `${D.sym}${v.toFixed(2)}`);
+    const P = (v) => `${(v * 100).toFixed(1)}%`;
+    try { const raw = new URL(location.href).searchParams.get("fmo"); if (raw) { Object.assign(st, JSON.parse(atob(raw))); root.open = true; } } catch { /* blank */ }
+    const save = () => { const u = new URL(location.href); u.searchParams.set("fmo", btoa(JSON.stringify(st))); history.replaceState(null, "", u); };
+    const price = () => { const el = document.getElementById(D.priceInputId); const v = el ? num(el.value) : null; return v > 0 ? v : null; };
+    function update() {
+      root.querySelector("[data-o='cash0']").value = st.cash0 == null ? "" : Math.round(st.cash0 / 1e6);
+      root.querySelector("[data-o='decline']").value = st.decline == null ? "" : +(st.decline * 100).toFixed(2);
+      root.querySelector("[data-o='r']").value = st.r == null ? "" : +(st.r * 100).toFixed(2);
+      save();
+      const any = st.cash0 != null || st.decline != null || st.r != null;
+      const ready = st.cash0 != null && st.decline != null && st.r != null;
+      root.querySelector("[data-wait]").hidden = any;
+      root.querySelector("[data-vals]").hidden = !any;
+      const res = ready ? runOff({ cash0: st.cash0, decline: st.decline, requiredReturn: st.r, bridge: A.bridge, shares: A.shares }) : null;
+      const v = root.querySelector("[data-v]");
+      v.textContent = !res ? "—" : res.ok ? (res.perShare <= 0 ? "nil (below zero)" : money(res.perShare)) : "not run";
+      v.title = res && !res.ok ? res.errors.join("; ") : "";
+      root.querySelector("[data-half]").textContent = res?.ok ? `half the cash is in by year ${res.halfSpentYear}` : ready ? "" : "fill all three inputs";
+      const px = price();
+      root.querySelector("[data-px]").textContent = px ? money(px) : "type it above";
+      root.querySelector("[data-lede]").textContent = res?.ok && px
+        ? (res.perShare <= 0 ? `On these figures the producing base does not cover the debt; everything in your price of ${money(px)} rests on drilling to come.` : `The producing base alone, run off, covers ${Math.round((res.perShare / px) * 100)}% of your price of ${money(px)}; the rest rests on drilling to come.`)
+        : "";
+    }
+    root.querySelectorAll("[data-chips]").forEach((host) => {
+      const key = host.dataset.chips;
+      host.replaceChildren(...(D.chips[key] || []).map((ch) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+        b.textContent = key === "cash" ? `${ch.label} ${Math.round(ch.value / 1e6).toLocaleString("en-US")}M` : /^\d+%$/.test(ch.label) ? ch.label : `${ch.label} ${P(ch.value)}`;
+        b.addEventListener("click", () => {
+          if (key === "cash") st.cash0 = ch.value; else if (key === "decline") st.decline = ch.value; else st.r = ch.value;
+          update();
+        });
+        return b;
+      }));
+    });
+    root.querySelectorAll("[data-o]").forEach((el) => el.addEventListener("change", () => {
+      const v = num(el.value), k = el.dataset.o;
+      st[k] = v == null ? null : k === "cash0" ? v * 1e6 : v / 100;
+      update();
+    }));
+    document.getElementById(D.priceInputId)?.addEventListener("input", () => update());
+    update();
+  }
+</script>

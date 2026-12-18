@@ -1,0 +1,301 @@
+---
+// The full model for equity REITs (lib/dcfModel.mjs runPropertyCase, navPerShare). Two lenses on
+// the reader's figures: distributable cash per share (operating cash less the recurring capex the
+// reader keeps back, growth paid for by cash retained at the reader's return on new buildings) and
+// asset value (net operating income at the reader's cap rate, less debt). No filer tags funds from
+// operations, recurring capex or net operating income (see lib/reits.mjs), so each is the reader's
+// input, with the record's nearest filed figure beside it and labelled as what it is. Same rules
+// as the other full models: inputs open empty, a value only after the reader acts, one-tap chips,
+// the expected return at the reader's price. REIT pages carry no price box, so this one has its own.
+// State lives in the page address (?fmp=) only.
+import { propertyAnchors } from "../lib/dcfAnchors.mjs";
+import { chips } from "../lib/dcfModel.mjs";
+import rates from "../data/rates.json";
+import "../styles/fullModel.css";
+
+const { company, sym = "$" } = Astro.props;
+const fm = propertyAnchors(company);
+const A = fm.anchors, S = fm.start;
+const ccy = S.currency;
+const useJgb = ccy === "JPY" && rates?.jp10y != null;
+const bond = useJgb ? rates.jp10y / 100 : rates?.tenYear != null ? rates.tenYear / 100 : null;
+const bondName = useJgb ? "10-year JGB" : "10-year Treasury";
+const bondAsOfRaw = useJgb ? rates?.jp10yAsOf : rates?.asOf;
+const bondAsOf = bondAsOfRaw ? new Date(bondAsOfRaw).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null;
+const bondNote = !useJgb && ccy !== "USD" ? `No ${ccy} 10-year yield is on file yet; the Treasury stands in.` : null;
+const rateCtx = { bond, inflation: 0.025, nominalGdp: 0.04 };
+const general = chips({}, rateCtx);
+const c = (label, value) => (typeof value === "number" && Number.isFinite(value) ? { label, value } : null);
+const chipSet = {
+  recurring: [c("Light (net lease, industrial)", 0.1), c("Typical", 0.15), c("Heavy (office, hotels, malls)", 0.25), c("All capex on record, median", A.capexShareMedian != null && A.capexShareMedian < 1 ? A.capexShareMedian : null)].filter(Boolean),
+  growth: [c("Record 10-yr trend", A.cashGrowth10), c("Record 5-yr trend", A.cashGrowth5), c("Best 5-yr window", A.cashGrowthBest), c("Worst 5-yr window", A.cashGrowthWorst), c("Inflation", 0.025), c("Flat", 0)].filter(Boolean),
+  // "Equal to the required return" carries no number until the reader's required return is set.
+  investReturn: [c("Owners' money in the buildings, record", A.yieldOnCost), { label: "Equal to the required return", value: "r" }, c("6%", 0.06), c("8%", 0.08), c("10%", 0.1)].filter(Boolean),
+  requiredReturn: general.requiredReturn,
+  terminalGrowth: general.terminalGrowth,
+  fade: general.fade,
+  capRate: [c("5%", 0.05), c("6%", 0.06), c("7%", 0.07), c("8%", 0.08)].filter(Boolean),
+  noi: [c("Record stand-in", S.noiProxy)].filter(Boolean),
+};
+const run = S.cfo0 > 0 && S.shares > 0;
+const payload = JSON.stringify({ anchors: A, start: S, chips: chipSet, rates: rateCtx, bondName, ccy, sym, fy: S.fy });
+const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
+const M = (v) => `${Math.round(v / 1e6).toLocaleString("en-US")}M`;
+---
+{run ? (
+<details class="fm" id="fullModelReit" data-fm={payload}>
+  <summary><span class="fmTitle">Build a full model</span> <span class="fmSub">distributable cash and asset value, on your figures</span></summary>
+
+  <div class="priceRow fmPx">
+    <label for="pxp">Today&rsquo;s price</label>
+    <span class="dollar">{sym}</span>
+    <input id="pxp" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 55.00" />
+  </div>
+
+  <div class="fmBar">
+    <button type="button" class="fmStart" id="fmpStart">Start from the record</button>
+    <span class="fmPresetsLbl">Fill the selected case with</span>
+    <span class="fmPresets" id="fmpPresets"></span>
+  </div>
+
+  <div class="fmCases" role="tablist" id="fmpCases">
+    <button type="button" role="tab" data-case="bear">Bear</button>
+    <button type="button" role="tab" data-case="base" aria-selected="true">Base</button>
+    <button type="button" role="tab" data-case="bull">Bull</button>
+  </div>
+
+  <div class="fmGrid">
+    <fieldset class="fmGroup">
+      <legend>Distributable cash</legend>
+      <label>Recurring capex, share of operating cash <input data-k="recurring" type="number" step="1" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <div class="chips" data-chips="recurring"></div>
+      <p class="anc">FY{S.fy} operating cash {M(S.cfo0)} ({sym}{A.cashPerShareLatest?.toFixed(2)} a share), after interest and before any capital spending. No trust tags the capex that keeps its buildings let; its capex line also carries development{A.capexShareMedian != null ? ` (all of it, ${pct(A.capexShareMedian, 0)} of operating cash at the median)` : ""}.{A.payoutMedian != null ? ` Distributions took ${pct(A.payoutMedian, 0)} of operating cash at the median.` : ""}</p>
+      <p class="anc" data-cash0></p>
+    </fieldset>
+
+    <fieldset class="fmGroup">
+      <legend>Growth per share: what it costs</legend>
+      <label>Cash per share grows a year <input data-k="growth" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <label>For how many years <input data-k="explicitYears" type="number" step="1" min="1" max="20" placeholder="—" /></label>
+      <div class="chips" data-chips="growth"></div>
+      <label>New buildings return to owners <input data-k="investReturn" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <div class="chips" data-chips="investReturn"></div>
+      <p class="anc">Growth is paid for by cash kept back: each year owners receive distributable cash × (1 − growth ÷ the return on new buildings). Record: operating cash per share grew {pct(A.cashGrowth10)} a year over 10 years, {pct(A.cashGrowth5)} over 5{A.shareGrowth5 != null ? `, while the share count grew ${pct(A.shareGrowth5)} a year` : ""}.{A.yieldOnCost != null ? ` Operating cash on the owners' money in the buildings (gross cost less debt), 10-yr median: ${pct(A.yieldOnCost)}.` : ""}</p>
+    </fieldset>
+
+    <fieldset class="fmGroup">
+      <legend>After the growth years</legend>
+      <label>Fade to the long run over <input data-k="fadeYears" type="number" step="1" min="0" max="20" placeholder="—" /> <span class="u">yrs</span></label>
+      <label>New buildings in the long run
+        <select data-k="termMode">
+          <option value="r">return the required return</option>
+          <option value="keep">keep the return above</option>
+        </select>
+      </label>
+      <div class="chips" data-chips="fade"></div>
+    </fieldset>
+  </div>
+
+  <fieldset class="fmGroup fmShared">
+    <legend>Shared by all three cases</legend>
+    <label>Required return <input data-s="requiredReturn" type="number" step="0.25" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+    <div class="chips" data-chips="requiredReturn"></div>
+    <p class="anc">{bond != null ? `The ${bondName} yielded ${pct(bond, 2)}${bondAsOf ? ` (${bondAsOf})` : ""}.` : ""}{bondNote ? ` ${bondNote}` : ""}</p>
+    <label>Long-run growth <input data-s="terminalGrowth" type="number" step="0.25" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+    <div class="chips" data-chips="terminalGrowth"></div>
+  </fieldset>
+
+  <fieldset class="fmGroup fmShared">
+    <legend>Asset value</legend>
+    <label>Net operating income <input data-s="noi" type="number" step="1" inputmode="decimal" placeholder="—" /> <span class="u">{ccy === "USD" ? "$M" : `${ccy} M`}</span></label>
+    <div class="chips" data-chips="noi"></div>
+    <label>Cap rate <input data-s="capRate" type="number" step="0.25" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+    <div class="chips" data-chips="capRate"></div>
+    <p class="anc">No trust tags net operating income. {S.noiProxy != null ? `The record's stand-in is operating income + depreciation + general and administrative cost, ${M(S.noiProxy)} for FY${S.fy}; it is not the figure the trust reports, and it carries any gain or impairment inside operating income. ` : ""}Less {S.bridge.debt != null ? `${M(S.bridge.debt)} of debt` : "debt (not read on this record)"}{S.bridge.preferred ? `, ${M(S.bridge.preferred)} preferred` : ""}{S.bridge.minority ? `, ${M(S.bridge.minority)} minority interests` : ""}, plus {M(S.bridge.cash)} cash, on {(S.shares / 1e6).toFixed(1)}M shares. Joint-venture properties and their debt are outside these consolidated figures.</p>
+  </fieldset>
+
+  <div class="fmOut" aria-live="polite">
+    <p class="fmWait" id="fmpWait">No value yet. Press <b>Start from the record</b>, tap a preset or a chip, or type your own figures.</p>
+    <div class="fmVals" id="fmpVals" hidden>
+      <div class="fmVal" data-out="bear"><span class="cl">Bear</span><span class="cv">—</span><span class="src"></span></div>
+      <div class="fmVal" data-out="base"><span class="cl">Base</span><span class="cv">—</span><span class="src"></span></div>
+      <div class="fmVal" data-out="bull"><span class="cl">Bull</span><span class="cv">—</span><span class="src"></span></div>
+      <div class="fmVal" data-out="nav"><span class="cl">Asset value</span><span class="cv">—</span><span class="src"></span></div>
+      <div class="fmVal" data-out="price"><span class="cl">Your price</span><span class="cv">—</span></div>
+    </div>
+    <div class="fmLayers" id="fmpLayers" hidden>
+      <span class="cl">Base case, per share</span>
+      <div class="bar"><span class="seg epv"></span><span class="seg gro"></span></div>
+      <p class="legend"></p>
+    </div>
+    <p class="fmLede" id="fmpLede"></p>
+    <ul class="fmChecks" id="fmpChecks"></ul>
+    <details class="fmSched" id="fmpSched" hidden>
+      <summary>Base case, year by year</summary>
+      <div class="tblWrap"><table><thead><tr><th>Year</th><th>Growth</th><th>Distributable cash</th><th>Kept back</th><th>To owners</th><th>Present value</th></tr></thead><tbody></tbody></table></div>
+    </details>
+  </div>
+  <p class="foot">Cash value = each year's cash to owners, discounted at your required return, + the long run ÷ (required return − growth). Growth bought with new buildings that return exactly your required return adds nothing. Asset value = net operating income ÷ cap rate − debt − preferred − minority interests + cash.</p>
+</details>
+) : null}
+
+<script>
+  import { runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate } from "../lib/dcfModel.mjs";
+
+  const root = document.getElementById("fullModelReit");
+  if (root) {
+    const D = JSON.parse(root.dataset.fm);
+    const A = D.anchors, S = D.start;
+    const CASES = ["bear", "base", "bull"];
+    const blank = () => ({ recurring: null, growth: null, explicitYears: null, fadeYears: null, investReturn: null, termMode: "r", touched: false, src: null });
+    const state = { sel: "base", cases: { bear: blank(), base: blank(), bull: blank() }, shared: { requiredReturn: null, terminalGrowth: null, noi: null, capRate: null } };
+    const P = (v) => (v == null || !isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
+    const money = (v) => (v == null || !isFinite(v) ? "—" : v < 0 ? `−${D.sym}${(-v).toFixed(2)}` : `${D.sym}${v.toFixed(2)}`);
+    const valueText = (v) => (v == null || !isFinite(v) ? "—" : v <= 0 ? "nil (below zero)" : money(v));
+    const big = (v) => (v == null ? "—" : `${Math.round(v / 1e6).toLocaleString("en-US")}M`);
+    const num = (s) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
+
+    const save = () => { const u = new URL(location.href); u.searchParams.set("fmp", btoa(unescape(encodeURIComponent(JSON.stringify({ s: state.sel, c: state.cases, h: state.shared }))))); history.replaceState(null, "", u); };
+    try {
+      const raw = new URL(location.href).searchParams.get("fmp");
+      if (raw) { const o = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (o?.c) for (const k of CASES) if (o.c[k]) state.cases[k] = { ...blank(), ...o.c[k] }; if (o?.h) Object.assign(state.shared, o.h); if (CASES.includes(o?.s)) state.sel = o.s; root.open = true; }
+    } catch { /* a mangled address opens a blank model */ }
+
+    const rOf = () => state.shared.requiredReturn;
+    function inputsOf(k) {
+      const c = state.cases[k], h = state.shared;
+      if (c.recurring == null || c.growth == null || c.explicitYears == null || c.fadeYears == null || c.investReturn == null || h.requiredReturn == null || h.terminalGrowth == null) return null;
+      const yr = c.investReturn === "r" ? h.requiredReturn : c.investReturn;
+      return { cash0: S.cfo0 * (1 - c.recurring), shares: S.shares, growth: c.growth, explicitYears: c.explicitYears, fadeYears: c.fadeYears, investReturn: yr, requiredReturn: h.requiredReturn, terminal: { growth: h.terminalGrowth, investReturn: c.termMode === "keep" ? yr : null, growthCap: D.rates.bond ?? undefined } };
+    }
+    const PRESET_LABELS = { recordContinues: "Record continues", inflationOnly: "Inflation only", bestStretch: "Best stretch", stress: "Stress" };
+    const PRESET_NAME = new Map();
+    function currentPresets() { const ps = propertyPresets(A, D.rates, rOf() ?? 0.09); for (const k in ps) if (ps[k]) PRESET_NAME.set(ps[k], PRESET_LABELS[k]); return ps; }
+    const edited = (c) => { c.src = c.src ? c.src.replace(/ \(edited\)$/, "") + " (edited)" : "Your figures"; };
+    function ensureShared() { const h = state.shared; if (h.requiredReturn == null) h.requiredReturn = 0.09; if (h.terminalGrowth == null) h.terminalGrowth = Math.min(0.025, D.rates.bond ?? 0.025); }
+    function applyPreset(k, p) {
+      if (!p) return;
+      const c = state.cases[k];
+      c.recurring = p.recurring; c.growth = p.growth; c.investReturn = p.investReturn; c.explicitYears = c.explicitYears ?? 10; c.fadeYears = p.fadeYears;
+      c.termMode = p.terminal?.investReturn == null ? "r" : "keep";
+      c.touched = true; c.src = PRESET_NAME.get(p) ?? null;
+    }
+
+    function paintInputs() {
+      const c = state.cases[state.sel];
+      root.querySelectorAll("#fmpCases [data-case]").forEach((b) => b.setAttribute("aria-selected", b.dataset.case === state.sel ? "true" : "false"));
+      root.querySelectorAll("[data-k]").forEach((el) => {
+        const k = el.dataset.k, v = c[k];
+        if (k === "termMode") el.value = c.termMode;
+        else if (k === "explicitYears" || k === "fadeYears") el.value = v == null ? "" : v;
+        else if (k === "investReturn" && v === "r") el.value = rOf() == null ? "" : +(rOf() * 100).toFixed(2);
+        else el.value = v == null ? "" : +(v * 100).toFixed(2);
+      });
+      root.querySelectorAll("[data-s]").forEach((el) => { const k = el.dataset.s, v = state.shared[k]; el.value = v == null ? "" : k === "noi" ? Math.round(v / 1e6) : +(v * 100).toFixed(2); });
+      const cash = root.querySelector("[data-cash0]");
+      cash.textContent = c.recurring == null ? "" : `Distributable cash: ${big(S.cfo0 * (1 - c.recurring))} (${money((S.cfo0 * (1 - c.recurring)) / S.shares)} a share).`;
+      const ps = currentPresets(), host = root.querySelector("#fmpPresets");
+      host.replaceChildren(...Object.keys(PRESET_LABELS).map((k) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = PRESET_LABELS[k];
+        if (!ps[k]) { b.disabled = true; b.title = "The record lacks a figure this preset needs"; }
+        b.addEventListener("click", () => { ensureShared(); applyPreset(state.sel, currentPresets()[k]); update(); });
+        return b;
+      }));
+    }
+    function paintChips() {
+      root.querySelectorAll("[data-chips]").forEach((host) => {
+        const key = host.dataset.chips, list = D.chips[key] || [];
+        host.replaceChildren(...list.map((ch) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+          b.textContent = ch.label + (typeof ch.value === "number" ? (key === "noi" ? ` ${big(ch.value)}` : /^\d+%$/.test(ch.label) ? "" : ` ${(ch.value * 100).toFixed(1)}%`) : "");
+          b.addEventListener("click", () => {
+            const c = state.cases[state.sel];
+            if (key === "requiredReturn" || key === "terminalGrowth" || key === "noi" || key === "capRate") state.shared[key] = ch.value;
+            else if (key === "recurring" || key === "investReturn") { c[key] = ch.value; c.touched = true; edited(c); }
+            else if (key === "growth") { c.growth = ch.value; c.explicitYears = c.explicitYears ?? 10; c.touched = true; edited(c); }
+            else if (key === "fade") { c.fadeYears = ch.value.fadeYears; c.termMode = ch.value.ronic === "r" ? "r" : "keep"; c.touched = true; edited(c); }
+            if (key === "investReturn" && ch.value === "r") ensureShared();
+            update();
+          });
+          return b;
+        }));
+      });
+    }
+    function price() { const el = document.getElementById("pxp"); const v = el ? num(el.value) : null; return v > 0 ? v : null; }
+    const navBase = () => ({ noi: state.shared.noi, capRate: state.shared.capRate, ...S.bridge, shares: S.shares });
+    function update() {
+      paintInputs(); save();
+      const px = price();
+      const cases = {}; for (const k of CASES) { const i = inputsOf(k); if (i && state.cases[k].touched) cases[k] = i; }
+      const nav = state.shared.noi != null && state.shared.capRate != null ? navPerShare(navBase()) : null;
+      const any = Object.keys(cases).length > 0 || !!nav;
+      root.querySelector("#fmpWait").hidden = any;
+      root.querySelector("#fmpVals").hidden = !any;
+      const out = runPropertyCases(cases, px);
+      for (const k of CASES) {
+        const box = root.querySelector(`[data-out='${k}']`), res = out.cases[k];
+        box.querySelector(".cv").textContent = !res ? "—" : res.ok ? valueText(res.perShare) : "not run";
+        box.querySelector(".cv").title = res && !res.ok ? res.errors.join("; ") : "";
+        box.querySelector(".src").textContent = res ? state.cases[k].src ?? "" : "";
+      }
+      const nb = root.querySelector("[data-out='nav']");
+      nb.querySelector(".cv").textContent = !nav ? "—" : nav.ok ? valueText(nav.perShare) : "not run";
+      nb.querySelector(".cv").title = nav && !nav.ok ? nav.errors.join("; ") : "";
+      nb.querySelector(".src").textContent = nav?.ok ? `at a ${P(state.shared.capRate)} cap rate` : "";
+      root.querySelector("[data-out='price'] .cv").textContent = px ? money(px) : "type it above";
+      const base = out.cases.base, lay = root.querySelector("#fmpLayers"), lede = root.querySelector("#fmpLede"), ul = root.querySelector("#fmpChecks");
+      lay.hidden = !(base && base.ok); ul.replaceChildren(); lede.textContent = "";
+      root.querySelector("#fmpSched").hidden = !(base && base.ok);
+      const parts = [];
+      if (px) {
+        if (base && base.ok && out.place) {
+          const er = out.place.expectedReturn;
+          parts.push(er && er.none ? `At ${money(px)}, the base case is worth less than the price at any required return above its long-run growth.` : `At ${money(px)}, ${out.place.priceToCash != null ? `${out.place.priceToCash.toFixed(1)}× your distributable cash, ` : ""}the base case earns ${er ? `${P(er.r)} a year${er.cap ? " or more" : er.floor ? " or less" : ""}` : "no solvable return"}, against ${P(D.rates.bond)} on the ${D.bondName}.`);
+          parts.push(out.range.low <= 0 ? "Your lowest case leaves nothing for owners." : `The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
+          const ig = propertyImpliedGrowth(inputsOf("base"), px);
+          const bi = inputsOf("base");
+          if (ig && !ig.floor && !ig.cap) parts.push(`Holding your other base inputs, the price implies cash per share growing ${P(ig.value)} a year.`);
+          else if (ig && bi.investReturn <= bi.requiredReturn) parts.push(`With new buildings returning ${P(bi.investReturn)}, no growth rate reaches the price: growth bought at less than the required return lowers the value.`);
+          else if (ig) parts.push(`No growth rate between −30% and 60% a year reaches the price on your other base inputs.`);
+        }
+        const icr = state.shared.noi != null ? impliedCapRate(navBase(), px) : null;
+        if (icr != null) parts.push(`The price values the buildings at a ${P(icr)} cap rate on your net operating income.`);
+      } else if (any) parts.push("Type a price above to set it against your cases.");
+      lede.textContent = parts.join(" ");
+      if (!(base && base.ok)) return;
+      const ep = base.layers.earningPower, gr = base.layers.growth, tot = Math.max(ep, 0) + Math.abs(gr);
+      lay.querySelector(".epv").style.width = tot > 0 ? `${(Math.max(ep, 0) / tot) * 100}%` : "0";
+      lay.querySelector(".gro").style.width = tot > 0 ? `${(Math.abs(gr) / tot) * 100}%` : "0";
+      lay.querySelector(".gro").classList.toggle("negGro", gr < 0);
+      lay.querySelector(".legend").textContent = `Today's distributable cash held flat forever: ${money(ep)} · growth ${gr >= 0 ? "adds" : "subtracts"} ${money(Math.abs(gr))} · ${Math.round(Math.max(0, base.terminalShare ?? 0) * 100)}% of the value comes after year ${base.rows.length}.`;
+      for (const ck of propertyChecks(inputsOf("base"), base, { cashGrowthBest: A.cashGrowthBest, yieldOnCost: A.yieldOnCost, treasury: D.rates.bond })) { const li = document.createElement("li"); li.textContent = ck.text; ul.append(li); }
+      const tb = root.querySelector("#fmpSched tbody");
+      tb.replaceChildren(...base.rows.map((r) => {
+        const tr = document.createElement("tr");
+        for (const v of [`${D.fy != null ? D.fy + r.t : r.t}`, P(r.growth), big(r.nopat), big(r.reinvestment), big(r.ownerEarnings), big(r.pv)]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
+        return tr;
+      }));
+    }
+
+    root.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("change", () => {
+      const c = state.cases[state.sel], k = el.dataset.k, v = num(el.value);
+      if (k === "termMode") c.termMode = el.value;
+      else if (k === "explicitYears" || k === "fadeYears") c[k] = v == null ? null : Math.round(v);
+      else c[k] = v == null ? null : v / 100;
+      c.touched = true; edited(c); update();
+    }));
+    root.querySelectorAll("[data-s]").forEach((el) => el.addEventListener("change", () => { const k = el.dataset.s, v = num(el.value); state.shared[k] = v == null ? null : k === "noi" ? v * 1e6 : v / 100; update(); }));
+    root.querySelectorAll("#fmpCases [data-case]").forEach((b) => b.addEventListener("click", () => { state.sel = b.dataset.case; update(); }));
+    root.querySelector("#fmpStart").addEventListener("click", () => {
+      ensureShared();
+      const ps = currentPresets();
+      applyPreset("bear", ps.stress ?? ps.inflationOnly);
+      applyPreset("base", ps.recordContinues ?? ps.inflationOnly);
+      applyPreset("bull", ps.bestStretch);
+      update();
+    });
+    document.getElementById("pxp")?.addEventListener("input", () => update());
+    paintChips();
+    update();
+  }
+</script>

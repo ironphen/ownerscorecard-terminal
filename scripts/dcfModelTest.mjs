@@ -6,7 +6,7 @@
 //   4. Mid-year discounting is the end-of-year value times (1 + r)^0.5.
 //   5. Unknown debt is an error, never zero; debt comes off equity one for one.
 //   6. The expected return and every implied driver round-trip through the price.
-import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets } from "../src/lib/dcfModel.mjs";
+import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate, runOff } from "../src/lib/dcfModel.mjs";
 import { pv } from "../src/lib/reverseDcf.mjs";
 
 let pass = 0, fail = 0;
@@ -164,6 +164,69 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("book: no franchise preset when the top quartile is not above r", bookPresets({ roeTopQuartile: 0.09, bookGrowthTrend: 0.03 }, {}, 0.1).franchiseHolds === null);
   const cs = runBookCases({ bear: bk({ roe: 0.08 }), base: bk(), bull: bk({ roe: 0.2 }) }, 120);
   check("book: three cases and the price", cs.range.low < cs.range.high && near(cs.place.priceToBook, 1.2, 1e-9));
+}
+
+// ---- Young companies: the chance of failure and the margin ramp.
+{
+  const y = base({ margin: { from: -0.2, to: 0.15, years: 6 }, reinvestment: { mode: "salesToCapital", value: 1.5 } });
+  const gc = runCase(y), half = runCase({ ...y, failure: { chance: 0.5, valuePerShare: 0 } });
+  check("young: a 50% chance of failure halves the value", near(half.perShare, gc.perShare / 2, 1e-12) && near(half.goingConcernPerShare, gc.perShare, 1e-12));
+  const floor = runCase({ ...y, failure: { chance: 0.25, valuePerShare: 4 } });
+  check("young: failure value is weighted in", near(floor.perShare, 0.75 * gc.perShare + 0.25 * 4, 1e-12));
+  check("young: certain failure is refused", !runCase({ ...y, failure: { chance: 1 } }).ok);
+  check("young: the margin ramps from loss to the mature margin", gc.rows[0].margin < 0 && near(gc.rows[5].margin, 0.15, 1e-12) && gc.rows[0].ownerEarnings < 0);
+  const ps = youngPresets({ trend5: 0.8, marginLatest: -0.3, maturePeerMargin: 0.12, maturePeerTop: 0.2, salesToCapital: 2 }, { inflation: 0.025 }, 0.09);
+  check("young: mature-peer presets offered, growth capped at 50%", ps.reachesPeers && ps.reachesPeers.growth.from === 0.5 && ps.reachesTopQuartile && ps.reachesPeers.margin.to === 0.12);
+  check("young: the stall preset only reaches break-even", ps.stalls && ps.stalls.margin.to === 0);
+  check("young: no peer preset without profitable peers", youngPresets({ trend5: 0.3, marginLatest: -0.1, salesToCapital: 2 }, { inflation: 0.025 }, 0.09).reachesPeers === null);
+  check("young: no preset sets a chance of failure", !Object.values(ps).some((p) => p && p.failure));
+  check("young: no preset without sales-to-capital", youngPresets({ trend5: 0.3, marginLatest: -0.1, maturePeerMargin: 0.1 }, { inflation: 0.025 }, 0.09).reachesPeers === null);
+}
+
+// ---- Utilities: the allowed return on a base that grows with the plant.
+{
+  const ps = bookPresets({ roeMedian: 0.11, roeWorst: 0.06, bookGrowthTrend: 0.05, allowedRoe: 0.0975, plantGrowth5: 0.07 }, { inflation: 0.025 }, 0.09);
+  check("utility: allowed-return preset grows book with the plant and keeps the allowed return", ps.earnsAllowed && ps.earnsAllowed.bookGrowth === 0.07 && ps.earnsAllowed.terminal.roe === 0.0975);
+  check("utility: no allowed-return preset without the plant record", bookPresets({ roeMedian: 0.11, allowedRoe: 0.0975 }, { inflation: 0.025 }, 0.09).earnsAllowed === null);
+  const u = runBookCase({ book0: 1000, shares: 10, roe: 0.0975, bookGrowth: 0.07, explicitYears: 10, fadeYears: 10, requiredReturn: 0.09, terminal: { growth: 0.025, roe: 0.0975 } });
+  check("utility: a return above the required one, kept, is worth more than book", u.ok && u.perShare > 100);
+}
+
+// ---- Oil and gas: the producing base run off.
+{
+  const ro = runOff({ cash0: 100, decline: 0.1, requiredReturn: 0.1, years: 100, midYear: false, bridge: { debt: 0 }, shares: 1 });
+  // Geometric series: Σ 100(0.9)^t / 1.1^t = 100 × 0.9 / (1.1 − 0.9) less the tail beyond year 100.
+  check("run-off: a declining perpetuity (cash(1 − d) / (r + d))", near(ro.pv, (100 * 0.9) / 0.2 * (1 - Math.pow(0.9 / 1.1, 100)), 1e-9));
+  check("run-off: the undiscounted cash adds up to cash(1 − d) / d", near(ro.undiscounted, 900 * (1 - Math.pow(0.9, 100)), 1e-9));
+  const net = runOff({ cash0: 100, decline: 0.1, requiredReturn: 0.1, years: 100, midYear: false, bridge: { debt: 150, cash: 50 }, shares: 2 });
+  check("run-off: net debt comes off, per share", near(net.perShare, (ro.pv - 100) / 2, 1e-9));
+  check("run-off: unknown debt is refused", !runOff({ cash0: 100, decline: 0.1, requiredReturn: 0.1, bridge: {}, shares: 1 }).ok);
+  check("run-off: a faster decline is worth less", runOff({ cash0: 100, decline: 0.3, requiredReturn: 0.1, bridge: { debt: 0 }, shares: 1 }).pv < ro.pv);
+}
+
+// ---- REITs: distributable cash and asset value.
+{
+  const p = { cash0: 1000, growth: 0.05, explicitYears: 10, fadeYears: 5, investReturn: 0.09, requiredReturn: 0.09, terminal: { growth: 0.02 }, shares: 100, midYear: false };
+  const flat = runPropertyCase({ ...p, growth: 0, fadeYears: 0, terminal: { growth: 0 } });
+  check("reit: flat cash is a perpetuity (cash / r per share)", near(flat.perShare, 1000 / 0.09 / 100, 1e-9));
+  const atR = runPropertyCase(p);
+  check("reit: growth bought at the required return adds only the first year's (value = cash(1) / r)", near(atR.perShare, (1000 * 1.05) / 0.09 / 100, 1e-9));
+  const below = runPropertyCase({ ...p, investReturn: 0.06 }), above = runPropertyCase({ ...p, investReturn: 0.12 });
+  check("reit: buildings below the required return lower the value, above raise it", below.perShare < atR.perShare && above.perShare > atR.perShare);
+  check("reit: no distributable cash is refused", !runPropertyCase({ ...p, cash0: 0 }).ok);
+  const px = above.perShare * 1.1, ig = propertyImpliedGrowth({ ...p, investReturn: 0.12 }, px);
+  check("reit: implied growth round-trips the price", ig && !ig.cap && near(runPropertyCase({ ...p, investReturn: 0.12, growth: ig.value }).perShare, px, 1e-6));
+  const out = runPropertyCases({ base: p }, 100);
+  check("reit: price over distributable cash per share", near(out.place.priceToCash, 100 / 10, 1e-12));
+  const b = { noi: 700, capRate: 0.07, debt: 4000, preferred: 500, minority: 100, cash: 200, shares: 100 };
+  const nav = navPerShare(b);
+  check("reit: asset value = NOI / cap − claims + cash", near(nav.perShare, (10000 - 4000 - 500 - 100 + 200) / 100, 1e-12));
+  check("reit: the implied cap rate at the asset value is the cap rate", near(impliedCapRate(b, nav.perShare), 0.07, 1e-12));
+  check("reit: unknown debt is refused", !navPerShare({ ...b, debt: null }).ok);
+  check("reit: check fires when buildings return less than required", propertyChecks({ ...p, investReturn: 0.06 }, below, {}).some((c) => c.id === "growth-below-r"));
+  const ps = propertyPresets({ cashGrowth5: 0.04, cashGrowthBest: 0.08, cashGrowthWorst: -0.02, yieldOnCost: 0.1 }, { inflation: 0.025 }, 0.09);
+  check("reit: presets carry no dilution and the stress case does not grow", ps.recordContinues && !("dilution" in ps.recordContinues) && ps.stress.growth === -0.02 && ps.bestStretch.investReturn === 0.1);
+  check("reit: no record preset without a return on the buildings", propertyPresets({ cashGrowth5: 0.04 }, { inflation: 0.025 }, 0.09).recordContinues === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
