@@ -1,5 +1,5 @@
 ---
-import { fmtMoney, roicValue, operatingMargin, ownerEarningsMargin, freeCashFlowMargin, topLineRevenue, debtReliable, grossMargin, gmCorrupt } from "../lib/fundamentals.mjs";
+import { fmtMoney, roicValue, operatingMargin, ownerEarningsMargin, ownerEarningsBasis, freeCashFlowMargin, topLineRevenue, debtTrusted, grossMargin, gmCorrupt } from "../lib/fundamentals.mjs";
 import { returnOnEquity, returnOnTangibleEquity, efficiencyRatio, equityToAssets, returnOnAssets } from "../lib/financials.mjs";
 import { cashPayout, debtToAssets } from "../lib/reits.mjs";
 import { combinedRatio, lossRatio } from "../lib/insurers.mjs";
@@ -14,7 +14,7 @@ import Term from "./Term.astro";
 const { company } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 // Trust the captured debt (for ROIC) only when interest does not prove it under-captured.
-const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {});
+const debtOk = debtTrusted(company);
 const fk = financialKind(company);
 // Life insurers sit inside the insurer kind but are read on the spread and book value,
 // not the combined ratio, so they get their own vital signs.
@@ -133,7 +133,8 @@ const vitals = isBurnStage ? burnVitals : (isReit
       { label: "Gross margin", concept: "gross-margin", value: grossM(cur), avg: avgOf(grossM), dp: 0 },
       { label: "Operating margin", concept: "operating-margin", value: operatingMargin(cur), avg: avgOf(operatingMargin), dp: 1 },
       { label: "ROIC", concept: "roic", value: debtOk ? roicValue(cur) : null, avg: debtOk ? avgOf(roicValue) : null, dp: 0 },
-      { label: "Owner-earnings margin", concept: "owner-earnings", value: ownerEarningsMargin(cur, company), avg: avgOf((l) => ownerEarningsMargin(l, company)), dp: 0 },
+      // After stock comp; a record with no stock comp line for its latest year reads before it, and the label says so.
+      { label: ownerEarningsBasis(company).after ? "Owner-earnings margin" : "Owner-earnings margin, before stock comp", concept: "owner-earnings", value: ownerEarningsMargin(cur, company), avg: avgOf((l) => ownerEarningsMargin(l, company)), dp: 0 },
       { label: "Free cash flow margin", concept: "free-cash-flow", value: freeCashFlowMargin(cur), avg: avgOf(freeCashFlowMargin), dp: 0 },
     ]
 ).filter((v) => v.value != null);
@@ -168,7 +169,8 @@ const qVitals = latestQ
       {
         label: "Revenue",
         display: $(latestQ.revenue),
-        sub: yearAgoQ ? { growth: (latestQ.revenue - yearAgoQ.revenue) / yearAgoQ.revenue } : null,
+        // No growth rate on a zero or missing year-ago quarter: 0 ÷ 0 printed "NaN%".
+        sub: yearAgoQ && yearAgoQ.revenue > 0 && latestQ.revenue != null ? { growth: (latestQ.revenue - yearAgoQ.revenue) / yearAgoQ.revenue } : null,
       },
       {
         label: "Operating margin",

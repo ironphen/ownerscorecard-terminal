@@ -45,7 +45,7 @@ const line4 = [postureText, ...facts.stewardship].join(" · ");
   </p>
   {facts.lede ? <p class="eLede">{facts.lede}</p> : null}
   <p class="eRow">
-    <span class="eLab">Owner earnings{facts.oe ? ` ${facts.oe.span}` : ""}</span>
+    <span class="eLab">Owner earnings{facts.oe ? `${facts.oe.beforeStockComp ? ", before stock comp," : ""} ${facts.oe.span}` : ""}</span>
     {facts.oe ? (
       <span class="eFigs">
         {facts.oe.figs.map((f) => (
@@ -83,5 +83,5 @@ const line4 = [postureText, ...facts.stewardship].join(" · ");
   .eFig { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-dim); }
   .eFigs :global(.eSpark) { margin-left: 4px; opacity: 0.85; }
   .eSent { font-family: var(--sans); font-size: 12.5px; }
-  .eNone { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); }
+  .eNone { font-family: var(--sans); font-size: 12.5px; color: var(--muted); }
 </style>

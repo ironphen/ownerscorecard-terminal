@@ -2,11 +2,12 @@
 // "Owner-earnings bridge" — the single most important Buffett adjustment, made legible: how a
 // year's reported profit becomes the cash an owner can actually take out. Net income is an
 // accountant's number; owner earnings is operating cash less the capital the business must put
-// back to keep running. The bridge walks from one to the other, every step from the company's
-// own cash-flow statement, and ties out to the same Owner Earnings the scorecard reads. We
-// present the reconciliation; the judgment is the reader's. Withheld for financials and for any
-// company whose filing doesn't carry the three anchors (net income, operating cash, capex).
-import { ownerEarningsBridge, ownerEarningsBridgeSeries, fmtMoney } from "../lib/fundamentals.mjs";
+// back to keep running, less the stock comp the cash flow statement added back. The bridge walks
+// from one to the other, every step from the company's own cash-flow statement, and ties out to
+// the same Owner Earnings the scorecard reads. We present the reconciliation; the judgment is the
+// reader's. Withheld for financials and for any company whose filing doesn't carry the three
+// anchors (net income, operating cash, capex).
+import { ownerEarningsBridge, ownerEarningsBridgeSeries, ownerEarningsBasis, fmtMoney } from "../lib/fundamentals.mjs";
 import Term from "./Term.astro";
 
 const { company } = Astro.props;
@@ -45,6 +46,12 @@ const anyDep = rendered.some((y) => depOf(y) != null);
 const anyAmortRow = depSplitOn && rendered.some((y) => y.amortRow != null);
 const anyAmortGap = rendered.some((y) => y.amortGap);
 const anySbc = rendered.some((y) => y.stockBasedComp != null);
+// Stock comp comes back out below operating cash, on a record that reads after it
+// (ownerEarningsBasis): the add-back row puts the charge in, this row takes the same dollars out,
+// and the walk still closes. A year of such a record with no stock comp line has its owner
+// earnings withheld, stated under the table; a record read before stock comp says so instead.
+const basis = ownerEarningsBasis(company);
+const anySbcGap = rendered.some((y) => y.stockCompGap);
 // A seam-gated year (Build 3): the extraction withheld a cross-family depreciation value it
 // could not reconcile. The cell shows a dash like any missing figure, but the withhold is
 // STATED below — silence would let the residual row absorb the add-back unexplained, which is
@@ -57,14 +64,15 @@ const hasGrowth = !!b && b.growthCapex > 0;             // the featured (newest 
 const rows = [
   { k: "ni", label: "Reported net income", kind: "start", get: (y) => y.netIncome },
   anyDep ? { k: "dep", label: depSplitOn || pureComponent ? "Depreciation" : "Depreciation & amortization", kind: "add", hint: "non-cash charge added back", get: depOf } : null,
-  anyAmortRow ? { k: "amort", label: "Amortization of intangible assets", kind: "add", hint: "non-cash charge added back; the purchase price of past acquisitions, expensed over time", get: (y) => y.amortRow } : null,
-  anySbc ? { k: "sbc", label: "Stock-based compensation", kind: "add", flag: true, hint: "non-cash, but a real cost", get: (y) => y.stockBasedComp } : null,
+  anyAmortRow ? { k: "amort", label: "Amortization of intangible assets", kind: "add", hint: "non-cash charge added back; acquired intangibles, expensed over time", get: (y) => y.amortRow } : null,
+  anySbc ? { k: "sbc", label: "Stock-based compensation", kind: "add", hint: basis.after ? "non-cash charge added back; deducted again below" : "non-cash charge added back", get: (y) => y.stockBasedComp } : null,
   { k: "oth", label: "Working capital & other", kind: "add", hint: "timing of cash in and out, other non-cash items", get: (y) => y.other },
   { k: "cfo", label: "Cash from operations", kind: "subtotal", get: (y) => y.cashFromOps },
-  { k: "maint", label: anyGrowth ? "Maintenance capital expenditure" : "Capital expenditure", kind: "sub", hint: anyGrowth ? "the spending needed just to hold position and volume" : "cash put back in to keep running and to grow", get: (y) => -y.maintCapex },
+  { k: "maint", label: anyGrowth ? "Maintenance capital expenditure" : "Capital expenditure", kind: "sub", hint: anyGrowth ? "estimated as depreciation" : "all capital spending", get: (y) => -y.maintCapex },
+  basis.after ? { k: "sbcx", label: "Stock-based compensation", kind: "sub", flag: true, hint: "paid in shares, counted as an expense", get: (y) => (y.stockCompExpensed == null ? null : -y.stockCompExpensed) } : null,
   { k: "oe", label: "Owner earnings", kind: "total", get: (y) => y.ownerEarnings },
-  anyGrowth ? { k: "growth", label: "Growth capital expenditure", kind: "sub", hint: "discretionary; spent to get bigger, not to stand still", get: (y) => -y.growthCapex } : null,
-  anyGrowth ? { k: "fcf", label: "Free cash flow", kind: "subtotal", get: (y) => y.freeCashFlow } : null,
+  anyGrowth ? { k: "growth", label: "Growth capital expenditure", kind: "sub", hint: "capital spending above depreciation", get: (y) => -y.growthCapex } : null,
+  anyGrowth ? { k: "fcf", label: basis.after ? "Free cash flow, after stock comp" : "Free cash flow", kind: "subtotal", get: (y) => y.afterAllCapex } : null,
   { k: "oem", label: "Owner-earnings margin", kind: "ratio", hint: "owner earnings ÷ revenue", get: (y) => pc(y.ownerEarnings, y.revenue) },
 ].filter(Boolean);
 
@@ -79,7 +87,6 @@ const cell = (r, y) => {
 };
 
 const oeMargin = b ? pc(b.ownerEarnings, b.revenue) : null;
-const sbcAdj = b && b.stockBasedComp != null ? b.ownerEarnings - b.stockBasedComp : null;
 
 // The two-bar comparison reads honestly only when both endpoints are positive; with a loss or
 // negative owner earnings the ledger below carries the story and the bars are dropped.
@@ -99,12 +106,13 @@ let takeaway = null;
 if (b) {
   const yr = b.fy != null ? `In fiscal ${b.fy}` : "In its latest reported year";
   const niTxt = b.netIncome >= 0 ? `${$(b.netIncome)} of profit` : `a ${$(Math.abs(b.netIncome))} loss`;
-  if (hasGrowth) {
-    takeaway = `${yr} the business earned ${$(b.ownerEarnings)} of owner earnings, the operating cash left after the ${$(b.maintCapex)} it takes just to hold its position. It put ${$(b.growthCapex)} more into growth; free cash flow, after that spending, was ${$(b.freeCashFlow)}.`;
+  if (b.ownerEarnings == null) {
+    takeaway = null;
+  } else if (hasGrowth) {
+    const sc = b.stockCompExpensed > 0 ? ` and ${$(b.stockCompExpensed)} of stock comp` : "";
+    takeaway = `${yr} owner earnings were ${$(b.ownerEarnings)}: operating cash of ${$(b.cashFromOps)} less ${$(b.maintCapex)} of maintenance capital spending${sc}. Another ${$(b.growthCapex)} went into growth, leaving ${basis.after ? `${$(b.afterAllCapex)} after all capital spending` : `free cash flow of ${$(b.afterAllCapex)}`}.`;
   } else {
-    takeaway = b.ownerEarnings >= b.netIncome
-      ? `${yr} the business turned ${niTxt} into ${$(b.ownerEarnings)} of owner earnings: more cash than the profit line showed, after the non-cash charges and the capital it put back in.`
-      : `${yr} the business reported ${niTxt} but ${$(b.ownerEarnings)} of owner earnings: ${$(Math.abs(b.ownerEarnings - b.netIncome))} less than the profit line, taken out by capital spending and the timing of cash.`;
+    takeaway = `${yr} the business reported ${niTxt} and ${$(b.ownerEarnings)} of owner earnings, ${$(Math.abs(b.ownerEarnings - b.netIncome))} ${b.ownerEarnings >= b.netIncome ? "more" : "less"} than the profit line.`;
   }
 }
 ---
@@ -118,11 +126,6 @@ if (b) {
         {company.sourceUrl ? <a class="src" href={company.sourceUrl} target="_blank" rel="noopener">cash-flow statement, {company.market === "JP" ? "EDINET" : "SEC EDGAR"} →</a> : null}
       </span>
     </div>
-    <p class="intro">
-      Net income is the accountant's number; owner earnings is the cash an owner could take out. The walk
-      between them, off the cash-flow statement, and whether the gap is widening or holding.
-    </p>
-
     {takeaway ? <p class="take">{takeaway}</p> : null}
 
     {showBars ? (
@@ -162,41 +165,24 @@ if (b) {
       </table>
     </div>
 
-    <p class="note">
-      Owner earnings is the cash an owner could pull out without starving the business:
-      operating cash less the {hasGrowth ? "maintenance " : ""}capital it must spend to hold its position
-      {hasGrowth ? <> (here about {$(b.maintCapex)}, roughly its depreciation, the rate its assets wear out)</> : null}.
-      {hasGrowth ? (
-        <> The other {$(b.growthCapex)} of its capital spending is growth it chose, not upkeep it owed; charged
-        only with the maintenance it must do, the business earns well more than the year's free cash flow shows.</>
-      ) : null}
-      {b.stockBasedComp != null ? (
-        <> The cash-flow statement also adds stock comp back as non-cash, but it is a real cost paid in
-        shares; counted as the expense it is (less {$(b.stockBasedComp)}), owner earnings is nearer {$(sbcAdj)}.</>
-      ) : null}
-    </p>
-
     {bigGap ? (
       <p class="gapnote">
-        Much of {b.fy != null ? `fiscal ${b.fy}'s` : "the featured year's"} profit didn't arrive as operating cash; it sits in “working capital &amp;
-        other” above. That can be a real inventory or timing swing, or profit that doesn't run through
-        operating cash at all: a heavy tax year, equity-method earnings, or investment income booked
-        through investing. For a year like this, owner earnings understates the cash earned; the full cash-flow statement carries the rest.
+          {$(Math.abs(b.other))} of {b.fy != null ? `fiscal ${b.fy}'s` : "the featured year's"} profit did not arrive as operating cash; it sits in “Working capital &amp;
+        other” above. The line does not separate a timing swing from profit booked outside operations
+        (equity-method earnings, investment income, a heavy tax year).
       </p>
     ) : null}
 
     {company.rateRegulated ? (
       <p class="gapnote">
-        A regulated utility reads differently here. What it spends above depreciation goes into rate
-        base, where the commission lets it earn the allowed return and recover the capital, with
-        interest, over decades — growth that is financed, not taken out of owners' pockets this year.
-        So the truth sits between the bridge's two ends: owner earnings excuses the build-out
-        entirely, free cash flow charges it entirely, and the scorecard's utility-plant figure shows
-        how fast the base earning that return is compounding.
+          A regulated utility: capital spending above depreciation enters the rate base and is recovered
+        through allowed rates over decades. Owner earnings leaves that spending out entirely; free cash
+        flow deducts all of it.
       </p>
     ) : null}
 
-    <p class="foot">Maintenance capex is estimated as depreciation where a growing business invests above it; free cash flow is the figure the scorecard's free-cash margin reads.</p>
+      <p class="foot">Maintenance capital spending is estimated as depreciation where capital spending runs above it.{!basis.after ? ` Owner earnings here are before stock comp: ${basis.gap}.` : ""}</p>
+    {anySbcGap ? <p class="foot">Dashed owner-earnings years carry no stock comp line; the figure is withheld rather than printed before stock comp.</p> : null}
     {anyDepWithheld ? <p class="foot">In dashed depreciation years the filer's own depreciation concepts changed scope and do not reconcile with the adjacent years; the add-back is withheld rather than guessed, and its amount remains inside "Working capital &amp; other."</p> : null}
     {anyAmortGap ? <p class="foot">Dashed amortization years: the filer did not tag the intangible-amortization line that year, so that year's charge remains inside "Working capital &amp; other."</p> : null}
   </section>
@@ -209,7 +195,7 @@ if (b) {
   .hmeta { display: inline-flex; align-items: baseline; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
   .asof { font-size: 11.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); flex: 0 0 auto; }
   .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .intro { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
+  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
   .take { font-family: var(--serif); font-size: 15.5px; line-height: 1.55; color: var(--ink-soft); margin: 12px 0 0; max-width: 72ch; }
 
   /* Net income vs owner earnings, side by side, so the gap is visible before the ledger. */
@@ -259,8 +245,8 @@ if (b) {
 
   .note { font-family: var(--serif); font-size: 13.5px; line-height: 1.6; color: var(--ink-soft); background: var(--accent-tint); border-left: 2px solid var(--accent); padding: 10px 14px; margin: 14px 0 0; max-width: 80ch; }
   /* The gap caveat is a quieter aside than the main note — a flag, not a headline. */
-  .gapnote { font-family: var(--serif); font-style: italic; font-size: 13px; line-height: 1.6; color: var(--muted); border-left: 2px solid var(--rule-strong); padding: 2px 0 2px 12px; margin: 12px 0 0; max-width: 80ch; }
-  .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 74ch; }
+  .gapnote { font-family: var(--sans); font-size: 13px; line-height: 1.6; color: var(--muted); border-left: 2px solid var(--rule-strong); padding: 2px 0 2px 12px; margin: 12px 0 0; max-width: 80ch; }
+  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 74ch; }
 
   @media (max-width: 560px) {
     .barRow { grid-template-columns: 110px 1fr auto; gap: 8px; }

@@ -111,14 +111,9 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
     <span class="kicker">A grouping · a comparative table</span>
     <h1>{grouping.noun}</h1>
     <p class="range">
-      {rows.length.toLocaleString()} companies across the library&rsquo;s three pools, one row each.
-      The columns are the line items this kind of business is read on; each header names its basis,
-      and the margins and returns are medians over each company&rsquo;s readable record — the
-      through-cycle level, never one year&rsquo;s print. Rows open largest first by latest-year revenue,
-      and every column sorts both ways — the re-ordering is the reader&rsquo;s own act, and a sorted
-      view keeps its order in the address bar. The company stays in view as the columns scroll.
-      A dash is a figure that could not be read; n/a is one that does not apply to that member;
-      both sit at the back of a sorted column.
+      {rows.length.toLocaleString()} companies, largest first by latest-year revenue. Margins and
+      returns are medians over each company&rsquo;s readable record. A dash is a figure that could
+      not be read; n/a is one that does not apply.
     </p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
   </header>
@@ -173,7 +168,7 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
               {r.industryHref ? <a href={r.industryHref}>{r.industry}</a> : r.industry}
             </td>
             {r.cells.map((cell) => (
-              <td class={`num${cell.sort == null ? " off" : ""}`} data-s={cell.sort}>{cell.text}</td>
+              <td class={`num${cell.sort == null ? " off" : ""}`} data-s={cell.sort}>{cell.text}{cell.mark ? <span class="cmark">{cell.mark}</span> : null}</td>
             ))}
           </tr>
         ))}
@@ -182,14 +177,12 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
   </div>
 
   <p class="foot">
-    Every figure is recomputed from the company&rsquo;s own SEC or EDINET filings, the same way as on
-    its page; the columns name facts, weigh nothing, and form no rank.
+    Figures are computed from each company&rsquo;s own SEC or EDINET filings.
     {hasForeign ? (
       <span>
-        {" "}Foreign filers are stated in US dollars at the dated reference rate ({rates.fxAsOf ? `as of ${rates.fxAsOf}` : "dated"})
-        so each money column sorts on one basis; their own pages keep the records as filed. A
-        foreign filer whose conversion terms are missing shows its money as filed and sorts to the
-        back of the column — never a guessed conversion. Ratios and margins are currency-free.
+        {" "}Foreign filers are stated in US dollars at the reference rate ({rates.fxAsOf ? `as of ${rates.fxAsOf}` : "dated"});
+        one whose conversion terms are missing shows its money as filed and sorts last. Ratios and
+        margins are currency-free.
       </span>
     ) : null}
   </p>
@@ -320,7 +313,7 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
     .crumbHere { color: var(--muted); }
     .hero h1 { margin: 4px 0 0; }
     .range { font-size: 13.5px; line-height: 1.6; color: var(--ink-dim); margin: 10px 0 0; max-width: 78ch; }
-    .dateline { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+    .dateline { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
 
     /* The group line: a description of the list, dated, naming no member. */
     .groupLine { font-family: var(--serif); font-size: 13.5px; line-height: 1.65; color: var(--ink-soft); margin: 14px 0 0; max-width: 88ch; border-top: 1px solid var(--rule); padding-top: 10px; }
@@ -348,7 +341,7 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
     .tableWrap { margin: 12px 0 0; overflow: auto; overscroll-behavior-x: contain; max-height: 82vh; }
     table.grp { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
     table.grp th, table.grp td { padding: 7px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
-    table.grp thead th { position: sticky; top: 0; z-index: 2; background: var(--paper); border-bottom: 2px solid var(--rule-strong); vertical-align: bottom; text-align: left; }
+    table.grp thead th { position: sticky; top: var(--bar-h, 0px); z-index: 2; background: var(--paper); border-bottom: 2px solid var(--rule-strong); vertical-align: bottom; text-align: left; }
     table.grp thead th.num { text-align: right; }
 
     table.grp .sel { width: 34px; min-width: 34px; max-width: 34px; text-align: center; padding-left: 8px; padding-right: 4px; }
@@ -388,6 +381,9 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
 
     table.grp td.num { text-align: right; font-family: var(--sans); font-size: 12.5px; color: var(--ink); }
     table.grp td.num.off { color: var(--faint); }
+    /* A cell read on another footing than its column header (owner earnings before stock comp)
+       says so on its own second line, in the basis line's register. */
+    table.grp td.num .cmark { display: block; font-size: 10px; color: var(--muted); margin-top: 1px; }
     table.grp td.tk { font-family: var(--sans); font-weight: 700; font-size: 12.5px; }
     table.grp td.nm { font-family: var(--serif); font-size: 13px; color: var(--ink-soft); }
     /* The cap lives on the span, not the cell: a 60-character legal name would otherwise set a
@@ -421,6 +417,6 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
       .tableWrap { max-height: 62vh; }
     }
 
-    .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 20px 0 0; line-height: 1.6; max-width: 78ch; border-top: 1px solid var(--rule-strong); padding-top: 12px; }
+    .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 20px 0 0; line-height: 1.6; max-width: 78ch; border-top: 1px solid var(--rule-strong); padding-top: 12px; }
   </style>
 </BaseLayout>

@@ -32,10 +32,8 @@ const fxAsOf = rates?.fxAsOf ?? null;
     <h1>The owner&rsquo;s statement</h1>
     <p class="printLine" id="printLine" hidden></p>
     <p class="intro">
-      You do not own a ticker; you own a fraction of a business. Enter the shares you hold
-      and this page states what that fraction owns, from each company&rsquo;s own filings:
-      your share of the revenue, the owner earnings, the profit, the equity, and the debt.
-      Your holdings stay on this device — no account, nothing stored with us.
+      Enter the shares you hold to see your fraction of each company&rsquo;s revenue, owner
+      earnings, profit, equity and debt, from its filings. Holdings stay on this device.
     </p>
 
     <div class="addRow">
@@ -66,41 +64,29 @@ const fxAsOf = rates?.fxAsOf ?? null;
         <tbody id="stmtBody"></tbody>
       </table>
     </div>
-    <p class="none" id="none">No holdings entered yet. Add one above; everything stays on this device.</p>
+    <p class="none" id="none">No holdings entered.</p>
     <p class="keepLine" id="keepLine" hidden>
-      Holdings live on this device only. <button class="copyBtn" id="copyBtn" type="button">Copy them as text</button>
-      to keep or move them; pasting a copied list into the ticker box restores it.
+      <button class="copyBtn" id="copyBtn" type="button">Copy holdings as text</button>;
+      pasting a copied list into the ticker box restores it.
       <span id="copyMsg"></span>
     </p>
 
     <div id="totals"></div>
 
     <p class="foot">
-      Figures are each company&rsquo;s freshest reported figures — the trailing twelve months
-      where the filer stitches them, the latest annual filing otherwise, dated on every row —
-      times your fraction (your shares over the filed share count); your equity is the filed
-      book value per share times your shares. A figure the filing doesn&rsquo;t carry stays a
-      dash, and totals say how many holdings they cover. The return column is each
-      business&rsquo;s through-cycle median return on invested capital (a bank shows its
-      normalized return on tangible equity, the lens a bank is read on), with the compound
-      annual per-share growth over the filed record beneath it. The earlier-count line under
-      a fraction restates the record&rsquo;s starting share count on today&rsquo;s
-      split-adjusted basis. Where the profit shows a paid-out and retained split, the
-      paid-out half is the year&rsquo;s dividends paid times your fraction — an attribution
-      on the filed year, not cash you received — and the retained half is the remainder the
-      businesses kept working on your behalf. The averaged
-      owner earnings are the last three filed years. The look-through return on equity is
-      your profit over your equity, summed only across holdings carrying both; the
-      owner-earnings yield names the sum of your own prices it is computed on. Each
-      per-currency statement is as filed, never converted; the combined statement converts at
-      the dated reference rates it names — reference rates, not quotes. Nothing on this page
-      is a recommendation; what to own, and at what price, is the reader&rsquo;s judgment.
-    </p>
-    <p class="foot lic">
-      &ldquo;We also believe that investors can benefit by focusing on their own
-      look-through earnings. To calculate these, they should determine the underlying
-      earnings attributable to the shares they hold in their portfolio and total
-      these.&rdquo; — Warren Buffett, 1991 letter to shareholders.
+      Each figure is the company&rsquo;s latest reported figure (trailing twelve months where
+      available, otherwise the latest annual filing, dated on every row) times your fraction: your
+      shares over the filed share count. Equity is filed book value per share times your shares. A
+      figure the filing does not carry is a dash, and totals state how many holdings they cover.
+      The return column is the through-cycle median return on invested capital (normalized return
+      on tangible equity for a bank), with compound annual per-share growth over the record beneath
+      it. Paid-out profit is the year&rsquo;s dividends times your fraction; retained is the
+      remainder. Owner earnings are operating cash less capital spending and stock comp; a holding
+      whose filing carries no stock comp line is marked before stock comp. Averaged owner earnings
+      are the last three filed years. Look-through return on
+      equity is your profit over your equity, across holdings carrying both. Each per-currency
+      statement is as filed; the combined statement converts at the dated reference rates it
+      names.
     </p>
   </section>
 
@@ -156,7 +142,7 @@ const fxAsOf = rates?.fxAsOf ?? null;
     .owner .tCell .tSplit { display: block; font-size: 11px; color: var(--ink-dim); margin-top: 3px; font-variant-numeric: tabular-nums; }
     .owner .tCov { font-family: var(--sans); font-size: 11.5px; color: var(--muted); margin: 10px 0 0; }
     .owner .foot { font-size: 12.5px; line-height: 1.6; color: var(--muted); max-width: 74ch; margin: 22px 0 0; font-family: var(--sans); }
-    .owner .lic { font-family: var(--serif); font-style: italic; }
+    .owner .lic { font-family: var(--sans); }
 
     /* The printed page is the artifact: a dated position sheet, not a form. BaseLayout
        already prints the light palette, repeats the table head per sheet, and stamps every
@@ -354,7 +340,11 @@ const fxAsOf = rates?.fxAsOf ?? null;
           }
           tr.append(retTd);
           for (const k of ["rev", "oe", "ni"]) {
-            tr.append(el("td", "num" + (row[k] == null ? " miss" : ""), row[k] == null ? "—" : money(row[k], row.sym)));
+            const td = el("td", "num" + (row[k] == null ? " miss" : ""), row[k] == null ? "—" : money(row[k], row.sym));
+            // Owner earnings are after stock comp; a holding whose record carries no stock comp
+            // line says so on its own cell, so it is never summed in unmarked.
+            if (k === "oe" && row[k] != null && card.oeBasis && card.oeBasis.gap) td.append(el("span", "growLine", "before stock comp"));
+            tr.append(td);
           }
           const ndTd = el("td", "num" + (row.netDebt == null ? " miss" : ""));
           if (row.netDebt == null) ndTd.textContent = "—";

@@ -33,9 +33,9 @@ export function buildManagedCareScorecard(company) {
   // proxy would flunk; a filer whose medical costs live only in extension tags (Alignment) has no
   // honestly computable ratio. The absence is information the reader can price.
   const mlrWallNote = L.premiumsEarned == null && L.claimsIncurred != null
-    ? "This filer's premium revenue is filed only on segment axes the SEC's structured data omits, and a blended proxy misses its own reported ratio by more than a point — withheld rather than approximated."
+    ? "This filer's premium revenue is filed only on segment axes the SEC's structured data omits, and a blended proxy misses its own reported ratio by more than a point, so the ratio is withheld."
     : L.claimsIncurred == null && L.premiumsEarned != null
-    ? "This filer's medical costs live only in its own extension tags, outside the standard taxonomy — the ratio is not honestly computable from structured data, and the absence is itself worth knowing."
+    ? "This filer's medical costs live only in its own extension tags, outside the standard taxonomy, so the ratio is not computable from structured data."
     : "Premiums or medical claims weren't cleanly tagged in the filing data.";
   const mlrCheck = mlr == null ? none("Medical loss ratio", mlrWallNote, "medical-loss-ratio") : {
     title: "Medical loss ratio",
@@ -43,7 +43,7 @@ export function buildManagedCareScorecard(company) {
     value: pc(mlr, 1), formula: `Medical costs ${$(Math.abs(L.claimsIncurred))} ÷ premiums earned ${$(L.premiumsEarned)}`,
     tone: mlr < 0.82 ? "info" : mlr < 0.87 ? "good" : mlr < 0.9 ? "ok" : mlr < 0.93 ? "warn" : "bad",
     label: mlr < 0.82 ? "Low, near the rebate floor" : mlr < 0.87 ? "Profitable band" : mlr < 0.9 ? "Costs well-covered" : mlr < 0.93 ? "Costs running high" : "Little spread on premiums",
-    note: "The number that runs a health plan: cents of every premium dollar paid back out as medical care. A regulated floor (about 80-85% under the ACA, or rebates are owed) means the plan keeps only a thin sliver, so the discipline is in pricing premiums ahead of medical cost trend. Read it across years, because a single bad cost trend, like the recent Medicare Advantage squeeze, shows up here first.",
+    note: "",
   };
 
   const om = operatingMargin(L);
@@ -53,7 +53,7 @@ export function buildManagedCareScorecard(company) {
     value: pc(om, 1), formula: `Operating income ${$(L.operatingIncome)} ÷ revenue ${$(L.revenue)}`,
     tone: om < 0.02 ? "bad" : om < 0.04 ? "warn" : om < 0.06 ? "ok" : "good",
     label: om < 0.02 ? "Very thin (<2%)" : om < 0.04 ? "Thin, as the model runs" : om < 0.06 ? "Typical for a plan" : "Wide for a plan",
-    note: "Health plans earn a sliver on enormous revenue, so a few points of margin is the norm and the business is really a volume-and-cost-control game. Because the margin is so thin, a small miss on medical costs swings profit hard, which is why membership scale and cost management matter more than price.",
+    note: "",
   };
 
   const roe = returnOnEquity(L);
@@ -63,7 +63,7 @@ export function buildManagedCareScorecard(company) {
     value: pc(roe), formula: `Net income ${$(L.netIncome)} ÷ equity ${$(L.stockholdersEquity)}`,
     tone: roe < 0 ? "bad" : roe < 0.1 ? "warn" : roe < 0.13 ? "ok" : "good",
     label: roe < 0 ? "Loss on equity" : roe < 0.1 ? "Below the cost of equity" : roe < 0.15 ? "Solid" : "Strong",
-    note: "The thin margin turns over fast on a modest capital base, so a plan earning its keep still shows a good return on equity. Durably above the ~10% cost of equity is what compounds value; a year below it usually means medical costs outran premiums.",
+    note: "",
   };
 
   // The claims and the reserves (the desk's second section, ratified 2026-07-21): a health
@@ -86,7 +86,7 @@ export function buildManagedCareScorecard(company) {
     formula: `Claims payable ${$(L.lossReserves)} ÷ daily medical costs (annual average)${dcpMed != null ? ` · record median ${dcpMed.toFixed(0)} days` : ""}`,
     tone: thinning ? "warn" : dcp >= 35 && dcp <= 60 ? "ok" : "info",
     label: thinning ? "Cushion thinning against its own record" : "The reserve cushion, in days",
-    note: "How many days of medical costs the plan holds in reserve against claims already incurred. The level varies by book; the TREND is the honesty read — a cushion shrinking against the company's own history while margins hold means earnings are being helped by the reserve, the fast-float version of under-reserving.",
+    note: "",
   };
 
   // Prior-year development: the same honesty meter the insurers carry, here on a fast book —
@@ -104,7 +104,7 @@ export function buildManagedCareScorecard(company) {
       formula: `Prior-year development, FY${devLatest.fy}: ${devLatest.v < 0 ? "favorable" : "unfavorable"} · record: ${favYears} favorable, ${unfavYears} unfavorable of ${devSeries.length}`,
       tone: devLatest.v < 0 ? "good" : "warn",
       label: devLatest.v < 0 ? "Past estimates held" : "Past reserves fell short",
-      note: "Each year the plan restates what last year's claims actually cost once the bills finished arriving. Persistent favorable development means honest reserving; unfavorable means past profits were flattered. Signed as filed: negative favorable. On a book this fast the estimates resolve within a year, so the meter reads management's candor almost in real time.",
+      note: "Signed as filed: negative is favorable, positive unfavorable.",
     };
 
   // IBNR share: how much of the claims liability is estimate rather than bill.
@@ -116,7 +116,7 @@ export function buildManagedCareScorecard(company) {
     formula: `IBNR ${$(L.ibnrAmount)} ÷ claims payable ${$(L.lossReserves)}`,
     tone: ibnrShare >= 0.5 && ibnrShare <= 0.8 ? "info" : "warn",
     label: ibnrShare >= 0.5 && ibnrShare <= 0.8 ? "The estimated share, in the normal band" : "Outside the usual band",
-    note: "The share of the claims liability that is an actuarial estimate of care already delivered but not yet billed. Health plans typically run 50-80%; the figure frames how much of the reserve is judgment rather than arithmetic — which is exactly where the development line above keeps score.",
+    note: "An actuarial estimate of care delivered but not yet billed, as a share of the claims liability. The band read as usual here is 50% to 80%.",
   };
 
   return {
@@ -200,15 +200,13 @@ export function managedCareQuality(company) {
   const roeMed = median(roeSeries);
 
   let s1;
-  if (mlrMed != null) s1 = `It pays out about ${pc(mlrMed)} of premiums as medical care across the record (the medical loss ratio), keeping the rest to cover administration and profit against a regulated floor`;
+  if (mlrMed != null) s1 = `Medical loss ratio: median ${pc(mlrMed)} of premiums across the record`;
   else s1 = "The split between premiums and medical costs is not cleanly tagged in the filings";
   s1 += ".";
 
   let s2 = "";
-  if (omMed != null) s2 = ` That leaves a thin operating margin, a median of about ${pc(omMed, 1)}, the sign of a volume-and-cost-control business rather than a high-margin one`;
-  if (roeMed != null) s2 += `${omMed != null ? ", though" : " It"} turns that sliver over fast enough to earn roughly ${pc(roeMed)} on equity`;
-  if (s2) s2 += ".";
+  if (omMed != null) s2 = `Operating margin: median ${pc(omMed, 1)}.`;
+  if (roeMed != null) s2 += `${s2 ? " " : ""}Return on equity: median ${pc(roeMed)}.`;
 
-  const s3 = " Whether membership keeps growing and medical costs stay below premiums, especially as the Medicare Advantage and Medicaid mix shifts, is what the 10-K decides, not an earnings multiple.";
-  return { text: [s1, s2, s3].filter(Boolean).join(" ") };
+  return { text: [s1, s2].filter(Boolean).join(" ") };
 }

@@ -24,10 +24,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   topLineRevenue, grossMargin, operatingMargin, ownerEarningsMargin, freeCashFlowAbs,
-  liquidAssets, debtReliable, fmtMoney, corruptGrossMarginYears,
+  liquidAssets, debtTrusted, fmtMoney, corruptGrossMarginYears,
 } from "../src/lib/fundamentals.mjs";
 import { earningsPower } from "../src/lib/normalize.mjs";
+import { debtWallShown, debtWallIsCurrent, debtWallUnitSlip } from "../src/lib/debt.mjs";
 import { financialProfile } from "../src/lib/archetype.mjs";
+import { quarantine } from "./quarantine.mjs";
 
 const dataDir = path.join(process.cwd(), "src", "data");
 const load = (f) => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); } catch { return {}; } };
@@ -120,7 +122,7 @@ for (const c of companies) {
   // year is a gap, and showing it as net cash invents a clean balance sheet (the 8001/8031/DOW bug).
   // The row already guards this with everHadDebt — so this is the regression alarm that keeps it dead.
   {
-    const debtOk = debtReliable(L) && debtReliable(c.ttm?.lines || {});
+    const debtOk = debtTrusted(c);
     const everHadDebt = [...histYears(c).map((h) => h.lines), L, ttmL].some((x) => x && x.totalDebt > 0);
     if (debtOk && everHadDebt) {
       for (const h of histYears(c)) {
@@ -201,8 +203,15 @@ for (const c of companies) {
   // ties to the schedule, the near figure bounded by the total, and the whole wall in the same world as
   // the balance-sheet debt — a wall several times the debt on the books is a mis-parse the reconciliation
   // gate should already have refused, so seeing one is the regression alarm.
+  // A wall read from an older 10-K than the record's latest year, or read a thousandfold off its unit,
+  // is not rendered (debtWallShown):
+  // it is reconciled to that older balance sheet, so set against this one it proves nothing. Western
+  // Digital's FY2025 schedule ($4.2B) against FY2026's $1.05B of debt read as "the wrong table" and
+  // held the whole record back on 2026-12-18, with a stale debt figure, until this line.
   const dm = c._pool === "US" ? language?.companies?.[String(c.ticker).toUpperCase()]?.debtMaturity : null;
-  if (dm?.schedule?.length) {
+  if (dm?.schedule?.length && debtWallIsCurrent(dm, c) && debtWallUnitSlip(dm, c))
+    WARN(c, "debt-wall-unit-slip", `debt-wall total ${$(dm.total)} is a thousandfold off the balance-sheet debt ${$(L.totalDebt)}: the schedule's unit was misread, so the page withholds it`);
+  if (dm?.schedule?.length && debtWallShown(dm, c)) {
     const yrs = dm.schedule.map((s) => s.year);
     const schedSum = dm.schedule.reduce((a, s) => a + s.amount, 0) + (dm.thereafter || 0);
     if (yrs.some((y, i) => i > 0 && y !== yrs[i - 1] + 1))
@@ -239,6 +248,12 @@ for (const code of codes) {
 // A confirmed contradiction (error) blocks: it is a visibly wrong number on a real page. Warnings
 // are softer reads that want a human eye but don't on their own make the page false. --strict fails
 // on either, for the pre-ship check.
-const fail = errs.length > 0 || (STRICT && warns.length > 0);
-console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"}  (${errs.length} contradictions, ${warns.length} warnings${STRICT ? ", strict" : ""})\n`);
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) process.exit(fail ? 1 : 0);
+// In quarantine mode (QUARANTINE_FILE set: collectQuarantine, before a data refresh's gate steps) a
+// contradiction belongs to one company, so that company is recorded, put back on its published
+// state, and the rest of the pool publishes. This audit's own workflow step then runs strictly on
+// the held data. See scripts/quarantine.mjs.
+const isMain = import.meta.url === pathToFileURL(process.argv[1] || "").href;
+const unheld = isMain ? errs.filter((f) => !quarantine({ pool: f.pool, ticker: f.ticker, gate: `believability:${f.code}`, reason: f.msg })) : errs;
+const fail = unheld.length > 0 || (STRICT && warns.length > 0);
+console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"}  (${errs.length} contradictions${errs.length > unheld.length ? `, ${errs.length - unheld.length} quarantined` : ""}, ${warns.length} warnings${STRICT ? ", strict" : ""})\n`);
+if (isMain) process.exit(fail ? 1 : 0);

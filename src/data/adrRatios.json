@@ -1,5 +1,5 @@
 {
- "asOf": "2026-08-05",
+ "asOf": "2026-12-18",
  "source": "Parsed from each filer's 20-F/40-F cover on SEC EDGAR; the verbatim clause is retained per company",
  "companies": {
   "AACG": {
@@ -47,9 +47,9 @@
   "ACCL": {
    "basis": "direct",
    "ratio": 1,
-   "quote": "Ordinary Shares, par value $0.00008 per share",
+   "quote": "Class A Ordinary Shares, par value $0.00008 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2038378/000121390025111270/ea0263146-20f_acco.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2038378/000121390026111364/ea0308052-20f_acco.htm"
   },
   "ACIU": {
    "basis": null,
@@ -84,7 +84,7 @@
    "ratio": 1,
    "quote": "Common Shares Without Par Value",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1863934/000106299325015005/form40f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1863934/000106299326004744/form40f.htm"
   },
   "AEM": {
    "basis": null,
@@ -226,6 +226,13 @@
    "form": "20-F",
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1845097/000110465926024068/ambp-20251231x20f.htm"
   },
+  "AMBR": {
+   "basis": null,
+   "ratio": null,
+   "quote": null,
+   "form": "20-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1697818/000110465926060362/ambr-20251231x20f.htm"
+  },
   "AMX": {
    "basis": null,
    "ratio": null,
@@ -239,6 +246,13 @@
    "quote": null,
    "form": "20-F",
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1871983/000121390026050335/ea0287764-20f_anghami.htm"
+  },
+  "ANL": {
+   "basis": "ads",
+   "ratio": 3,
+   "quote": "American Depositary Shares, each representing three Class",
+   "form": "20-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1944552/000121390026042520/ea0282593-20f_adlai.htm"
   },
   "ANPA": {
    "basis": "direct",
@@ -322,7 +336,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1859690/000110465925119500/arqq-20250930x20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1859690/000110465926138101/arqq-20260930x20f.htm"
   },
   "AS": {
    "basis": null,
@@ -630,7 +644,7 @@
    "ratio": 2,
    "quote": "American Depositary Shares (ADSs), with each ADS representing two ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/811809/000119312525185641/d941636d20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/811809/000119312526354647/bhp-20260630.htm"
   },
   "BHST": {
    "basis": "direct",
@@ -658,7 +672,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1769484/000110465925108999/biox-20250630x20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1769484/000110465926120726/biox-20260630x20f.htm"
   },
   "BIP": {
    "basis": "direct",
@@ -700,7 +714,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1977102/000119312525323599/birk-20250930.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1977102/000119312526492598/birk-20260930.htm"
   },
   "BLDP": {
    "basis": "direct",
@@ -749,7 +763,7 @@
    "ratio": 1,
    "quote": "Common Shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/927971/000119312525307982/d938207d40f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/927971/000119312526485117/d12340d40f.htm"
   },
   "BMR": {
    "basis": null,
@@ -791,7 +805,7 @@
    "ratio": 1,
    "quote": "Common Shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/9631/000119312525304643/d936350d40f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/9631/000119312526484375/d168818d40f.htm"
   },
   "BNT": {
    "basis": "direct",
@@ -938,7 +952,14 @@
    "ratio": 1,
    "quote": "Class A Ordinary Shares, of no par value",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2047273/000121390025104702/ea0262735-20f_buuugroup.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2047273/000121390026114422/ea0309667-20f_buuugroup.htm"
+  },
+  "BVC": {
+   "basis": "ads",
+   "ratio": 2,
+   "quote": "Each ADS represents two ordinary",
+   "form": "20-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1785680/000143774926032751/sant20260630_20f.htm"
   },
   "BVN": {
    "basis": "ads",
@@ -1144,18 +1165,18 @@
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1627281/000119312526116428/clls-20251231.htm"
   },
   "CLPS": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Common Shares, par value $0.0001",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1724542/000121390025099739/ea0259441-20f_clpsincor.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1724542/000121390026110018/ea0307179-20f_clpsincorp.htm"
   },
   "CM": {
    "basis": "direct",
    "ratio": 1,
    "quote": "Common Shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1045520/000119312525307488/d91021d40f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1045520/000119312526485997/d426334d40f.htm"
   },
   "CMBT": {
    "basis": "direct",
@@ -1239,7 +1260,7 @@
    "ratio": 10,
    "quote": "American Depositary Shares (ADSs), each representing ten shares of Common",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1034957/000165495425012195/cresud_20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1034957/000165495426009074/cresud_20f.htm"
   },
   "CRGO": {
    "basis": null,
@@ -1277,11 +1298,11 @@
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1504379/000117891326000732/zk2634462.htm"
   },
   "CTW": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Class A ordinary shares, par value",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2047148/000121390025111604/ea0265341-20f_ctwcayman.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2047148/000121390026110271/ea0308330-20f_ctw.htm"
   },
   "CURR": {
    "basis": "direct",
@@ -1370,9 +1391,9 @@
   "DGNX": {
    "basis": "direct",
    "ratio": 1,
-   "quote": "Ordinary shares, par value $0.00005 per share",
+   "quote": "Ordinary shares, par value $0.0004 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2010499/000164117225018847/form20-f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2010499/000149315226037877/form20-f.htm"
   },
   "DHT": {
    "basis": "direct",
@@ -1407,7 +1428,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1062579/000119312525319187/dox-20250930.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1062579/000119312526491009/dox-20260930.htm"
   },
   "DOYU": {
    "basis": "ads",
@@ -1433,9 +1454,9 @@
   "DRD": {
    "basis": "ads",
    "ratio": 10,
-   "quote": "American Depositary Shares, each representing ten ordinary",
+   "quote": "American Depositary Shares, each representing 10 ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1023512/000162828025047346/drd-20250630.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1023512/000162828026064355/drd-20260630.htm"
   },
   "DSGX": {
    "basis": null,
@@ -1503,9 +1524,9 @@
   "EDU": {
    "basis": "ads",
    "ratio": 10,
-   "quote": "Each ADS represents ten common",
+   "quote": "American depositary shares, each representing ten common",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1372920/000119312525216394/d138902d20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1372920/000119312526397192/d157159d20f.htm"
   },
   "EFXT": {
    "basis": null,
@@ -1561,7 +1582,7 @@
    "ratio": 10,
    "quote": "American Depositary Shares (&#8220;ADS&#8221;), each representing 10 ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1739016/000114036125040022/ef20057501_20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1739016/000114036126041590/ef20075177_20f.htm"
   },
   "EMA": {
    "basis": "direct",
@@ -1580,9 +1601,9 @@
   "ENGS": {
    "basis": "direct",
    "ratio": 1,
-   "quote": "Ordinary Shares, par value US$0.0001",
+   "quote": "Class A Ordinary Shares, par value US$0.0001",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1971828/000149315225020532/form20-f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1971828/000149315226052506/form20-f.htm"
   },
   "ENIC": {
    "basis": "ads",
@@ -1904,7 +1925,7 @@
    "ratio": 1,
    "quote": "Class A subordinate voting shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1061574/000119312525322911/d88305d40f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1061574/000119312526499530/d184700d40f.htm"
   },
   "GIBO": {
    "basis": "direct",
@@ -1967,7 +1988,7 @@
    "ratio": 1,
    "quote": "Class A Ordinary Shares, par value US$0.0001 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2000530/000149315225019002/form20-f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2000530/000149315226044775/form20-f.htm"
   },
   "GNS": {
    "basis": "direct",
@@ -2121,7 +2142,7 @@
    "ratio": 3,
    "quote": "American depositary shares, each representing three Class",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1932770/000121390025104390/ea0262119-20f_quanta.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1932770/000121390026114370/ea030926901-20f_heregroup.htm"
   },
   "HIMX": {
    "basis": "ads",
@@ -2170,14 +2191,14 @@
    "ratio": 1,
    "quote": "American Depositary Shares (as evidenced by American Depositary Receipts), each representing one ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1023514/000162828025047726/hmy-20250630.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1023514/000162828026068459/hmy-20260630.htm"
   },
   "HPAI": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Ordinary Shares",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2001699/000121390025111531/ea0265214-20f_helport.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2001699/000121390026120617/ea0311451-20f_helport.htm"
   },
   "HSAI": {
    "basis": "ads",
@@ -2314,10 +2335,10 @@
   },
   "IMMP": {
    "basis": "ads",
-   "ratio": 10,
-   "quote": "American Depositary Shares, each representing 10 Ordinary",
+   "ratio": 200,
+   "quote": "American Depositary Shares, each representing 200 Ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1506184/000119312525249346/d33851d20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1506184/000119312526429413/d109552d20f.htm"
   },
   "IMOS": {
    "basis": "ads",
@@ -2401,7 +2422,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/933267/000165495425012190/irsa_20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/933267/000165495426009071/irsa_20f.htm"
   },
   "ITRG": {
    "basis": "direct",
@@ -2520,7 +2541,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2031009/000121390025073107/ea0248326-20f_skyline.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2031009/000121390026090838/ea0299805-20f_skyline.htm"
   },
   "KBSX": {
    "basis": null,
@@ -2572,11 +2593,11 @@
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1567529/000121390026025934/ea0276358-20f_kamada.htm"
   },
   "KMRK": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Class A Ordinary Shares",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2049187/000121390025077494/ea0249495-20f_ktech.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2049187/000121390026088354/ea0296290-20f_ktech.htm"
   },
   "KNDI": {
    "basis": null,
@@ -2646,7 +2667,7 @@
    "ratio": 5,
    "quote": "American Depositary Shares, each representing five-hundred Ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1075880/000119312525272284/d908386d20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1075880/000119312526465487/d503086d20f.htm"
   },
   "LAES": {
    "basis": null,
@@ -2723,7 +2744,7 @@
    "ratio": 1,
    "quote": "American Depositary Shares, each representing one ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1499849/000121390025103992/ea0262205-20f_brasil.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1499849/000121390026114187/ea0309497-20f_brasilagro.htm"
   },
   "LOMA": {
    "basis": "ads",
@@ -2786,7 +2807,7 @@
    "ratio": 1,
    "quote": "American Depositary Shares, each representing one ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1831907/000110465925104454/luxe-20250630x20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1831907/000110465926108069/luxe-20260630x20f.htm"
   },
   "LX": {
    "basis": "ads",
@@ -2814,21 +2835,21 @@
    "ratio": 1.5,
    "quote": "every two ADS representing three Class",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1750264/000121390025103497/ea0261847-20f_maase.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1750264/000121390026112498/ea0308578-20f_maaseinc.htm"
   },
   "MANU": {
    "basis": null,
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1549107/000110465925091251/manu-20250630x20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1549107/000110465926110384/manu-20260630x20f.htm"
   },
   "MATH": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Ordinary Shares, par value US$0.0001 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1682241/000121390025069404/ea0250047-20f_metalpha.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1682241/000121390026086126/ea0299197-20f_metalpha.htm"
   },
   "MB": {
    "basis": "direct",
@@ -2863,7 +2884,7 @@
    "ratio": 10,
    "quote": "American Depositary Shares, each representing ten Ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1345099/000134509925000067/meso-20250630.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1345099/000134509926000081/meso-20260630.htm"
   },
   "MFC": {
    "basis": null,
@@ -3206,7 +3227,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2014337/000121390025111812/ea0264810-20f_texxon.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2014337/000118518526005478/texx20f063026.htm"
   },
   "NTB": {
    "basis": "direct",
@@ -3318,7 +3339,7 @@
    "ratio": 1,
    "quote": "Common Shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1620737/000162828025057233/ogi-20250930.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1620737/000162828026079885/ogi-20260930.htm"
   },
   "OIO": {
    "basis": "direct",
@@ -3421,9 +3442,9 @@
   "PBK": {
    "basis": "direct",
    "ratio": 1,
-   "quote": "Common Shares",
-   "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2011053/000149315225016675/form40-f.htm"
+   "quote": "Common Shares, No par value",
+   "form": "20-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2011053/000149315226044636/form20-f.htm"
   },
   "PBR": {
    "basis": null,
@@ -3500,7 +3521,7 @@
    "ratio": 1,
    "quote": "Ordinary Shares, par value US$0.00001 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2035709/000164117225023128/form20-f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2035709/000149315226038397/form20-f.htm"
   },
   "PKX": {
    "basis": "ads",
@@ -3666,9 +3687,9 @@
   "RADX": {
    "basis": "ads",
    "ratio": 300,
-   "quote": "Each ADS will represent ownership of 300 ordinary",
+   "quote": "each ADS representing 300 ordinary",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1949257/000121390025088699/ea0246510-20f_radio.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1949257/000121390026105181/ea0306842-20f_radiopharm.htm"
   },
   "RCI": {
    "basis": "direct",
@@ -3705,13 +3726,6 @@
    "form": "20-F",
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1135951/000157587226000381/rdy0899_20f.htm"
   },
-  "REAX": {
-   "basis": "direct",
-   "ratio": 1,
-   "quote": "Common Shares, no par value",
-   "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1862461/000149315226008771/form40-f.htm"
-  },
   "RELX": {
    "basis": "ads",
    "ratio": 1,
@@ -3734,11 +3748,11 @@
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/863064/000162828026009531/rio-20251231.htm"
   },
   "RITR": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Class A Ordinary Shares, par value",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1951229/000121390025077592/ea0250105-20f_reitar.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1951229/000121390026090802/ea0301276-20f_reitar.htm"
   },
   "RLX": {
    "basis": "ads",
@@ -3780,7 +3794,7 @@
    "ratio": 1,
    "quote": "Common Shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1000275/000119312525305927/d95203d40f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1000275/000119312526485878/d103274d40f.htm"
   },
   "RYAAY": {
    "basis": "ads",
@@ -3829,7 +3843,7 @@
    "ratio": 1,
    "quote": "Common Shares, no par value",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1753368/000175336825000018/sang-20250630.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1753368/000175336826000011/sang-20260630.htm"
   },
   "SAP": {
    "basis": "ads",
@@ -4027,6 +4041,13 @@
    "form": "20-F",
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1684693/000117891326001552/zk2634571.htm"
   },
+  "SLI": {
+   "basis": null,
+   "ratio": null,
+   "quote": null,
+   "form": "40-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1537137/000119312526130448/ck0001537137-20251231.htm"
+  },
   "SLMT": {
    "basis": null,
    "ratio": null,
@@ -4153,6 +4174,13 @@
    "form": "20-F",
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/909037/000090903726000023/sqm-20251231.htm"
   },
+  "SQNS": {
+   "basis": "ads",
+   "ratio": 4,
+   "quote": "American Depositary Shares, each representing four ordinary",
+   "form": "20-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1383395/000138339526000082/sqns-20251231.htm"
+  },
   "SRAD": {
    "basis": null,
    "ratio": null,
@@ -4165,7 +4193,7 @@
    "ratio": null,
    "quote": null,
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/314590/000141057825001910/ssl-20250630x20f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/314590/000110465926104048/ssl-20260630x20f.htm"
   },
   "SSYS": {
    "basis": "direct",
@@ -4179,7 +4207,7 @@
    "ratio": 1,
    "quote": "Class A Ordinary Shares, par value US$0.001 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2002453/000149315225020818/form20-f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2002453/000149315226047890/form20-f.htm"
   },
   "STKE": {
    "basis": null,
@@ -4208,6 +4236,13 @@
    "quote": "Common Shares",
    "form": "40-F",
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1131383/000113138326000007/stn-20251231.htm"
+  },
+  "STNE": {
+   "basis": null,
+   "ratio": null,
+   "quote": null,
+   "form": "20-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1745431/000207097926000170/stne-20251231.htm"
   },
   "STNG": {
    "basis": "direct",
@@ -4238,11 +4273,11 @@
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1517399/000110465926040713/supv-20251231x20f.htm"
   },
   "SUPX": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Ordinary Shares, no par value",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1897087/000121390025104687/ea0262729-20f_superxai.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1897087/000121390026113814/ea0308507-20f_superx.htm"
   },
   "SUZ": {
    "basis": "ads",
@@ -4333,7 +4368,7 @@
    "ratio": 1,
    "quote": "Common Shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/947263/000156276225000289/40f20251031.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/947263/000094726326000100/40f20261031.htm"
   },
   "TECK": {
    "basis": "direct",
@@ -4529,7 +4564,7 @@
    "ratio": 1,
    "quote": "Common Shares",
    "form": "40-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1173643/000117184325007686/f40f_111825.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1173643/000117184326007750/f40f_112726.htm"
   },
   "TS": {
    "basis": null,
@@ -4779,9 +4814,16 @@
   "VIVO": {
    "basis": "direct",
    "ratio": 1,
-   "quote": "Ordinary Shares, nominal value $0.12 per share",
+   "quote": "Class A Ordinary Shares, nominal value $0.12 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1681348/000149315225020269/form20-f.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1681348/000149315226049646/form20-f.htm"
+  },
+  "VLRS": {
+   "basis": "ads",
+   "ratio": 10,
+   "quote": "American Depositary Shares (ADSs) , each representing ten (10) Ordinary",
+   "form": "20-F",
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1520504/000129281426002559/vlrsform20f_2025.htm"
   },
   "VOD": {
    "basis": "ads",
@@ -4945,11 +4987,11 @@
    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1987363/000114036126030310/ef20060841_20f.htm"
   },
   "WTO": {
-   "basis": null,
-   "ratio": null,
-   "quote": null,
+   "basis": "direct",
+   "ratio": 1,
+   "quote": "Class A ordinary shares, par value US$ $5.00 per share",
    "form": "20-F",
-   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1789299/000121390025074295/ea0248868-20f_utime.htm"
+   "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1789299/000149315226036780/form20-f.htm"
   },
   "WXM": {
    "basis": "direct",

@@ -4,9 +4,13 @@
 // quarter while rejecting the cumulative year-to-date and the annual spans a 10-Q/10-K also carry.
 // Also covers the scorecard reads (second half): one owner-earnings basis, missing tags read as
 // unknowns rather than virtues, and the loss/turn branches. Run with `npm test`.
-import { instantMap, quarterFlowMap, quarterSeries, latestObservation } from "./fetchFundamentals.mjs";
+import { instantMap, quarterFlowMap, quarterSeries, latestObservation, quarterPayables } from "./fetchFundamentals.mjs";
 import { splitFactorsByFy, capitalHistory } from "../src/lib/capital.mjs";
-import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, freeCashFlowAbs } from "../src/lib/fundamentals.mjs";
+import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, ownerEarningsBeforeStockComp, ownerEarningsBasis, ownerEarningsMargin, ownerEarningsBridgeFor, returnedToOwners, stockCompOf, freeCashFlowAbs, leverage, roic, roicValue, roicOfRecord, debtReliable, debtUnrecorded, debtUnknownAtYearEnd, debtTrusted, debtCaveat } from "../src/lib/fundamentals.mjs";
+import { grahamTests } from "../src/lib/graham.mjs";
+import { valuationModel } from "../src/lib/valuationInputs.mjs";
+import { currentPosition } from "../src/lib/currentPosition.mjs";
+import { entryFacts } from "../src/lib/entryBlock.mjs";
 
 // SEC shape: facts["us-gaap"][Tag].units.USD = [ {val,end,form,filed[,start]} ]. Instants omit start.
 const facts = {
@@ -106,12 +110,111 @@ check("quarterSeries: year-ago Q2 present for momentum", qs.some((q) => q.end ==
   check("capitalAllocation: FCF<0 with OE>0 is not 'No surplus to allocate'",
     freeCashFlowAbs(c2.lines) < 0 && capitalAllocation(c2).label !== "No surplus to allocate",
     capitalAllocation(c2));
-  // Returned more than it generated: payout > 1 says so in plain words.
+  // Returned more than it generated: payout > 1 says so in the label; the note carries the split.
   const c3 = { lines: { cashFromOps: 100, capex: -20, depreciation: 20, revenue: 1000, dividendsPaid: -70, buybacks: -30 } };
   const a3 = capitalAllocation(c3);
   check("capitalAllocation: payout > 1 reads 'Returned more than it generated'",
-    a3.value === "125%" && a3.label === "Returned more than it generated" && /returned more than it generated/i.test(a3.note),
+    a3.value === "125%" && a3.label === "Returned more than it generated" && /\$70 in dividends and \$30 in buybacks/.test(a3.note),
     a3);
+}
+
+// OWNER EARNINGS ARE AFTER STOCK COMP (owner ruling, 2026-12-18): operating cash − maintenance capex
+// − stock comp, on one basis per record. The record's latest fiscal year decides the basis; a year
+// that cannot be read on it is withheld rather than printed on the other one.
+{
+  const yr = (fy, sbc, extra = {}) => ({ fy, lines: { revenue: 1000, netIncome: 60, cashFromOps: 100, capex: -20, depreciation: 20, ...(sbc === undefined ? {} : { stockBasedComp: sbc }), ...extra } });
+  // After stock comp: the latest year carries the line.
+  const after = { ticker: "AFT", fy: 2025, currency: "USD", history: [yr(2021), yr(2022, 8), yr(2023, 9), yr(2024, -3), yr(2025, 10)] };
+  after.lines = after.history[4].lines;
+  check("owner earnings: operating cash − maintenance capex − stock comp (100 − 20 − 10)",
+    ownerEarningsAbs(after.lines, after) === 70 && ownerEarningsBeforeStockComp(after.lines, after) === 80 && ownerEarningsBasis(after).after === true,
+    ownerEarningsAbs(after.lines, after));
+  check("owner earnings: a year with no stock comp line is withheld on a record read after stock comp",
+    ownerEarningsAbs(after.history[0].lines, after) === null);
+  check("owner earnings: a negative add-back is a reversal and deducts nothing",
+    stockCompOf(after.history[3].lines) === 0 && ownerEarningsAbs(after.history[3].lines, after) === 80);
+  check("owner earnings margin follows the same figure (7.0%)", Math.abs(ownerEarningsMargin(after.lines, after) - 0.07) < 1e-12);
+  check("free cash flow stays the conventional figure (operating cash − all capex)", freeCashFlowAbs(after.lines) === 80);
+
+  // Before stock comp: the latest year carries no line, so no year deducts one, even a year that has it.
+  const before = { ticker: "BEF", fy: 2025, currency: "USD", history: [yr(2022, 8), yr(2023, 9), yr(2024, 9), yr(2025)] };
+  before.lines = before.history[3].lines;
+  const bb = ownerEarningsBasis(before);
+  check("basis: a record whose latest year lacks the line reads before stock comp, and names the year",
+    bb.after === false && bb.gap === "no stock comp line on record for FY2025" && bb.short === "before stock comp", bb);
+  check("basis: one record, one basis: an earlier year that carries the line is not deducted either",
+    ownerEarningsAbs(before.history[0].lines, before) === 80 && ownerEarningsAbs(before.lines, before) === 80);
+  // The trailing twelve months never decides the basis.
+  const ttmOnly = { ...before, ttm: { lines: { ...before.lines, stockBasedComp: 50 } } };
+  check("basis: a trailing figure does not turn a before-stock-comp record into an after one",
+    ownerEarningsBasis(ttmOnly).after === false && ownerEarningsAbs(ttmOnly.ttm.lines, ttmOnly) === 80);
+
+  // The scorecard tile prints its own arithmetic, and says which basis it is on.
+  const tA = ownerCash(after), tB = ownerCash(before);
+  check("tile: the after-stock-comp formula names all three terms",
+    /operating cash \$100 − maintenance capex \$20 − stock comp \$10/.test(tA.formula) && !/before stock comp/.test(tA.formula), tA.formula);
+  check("tile: the before-stock-comp formula says so, with the year",
+    /operating cash \$100 − maintenance capex \$20(?! − stock comp)/.test(tB.formula) && /before stock comp, no stock comp line on record for FY2025/.test(tB.formula), tB.formula);
+
+  // The bridge: the add-back row goes in, the same figure comes back out, and the walk closes.
+  const bA = ownerEarningsBridgeFor(after.lines, 2025, after);
+  check("bridge: stock comp added back above is deducted below (10 in, 10 out)",
+    bA.stockBasedComp === 10 && bA.stockCompExpensed === 10 && bA.ownerEarnings === 70 && bA.afterAllCapex === 70 && bA.freeCashFlow === 80 && bA.stockCompGap === false, bA);
+  const bGap = ownerEarningsBridgeFor(after.history[0].lines, 2021, after);
+  check("bridge: a gap year prints no owner earnings and is marked",
+    bGap.ownerEarnings === null && bGap.afterAllCapex === null && bGap.stockCompGap === true && bGap.cashFromOps === 100, bGap);
+  const bB = ownerEarningsBridgeFor(before.history[0].lines, 2022, before);
+  check("bridge: a before-stock-comp record shows the add-back and deducts nothing",
+    bB.stockBasedComp === 8 && bB.stockCompExpensed === null && bB.ownerEarnings === 80 && bB.stockCompGap === false, bB);
+
+  // RETURNED TO OWNERS counts the buybacks beyond the year's stock comp: owner earnings has already
+  // charged that stock comp, and the same dollars are not charged twice.
+  const pay = (div, bbk, sbc) => { const c = { fy: 2025, currency: "USD", lines: { revenue: 1000, cashFromOps: 100, capex: -20, depreciation: 20, dividendsPaid: div, buybacks: bbk, ...(sbc == null ? {} : { stockBasedComp: sbc }) } }; return c; };
+  const p1 = pay(-14, -40, 10);
+  const r1 = returnedToOwners(p1.lines, p1), a1 = capitalAllocation(p1);
+  check("payout: dividends + buybacks beyond stock comp, over owner earnings after stock comp ((14 + 30) ÷ 70 = 63%)",
+    r1.returned === 44 && r1.buybacksNet === 30 && a1.value === "63%" && /buybacks beyond stock comp \$30/.test(a1.formula) && /\$10 of the buybacks offset the year's stock comp/.test(a1.note), a1);
+  const p2 = pay(-14, -6, 10);
+  const a2 = capitalAllocation(p2);
+  check("payout: buybacks smaller than the stock comp count as nothing returned (14 ÷ 70 = 20%)",
+    a2.value === "20%" && /did not exceed the \$10 of stock comp/.test(a2.note), a2);
+  const p3 = pay(-14, -40, null);
+  const a3 = capitalAllocation(p3);
+  check("payout: a before-stock-comp record charges nothing, so nothing is offset ((14 + 40) ÷ 80 = 68%)",
+    a3.value === "68%" && /^Dividends \+ buybacks \$54/.test(a3.formula) && !/stock comp/.test(a3.note), a3);
+
+  // The record's proportion sums payout and owner earnings over the SAME years.
+  const capA = capitalHistory({ ...after, history: after.history.map((h) => ({ ...h, lines: { ...h.lines, dividendsPaid: -10, buybacks: -20, sharesDiluted: 100 } })), lines: { ...after.lines, dividendsPaid: -10, buybacks: -20, sharesDiluted: 100 } });
+  // Years 2022-2025 carry owner earnings: OE 72 + 71 + 80 + 70 = 293. Returned: 10 + (20−8) + 10 + (20−9) + 10 + 20 + 10 + (20−10) = 93.
+  check("capital history: payout and owner earnings are summed over the same years, and the window is named",
+    capA && capA.oeSpan === "2022–2025" && capA.oeTotal === 293 && Math.abs(capA.returnedOfOE - 93 / 293) < 1e-12 && capA.bbOnOE === 80 && capA.bbBeyond === 53 && capA.returned === 150,
+    capA && { oeSpan: capA.oeSpan, oeTotal: capA.oeTotal, r: capA.returnedOfOE, bbOnOE: capA.bbOnOE, bbBeyond: capA.bbBeyond, returned: capA.returned });
+  // Retained earnings stand against the growth in owner earnings, so they cover the same four years:
+  // net income 4 × 60 less dividends and buybacks 4 × 30 = 120, not the five-year 300 − 150.
+  check("capital history: retained earnings are summed over the years that carry owner earnings",
+    capA && capA.retainedEarnings === 120, capA && capA.retainedEarnings);
+  // Two years with a figure: "first three years against last three" would be the same two years,
+  // so no growth is read across them and no return on retained earnings is printed.
+  const shortHist = [yr(2021), yr(2022), yr(2023), yr(2024, 8), yr(2025, 10)].map((h) => ({ ...h, lines: { ...h.lines, dividendsPaid: -10, buybacks: -20, sharesDiluted: 100 } }));
+  const capS = capitalHistory({ ticker: "SHT", fy: 2025, currency: "USD", history: shortHist, lines: shortHist[4].lines });
+  check("capital history: fewer than four owner-earnings years read no growth and no return on retained",
+    capS && capS.oeYears === 2 && capS.oeSpan === "2024–2025" && capS.incrementalOE === null && capS.returnOnRetained === null,
+    capS && { oeYears: capS.oeYears, oeSpan: capS.oeSpan, inc: capS.incrementalOE, ror: capS.returnOnRetained });
+
+  // The valuation model: every base after stock comp, with the add-back amount and the delivered
+  // rate on the added-back footing beside it.
+  const grow = (n, sbcOn) => { const H = []; for (let i = 0; i < n; i++) { const k = Math.pow(1.1, i); H.push({ fy: 2016 + i, lines: { revenue: 1000 * k, netIncome: 60 * k, cashFromOps: 100 * k, capex: -20 * k, depreciation: 20 * k, sharesDiluted: 100, ...(sbcOn ? { stockBasedComp: 10 * k } : {}) } }); } return { ticker: "VAL", fy: 2016 + n - 1, currency: "USD", history: H, lines: H[n - 1].lines }; };
+  const vA = valuationModel(grow(10, true)), vB = valuationModel(grow(10, false));
+  const last = Math.pow(1.1, 9);
+  check("valuation model: the base is after stock comp and carries the amount a switch may add back",
+    Math.abs(vA.oe - 70 * last) < 1e-6 && Math.abs(vA.sbc - 10 * last) < 1e-6 && vA.sbcAfter === true && vA.sbcGap === null && Math.abs(vA.oeMaint - 70 * last) < 1e-6, { oe: vA.oe, sbc: vA.sbc });
+  // (Every year here grows 10% on both footings, so the two rates agree with each other; the
+  // estimator's own figure for that is below 10% because it annualizes two-year-averaged endpoints
+  // over the full window, which this test does not pin.)
+  check("valuation model: the delivered rate exists on both footings where there is stock comp to add back",
+    vA.gDeliv > 0 && vA.gDelivGross > 0 && Math.abs(vA.gDeliv - vA.gDelivGross) < 1e-9, { g: vA.gDeliv, gg: vA.gDelivGross });
+  check("valuation model: a before-stock-comp record offers nothing to add back and says why",
+    Math.abs(vB.oe - 80 * last) < 1e-6 && vB.sbc === 0 && vB.sbcAfter === false && vB.sbcGap === "no stock comp line on record for FY2025" && vB.gDelivGross === null, { oe: vB.oe, sbc: vB.sbc, gap: vB.sbcGap });
 }
 
 // coverage: a missing (or negative) interest tag beside material net debt is UNKNOWN, never the
@@ -142,6 +245,88 @@ check("quarterSeries: year-ago Q2 present for momentum", qs.some((q) => q.end ==
   const noOi = { lines: { cashAndEquivalents: 100, totalDebt: 1100 } };
   check("cashPosition: net debt with NO operating-income line stays the plain warn read",
     cashPosition(noOi).tone === "warn" && cashPosition(noOi).label === "Net debt", cashPosition(noOi));
+}
+
+// An interest bill with no debt figure behind it (debtUnrecorded). The $100M rule heard nothing below
+// its line, so Babcock & Wilcox read "Net cash, debt-free" on $38M of interest. The bill at 6% against
+// a quarter of total assets decides; a US filer outside finance only.
+{
+  const M = 1e6;
+  const base = { cashAndEquivalents: 90 * M, totalAssets: 660 * M, currentAssets: 400 * M, currentLiabilities: 300 * M, operatingIncome: 20 * M, stockholdersEquity: 300 * M, netIncome: 5 * M, incomeTaxExpense: 1 * M, revenue: 700 * M, cashFromOps: 30 * M, capex: -10 * M };
+  const co = (lines, extra = {}) => ({ ticker: "T", name: "T", fy: 2025, periodEnd: "2025-12-31", sic: 3443, lines, history: [{ fy: 2025, lines }], ...extra });
+  const bw = co({ ...base, interestExpense: 38 * M });
+  check("debtUnrecorded: $38M of interest on $660M of assets with no debt figure", debtUnrecorded(bw.lines, bw) === true && debtReliable(bw.lines, bw) === false && debtReliable(bw.lines) === true, debtCaveat(bw));
+  const cp = cashPosition(bw);
+  check("cashPosition withholds it in the record's own figures",
+    cp.value === "—" && cp.tone === "none" && cp.label === "Debt unknown, not none"
+      && cp.note === "FY2025 interest expense was $38M and the record holds no debt figure for the year, so net cash or net debt is withheld.", cp);
+  check("leverage and ROIC withhold with it", leverage(bw).label === "Debt unknown, not none" && roic(bw).label === "Debt unknown, not none" && /invested capital and the return on it are withheld\.$/.test(roic(bw).note), [leverage(bw), roic(bw)]);
+  check("the company-level gate turns it away, and with it every year's return on cross-company surfaces",
+    debtTrusted(bw) === false && roicOfRecord(bw.lines, bw) === null && roicValue(bw.lines) != null, [debtTrusted(bw), roicOfRecord(bw.lines, bw), roicValue(bw.lines)]);
+  const g = grahamTests(bw).tests.find((t) => t.name === "Conservative debt");
+  check("Graham's debt test is not run on an absent figure, and says why",
+    g && g.status === "na" && g.note === "FY2025 interest expense was $38M and the record holds no debt figure for the year, so this test is not run.", g);
+  check("the valuation card carries no net debt for it", valuationModel(bw).netDebt === null, valuationModel(bw).netDebt);
+  check("the entry block does not call it net cash", entryFacts(bw).posture === "net position not read (interest paid, no debt figure on record)", entryFacts(bw).posture);
+
+  // The same bill against a large balance sheet is a lease or commitment fee, not a loan.
+  const vx = co({ ...base, totalAssets: 20000 * M, interestExpense: 13 * M });
+  const cv = cashPosition(vx);
+  check("a small bill against a large balance sheet stays a figure, labelled for what the record says",
+    debtUnrecorded(vx.lines, vx) === false && debtTrusted(vx) === true && cv.value === "+$90M" && cv.label === "Net cash, no debt on record" && cv.formula === "Cash $90M, no debt on record", cv);
+  check("and its return is read as before", roicOfRecord(vx.lines, vx) === roicValue(vx.lines) && roicValue(vx.lines) != null, roicValue(vx.lines));
+  check("just under the quarter: not withheld", debtUnrecorded({ ...base, interestExpense: 9.89 * M }, bw) === false && debtUnrecorded({ ...base, interestExpense: 9.9 * M }, bw) === true);
+  check("under $1M of interest says nothing", debtUnrecorded({ ...base, totalAssets: 10 * M, interestExpense: 0.99 * M }, bw) === false);
+  check("no total assets on record: nothing to set the bill against", debtUnrecorded({ ...base, totalAssets: null, interestExpense: 38 * M }, bw) === false);
+
+  // What the filer states stands.
+  const zero = co({ ...base, interestExpense: 38 * M, totalDebt: 0 });
+  check("a debt line filed at zero is the filer's statement: 'debt-free' is kept for it alone",
+    debtUnrecorded(zero.lines, zero) === false && cashPosition(zero).label === "Net cash, debt-free" && cashPosition(zero).formula === "Cash $90M − debt $0", cashPosition(zero));
+  const some = co({ ...base, interestExpense: 38 * M, totalDebt: 30 * M });
+  check("a debt figure on record is left to the $100M rule", debtUnrecorded(some.lines, some) === false && debtTrusted(some) === true && cashPosition(some).value === "+$60M", cashPosition(some));
+
+  // Outside the US pool and inside finance the bill is not evidence of borrowings.
+  const adr = co({ ...base, interestExpense: 38 * M }, { market: "ADR", accountingStandard: "IFRS" });
+  const bank = co({ ...base, interestExpense: 38 * M }, { sic: 6022 });
+  check("an IFRS filer's bill includes lease interest: not heard", debtUnrecorded(adr.lines, adr) === false && cashPosition(adr).label === "Net cash, no debt on record", cashPosition(adr));
+  check("a bank's bill is paid to depositors: not heard", debtUnrecorded(bank.lines, bank) === false);
+  check("without the company the rule is the $100M rule alone", debtReliable(bw.lines) === true && debtReliable({ ...base, interestExpense: 200 * M }) === false);
+
+  // The trailing twelve months are heard the same way.
+  const ttm = co({ ...base, totalDebt: 0 }, { ttm: { asOf: "2026-09-30", lines: { ...base, interestExpense: 40 * M } } });
+  check("a trailing bill with no trailing debt figure withholds the record's debt rows", debtTrusted(ttm) === false && valuationModel(ttm).netDebt === null, [debtTrusted(ttm), valuationModel(ttm).netDebt]);
+
+  // A repaid loan stops costing interest. Where the trailing twelve months run past the year end,
+  // the year's debt stays unknown only if they still show borrowings.
+  const later = (lines) => co({ ...base, interestExpense: 38 * M }, { ttm: { asOf: "2026-09-30", lines } });
+  const repaid = later({ ...base, interestExpense: 0 });
+  check("the bill has stopped and no debt is on the later balance sheet: read as the record has it",
+    debtUnknownAtYearEnd(repaid) === false && debtTrusted(repaid) === true && cashPosition(repaid).label === "Net cash, no debt on record" && debtCaveat(repaid) === null, cashPosition(repaid));
+  check("a debt figure on the later balance sheet keeps the year unknown", debtUnknownAtYearEnd(later({ ...base, interestExpense: 20 * M, totalDebt: 151 * M })) === true);
+  check("so does a trailing bill that still implies borrowings with no figure behind it", debtUnknownAtYearEnd(later({ ...base, interestExpense: 36 * M })) === true && cashPosition(later({ ...base, interestExpense: 36 * M })).label === "Debt unknown, not none");
+  check("a later debt line filed at zero releases it", debtUnknownAtYearEnd(later({ ...base, interestExpense: 5 * M, totalDebt: 0 })) === false);
+  const sameDate = co({ ...base, interestExpense: 38 * M }, { ttm: { asOf: "2025-12-31", lines: { ...base, interestExpense: 0 } } });
+  check("trailing figures on the year-end date are not later evidence", debtUnknownAtYearEnd(sameDate) === true);
+  check("only the latest year's lines are judged with later evidence: the same figures as trailing lines stand on their own",
+    debtReliable(repaid.lines, repaid) === true && debtReliable({ ...repaid.lines }, repaid) === false);
+
+  // The $100M rule keeps its own wording, and where both speak the record's figures win.
+  const ford = co({ ...base, totalAssets: 280000 * M, interestExpense: 1200 * M, totalDebt: 400 * M });
+  check("over $100M against a debt figure it dwarfs: the under-captured wording stands",
+    debtCaveat(ford)?.unrecorded === false && cashPosition(ford).label === "Debt under-captured — leverage unknown, not low" && entryFacts(ford).posture === "net position not read (debt under-captured)", cashPosition(ford));
+  const aes = co({ ...base, totalAssets: 50000 * M, interestExpense: 1400 * M });
+  check("over $100M with no debt figure at all: said in the record's figures",
+    cashPosition(aes).label === "Debt unknown, not none" && /^FY2025 interest expense was \$1\.4B and the record holds no debt figure/.test(cashPosition(aes).note), cashPosition(aes));
+  check("the cross-company gate is the US pool's: another pool keeps its per-year reading",
+    roicOfRecord(base, { market: "JP", lines: { ...base, interestExpense: 200 * M }, history: [] }) === roicValue(base));
+
+  // The current position must not read a small bill as debt-free where the guard says unknown.
+  const quarterly = { asOf: "2026-03-31", balance: { cash: 5 * M, currentAssets: 30 * M, currentLiabilities: 20 * M } };
+  const small = co({ ...base, totalAssets: 60 * M, interestExpense: 1.4 * M }, { quarterly });
+  const quiet = co({ ...base, totalAssets: 6000 * M, interestExpense: 1.4 * M }, { quarterly });
+  check("current position: debt stays unknown under a $1.4M bill on $60M of assets, and reads as none on $6B",
+    currentPosition(small)?.totalDebt === null && currentPosition(quiet)?.totalDebt === 0, [currentPosition(small)?.totalDebt, currentPosition(quiet)?.totalDebt]);
 }
 
 // ownerCash: the "recently turned positive, after an earlier loss stretch" narrative requires an
@@ -241,6 +426,25 @@ const funding = capitalHistory({ history: [
 check("funding: cash delta spans cash + short-term investments; long-term portfolio surfaced",
   funding && funding.cashChange === 2 && funding.ltInvestChange === -92 && funding.debtChange === 4,
   funding && { cashChange: funding.cashChange, ltInvestChange: funding.ltInvestChange, debtChange: funding.debtChange });
+
+// quarterPayables keeps the pure trade-payables concept and the combined payables-and-accrued
+// concept apart (Coca-Cola, 2026-12-18: a 10-Q tagging only the combined concept shipped $15.6B as
+// "accounts payable" beside a $6.0B record line).
+const inst = (val, end, form = "10-Q") => ({ val, end, form, filed: end });
+const apFacts = (tags) => ({ facts: { "us-gaap": Object.fromEntries(Object.entries(tags).map(([t, rows]) => [t, { units: { USD: rows } }])) } });
+const combOnly = quarterPayables(apFacts({
+  AccountsPayableCurrent: [inst(5600, "2025-12-31", "10-K")],
+  AccountsPayableAndAccruedLiabilitiesCurrent: [inst(21000, "2025-12-31", "10-K"), inst(15600, "2026-09-30")],
+}), "2026-09-30", "2025-12-31");
+check("quarterPayables: a combined-only quarter is carried as combined, never as accounts payable",
+  combOnly.accountsPayable === null && combOnly.accountsPayableAndAccrued === 15600, combOnly);
+const pureQ = quarterPayables(apFacts({
+  AccountsPayableCurrent: [inst(6100, "2026-09-30")],
+  AccountsPayableAndAccruedLiabilitiesCurrent: [inst(15600, "2026-09-30")],
+}), "2026-09-30", "2025-12-31");
+check("quarterPayables: the pure concept stands when the quarter tags it", pureQ.accountsPayable === 6100 && pureQ.accountsPayableAndAccrued === null, pureQ);
+const noneQ = quarterPayables(apFacts({}), "2026-09-30", "2025-12-31");
+check("quarterPayables: nothing tagged, nothing invented", noneQ.accountsPayable === null && noneQ.accountsPayableAndAccrued === null, noneQ);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

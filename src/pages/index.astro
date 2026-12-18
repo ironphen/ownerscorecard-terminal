@@ -1,7 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import fundamentals from "../data/fundamentals.json";
-import { getCollection } from "astro:content";
 import jpData from "../data/fundamentals.jp.json";
 import adrData from "../data/fundamentals.adr.json";
 import euData from "../data/fundamentals.eu.json";
@@ -25,14 +24,6 @@ const usTickers = (fundamentals.companies || []).map((c) => String(c.ticker || "
 
 const totalCount = usTickers.length + jpCount + adrCount + euCount;
 const totalLabel = totalCount.toLocaleString("en-US");
-
-const articles = (
-  await getCollection("articles", ({ data }) => (import.meta.env.PROD ? !data.draft : true))
-)
-  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
-  .slice(0, 3);
-
-const fmtDate = (d) => d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 
 // Starter examples — names (not tickers) so they resolve regardless of ticker form, and a deliberate
 // spread: a tech compounder, a classic brand, a conglomerate, a retailer, a foreign great.
@@ -171,13 +162,9 @@ const DESCRIPTION =
     {wireFeed.length ? (
       <section class="wire">
         <div class="bandHead">
-          <h2>Fresh from the wire</h2>
+          <h2>Latest filings</h2>
           <a class="all" href="/wire">The full wire →</a>
         </div>
-        <p class="wireLede">
-          The newest filings across the
-          catalog{wire?.asOf ? `, as of ${fmtWireDate(wire.asOf)}` : ""}, the ones reporting results first.
-        </p>
         <ul class="wireList">
           {wireFeed.map((it) => (
             <li class={`wf${isEarnings(it) ? " earn" : ""}${it.grave ? " grave" : ""}`}>
@@ -189,24 +176,6 @@ const DESCRIPTION =
               <span class="wfForm">{it.form}</span>
               <span class="wfDate">{fmtWireDate(it.date)}</span>
               {it.url ? <a class="wfSrc" href={it.url} target="_blank" rel="noopener">filing →</a> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-    ) : null}
-
-    {articles.length ? (
-      <section class="writing">
-        <div class="bandHead">
-          <h2>Latest notes</h2>
-          <a class="all" href="/notes">All notes →</a>
-        </div>
-        <ul class="cards">
-          {articles.map((a) => (
-            <li>
-              <a class="cardTitle" href={`/notes/${a.id}`}>{a.data.title}</a>
-              <p class="dek">{a.data.description}</p>
-              <div class="cardMeta"><span class="sec">{a.data.section}</span> {fmtDate(a.data.date)}</div>
             </li>
           ))}
         </ul>
@@ -266,6 +235,8 @@ const DESCRIPTION =
     .odConf + .odConf { border-top: 1px solid var(--rule); border-top-left-radius: 0; border-top-right-radius: 0; }
     .odConfT { font-family: var(--serif); font-weight: 600; font-size: 15px; }
     .odConfN { font-family: var(--sans); font-size: 11.5px; letter-spacing: 0.02em; color: var(--accent); flex: 0 0 auto; }
+    /* On a phone the note cannot sit beside the title: it took the row and squeezed the title to three lines. */
+    @media (max-width: 520px) { .odConf { flex-direction: column; gap: 2px; } .odConfN { flex: 0 1 auto; } }
     .omniCount { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 9px 14px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
     .omniResults { list-style: none; margin: 0; padding: 4px; max-height: min(60vh, 460px); overflow-y: auto; }
     /* The result rows are created in JavaScript, so they never carry Astro's scope attribute; scope
@@ -279,7 +250,7 @@ const DESCRIPTION =
     .omniResults :global(.resTicker) { font-family: var(--sans); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 11.5px; letter-spacing: 0.03em; color: var(--muted); flex: 0 0 auto; }
     .omniResults :global(.res.is-active .resTicker) { color: var(--accent); }
     .omniResults :global(.resPlace) { font-size: 10.5px; letter-spacing: 0.02em; color: var(--tag-ink); background: var(--tag-bg); border-radius: 3px; padding: 2px 7px; white-space: nowrap; flex: 0 0 auto; }
-    .omniEmpty { font-family: var(--serif); font-style: italic; color: var(--muted); margin: 0; padding: 22px 14px; }
+    .omniEmpty { font-family: var(--sans); color: var(--muted); margin: 0; padding: 22px 14px; }
 
     .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 2px 0; justify-content: center; }
     .chipLbl { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -293,19 +264,9 @@ const DESCRIPTION =
     /* The browse door: one quiet line under the chips, the same weight as the chip label. */
     .browseDoor { max-width: 640px; margin: 14px auto 0; text-align: center; font-size: 13px; color: var(--muted); }
 
-    /* ---- writing band ---- */
-    .writing { margin: 46px 0 0; }
-    .cards { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-    .cards li { border-left: 2px solid var(--rule); padding: 2px 0 2px 14px; }
-    .cardTitle { font-family: var(--serif); font-weight: 600; font-size: 17px; line-height: 1.25; display: block; color: var(--ink); }
-    .cardTitle:hover { color: var(--accent); }
-    .dek { font-size: 13.5px; color: var(--ink-dim); margin: 6px 0 8px; line-height: 1.45; }
-    .cardMeta { font-size: 11.5px; color: var(--muted); letter-spacing: 0.02em; }
-    .cardMeta .sec { text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid var(--rule); padding: 1px 5px; margin-right: 6px; font-size: 10px; }
-
     /* ---- fresh-from-the-wire band ---- */
     .wire { margin: 46px 0 0; }
-    .wireLede { font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--ink-dim); margin: 10px 0 0; max-width: 70ch; line-height: 1.5; }
+    .wireLede { font-family: var(--sans); font-size: 14px; color: var(--ink-dim); margin: 10px 0 0; max-width: 70ch; line-height: 1.5; }
     .wireList { list-style: none; padding: 0; margin: 12px 0 0; }
     .wf { display: flex; align-items: baseline; gap: 10px 12px; flex-wrap: wrap; padding: 9px 0 9px 12px; border-bottom: 1px solid var(--rule); border-left: 2px solid transparent; }
     .wf.earn { border-left-color: var(--accent); }
@@ -323,14 +284,12 @@ const DESCRIPTION =
     .wf.grave { border-left-color: var(--bad); }
     .wf.grave .wfTkr, .wf.grave .wfWhat { color: var(--bad); }
 
-    /* Shared band header (the wire + notes bands). */
+    /* The wire band's header. */
     .bandHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
     .bandHead h2 { margin: 0; }
     .all { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; flex: 0 0 auto; }
 
     @media (max-width: 640px) {
-      .cards { grid-template-columns: 1fr; gap: 14px; }
-      .cards li { border-left: 0; border-top: 1px solid var(--rule); padding: 10px 0 0; }
       .wfCo { flex-basis: 100%; }
     }
   </style>
@@ -592,7 +551,7 @@ const DESCRIPTION =
 
       // "/" focuses the omni box (the catalog page has its own handler for its own boxes).
       document.addEventListener("keydown", (e) => {
-        if (e.key !== "/" ) return;
+        if (e.key !== "/" || document.documentElement.dataset.keys === "off") return;
         const tag = ((document.activeElement || {}).tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea" || tag === "select") return;
         e.preventDefault();

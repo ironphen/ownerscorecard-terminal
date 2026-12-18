@@ -8,9 +8,9 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 const tools = [
   {
     href: "/compare",
-    title: "Weigh one business against another",
+    title: "Compare businesses",
     blurb:
-      "Munger's first question is “compared to what?” Put two to four businesses side by side on the filed record (quality, compounding, survival, stewardship, candor) and on what each one's price would have to assume.",
+      "Two to four businesses side by side on the filed record and on what each price would have to assume.",
   },
 ];
 ---
@@ -18,9 +18,6 @@ const tools = [
 <BaseLayout title="Tools, Owner Scorecard">
   <header class="hero">
     <h1>Tools</h1>
-    <p class="lede">
-      Each applies a single idea to a real company, using figures pulled straight from SEC filings, and shows its work.
-    </p>
   </header>
 
   {tools.length ? (
@@ -33,8 +30,7 @@ const tools = [
       ))}
     </ul>
   ) : (
-    <p class="empty">The first standalone instrument is in development. In the meantime, every
-    company’s <a href="/">Owner’s Scorecard</a> already runs the core checks.</p>
+    <p class="empty">No standalone tools yet.</p>
   )}
 
   <style>

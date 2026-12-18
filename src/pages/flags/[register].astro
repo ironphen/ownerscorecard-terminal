@@ -29,7 +29,7 @@ const capped = allRows.length > CAP;
 // The threshold, stated factually — the same line the shared read in flags.mjs draws, in words.
 const THRESHOLD = {
   "restated-or-weakness":
-    "The trigger is the filing's own concession: prior financials restated, or a material weakness in controls over reporting admitted in so many words. No numeric threshold; the words are the fact. Ordered by what was conceded — both together first, then a restatement, then a weakness — alphabetical within each.",
+    "Fires on the filing's own statement: prior financials restated, or a material weakness in controls over reporting. No numeric threshold. Ordered by what was stated: both first, then a restatement, then a weakness; alphabetical within each.",
   "serial-diluters":
     "Fires when the split-adjusted diluted share count at least doubled across the record, an increase of 100% or more. Above a fifty-fold increase the count changed basis (an IPO restructuring, a share-class conversion) and is withheld rather than listed. Ordered by the size of the increase.",
   "earnings-ahead-of-cash":
@@ -69,11 +69,7 @@ const refreshed = fmtAsOf(dataAsOf);
     ))}
   </ul>
 
-  <p class="foot">
-    From the company's SEC filings and its MD&amp;A, computed the same way as on its page. A fired
-    flag is a fact about the filing, stated with its figure; what it means for the business is
-    read on the company page, where the full panel sits.
-  </p>
+  <p class="foot">From each company's SEC filings and MD&amp;A.</p>
 
   <style>
     .back { margin: 0 0 10px; font-size: 13px; }
@@ -83,11 +79,11 @@ const refreshed = fmtAsOf(dataAsOf);
     .principle { font-family: var(--serif); font-size: 15px; line-height: 1.62; color: var(--ink-soft); margin: 10px 0 0; max-width: 76ch; }
     .test { font-size: 13.5px; line-height: 1.6; color: var(--ink-dim); margin: 12px 0 0; max-width: 76ch; }
     .testLabel { font-family: var(--sans); font-weight: 700; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); margin-right: 9px; }
-    .dateline { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+    .dateline { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
 
     .countBar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); margin: 20px 0 0; padding-bottom: 7px; }
     .total { font-family: var(--sans); font-weight: 700; font-size: 14px; color: var(--ink); }
-    .trunc { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); }
+    .trunc { font-family: var(--sans); font-size: 12.5px; color: var(--muted); }
 
     .rows { list-style: none; padding: 0; margin: 0; }
     .rows li { display: flex; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
@@ -95,6 +91,6 @@ const refreshed = fmtAsOf(dataAsOf);
     .nm { font-family: var(--serif); font-size: 14px; color: var(--ink-soft); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fig { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink-dim); flex: 0 0 auto; text-align: right; max-width: 52%; white-space: normal; }
 
-    .foot { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 20px; padding-top: 12px; max-width: 78ch; line-height: 1.6; }
+    .foot { font-family: var(--sans); font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 20px; padding-top: 12px; max-width: 78ch; line-height: 1.6; }
   </style>
 </BaseLayout>

@@ -19,6 +19,20 @@
 // contexts only (companyfacts' own scope — a context carrying any explicit or typed member is
 // skipped); us-gaap and dei numeric facts in USD, shares or pure units. Anything outside that
 // shape is refused, never guessed at.
+//
+// THE SAME MOVE FOR FOREIGN ANNUAL REPORTS (2026-12-18). The ADR pool reads the same API, and there
+// the lag is not a day. On 2026-12-18 the feed held no `ifrs-full` fact of any form filed after
+// 2026-04-03, across all 371 IFRS registrants in the pool, while every US-GAAP registrant was
+// current to the day. The reports were filed and the feed carried their cover (dei) facts, not their
+// statements; a few IFRS reports filed in December 2025 were missing too (CGI, Arqit, Organigram).
+// 104 ADR records sat at fiscal 2024 although each company had filed fiscal 2025, and every IFRS
+// record would freeze the same way as its next report arrived. ANNUAL_REPORTS below is the scope
+// for that pool: the newest original 20-F, 40-F or 10-K, read when the feed carries no statement
+// fact filed on or after its filing date, in any reporting currency, from the ifrs-full or us-gaap
+// taxonomy, and admitted through the same comparatives gate. No age limit: a report the feed has
+// missed for eight months is exactly the case. An amendment is never read this way (a 20-F/A is
+// often a single exhibit). The quality floor, the quarantine step and the audits then judge the
+// record like any other read.
 
 // Pinned fetch, not the global: newer node builds bundle an undici (6.26+) whose socket teardown
 // asserts the process to death mid-parse (nodejs/undici#5360). npm undici ≥8.6.0 drains the
@@ -42,12 +56,14 @@ async function getText(url, headers) {
 }
 
 // The latest periodic filing in a submissions payload: form, accession, dates, or null.
-export function latestPeriodicFiling(sub) {
+export const PERIODIC_FORMS = ["10-K", "10-Q", "10-K/A", "10-Q/A"];
+export const ANNUAL_REPORTS = ["20-F", "40-F", "10-K"];
+export function latestPeriodicFiling(sub, forms = PERIODIC_FORMS) {
   const r = sub?.filings?.recent;
   if (!r?.form?.length) return null;
   for (let i = 0; i < r.form.length; i++) {
     const form = r.form[i];
-    if (form !== "10-K" && form !== "10-Q" && form !== "10-K/A" && form !== "10-Q/A") continue;
+    if (!forms.includes(form)) continue;
     return {
       form,
       accn: r.accessionNumber[i],
@@ -74,10 +90,27 @@ export function maxPeriodicEnd(facts) {
   return max || null;
 }
 
+// The newest filing date of any statement fact (ifrs-full or us-gaap) companyfacts carries from one
+// of `forms`: how far the API's view of a foreign filer reaches. The cover's dei facts do not count,
+// since the feed has kept those while dropping the statements. "" when it carries none.
+export function lastStatementFiled(facts, forms = ANNUAL_REPORTS) {
+  let last = "";
+  for (const ns of ["ifrs-full", "us-gaap"]) {
+    for (const node of Object.values(facts?.facts?.[ns] || {})) {
+      for (const arr of Object.values(node?.units || {})) {
+        for (const u of arr || []) if (u.form && forms.some((f) => u.form.startsWith(f)) && (u.filed || "") > last) last = u.filed;
+      }
+    }
+  }
+  return last;
+}
+
 // Parse the extracted XBRL instance into companyfacts-shaped fact arrays.
 // Returns { "us-gaap": { Tag: { units: { USD: [facts] } } }, "dei": {...} } plus the document's
-// fiscal focus, or throws on a shape it does not understand.
-export function parseInstance(xml, { form, filed, accn }) {
+// fiscal focus, or throws on a shape it does not understand. With `foreign`, an ifrs-full namespace
+// is read beside us-gaap (either suffices) and a monetary fact may be in any ISO currency, the way
+// companyfacts keys a foreign filer's units (EUR, TWD, CAD…).
+export function parseInstance(xml, { form, filed, accn, foreign = false }) {
   // Namespace prefixes, from the document's own declarations — never assumed.
   const nsToPrefix = {};
   for (const m of xml.matchAll(/xmlns:([A-Za-z0-9_.-]+)="([^"]+)"/g)) nsToPrefix[m[2]] = m[1];
@@ -87,7 +120,9 @@ export function parseInstance(xml, { form, filed, accn }) {
   };
   const gaapP = prefixFor("fasb.org/us-gaap");
   const deiP = prefixFor("xbrl.sec.gov/dei");
-  if (!gaapP) throw new Error("no us-gaap namespace declared");
+  let ifrsP = null;
+  if (foreign) for (const [ns, p] of Object.entries(nsToPrefix)) if (/xbrl\.ifrs\.org\/taxonomy\/[^/]+\/ifrs-full\/?$/.test(ns)) ifrsP = p;
+  if (!gaapP && !ifrsP) throw new Error(foreign ? "no ifrs-full or us-gaap namespace declared" : "no us-gaap namespace declared");
 
   // Contexts: id -> {start, end} (durations) or {end} (instants); dimensioned contexts are
   // dropped, mirroring companyfacts' own scope.
@@ -107,7 +142,8 @@ export function parseInstance(xml, { form, filed, accn }) {
   for (const m of xml.matchAll(/<(?:xbrli:)?unit id="([^"]+)">([\s\S]*?)<\/(?:xbrli:)?unit>/g)) {
     const [, id, body] = m;
     if (/divide/i.test(body)) continue;
-    if (/iso4217:USD/i.test(body)) units[id] = "USD";
+    const ccy = body.match(/iso4217:([A-Z]{3})\b/i);
+    if (ccy && (foreign || ccy[1].toUpperCase() === "USD")) units[id] = ccy[1].toUpperCase();
     else if (/>\s*(?:xbrli:)?shares\s*</i.test(body)) units[id] = "shares";
     else if (/>\s*(?:xbrli:)?pure\s*</i.test(body)) units[id] = "pure";
   }
@@ -124,9 +160,10 @@ export function parseInstance(xml, { form, filed, accn }) {
   // filer may re-tag last year's exact 9,904,000 as this document's rounded 9,900,000 — the same
   // figure at its own printed rounding, which is agreement, not disagreement (Rambus's June-2026
   // 10-Q does exactly this to every comparative).
-  const out = { "us-gaap": {}, dei: {} };
+  const out = { "us-gaap": {}, dei: {}, ...(ifrsP ? { "ifrs-full": {} } : {}) };
   let count = 0;
-  const factRe = new RegExp(`<(${gaapP}${deiP ? `|${deiP}` : ""}):([A-Za-z0-9]+)((?:\\s+[^>]*?)?)>([^<]*)<\\/\\1:\\2>`, "g");
+  const pfx = [gaapP, ifrsP, deiP].filter(Boolean).join("|");
+  const factRe = new RegExp(`<(${pfx}):([A-Za-z0-9]+)((?:\\s+[^>]*?)?)>([^<]*)<\\/\\1:\\2>`, "g");
   for (const m of xml.matchAll(factRe)) {
     const [, prefix, tag, attrs, raw] = m;
     if (/xsi:nil="true"/.test(attrs)) continue;
@@ -140,7 +177,7 @@ export function parseInstance(xml, { form, filed, accn }) {
     if (!/^-?\d+(\.\d+)?$/.test(txt)) continue;
     const decM = attrs.match(/decimals="(-?\d+|INF)"/i);
     const decimals = decM ? (decM[1].toUpperCase() === "INF" ? Infinity : Number(decM[1])) : null;
-    const ns = prefix === gaapP ? "us-gaap" : "dei";
+    const ns = prefix === gaapP ? "us-gaap" : prefix === ifrsP ? "ifrs-full" : "dei";
     const fact = {
       ...(ctx.start ? { start: ctx.start } : {}),
       end: ctx.end,
@@ -173,7 +210,15 @@ export function parseInstance(xml, { form, filed, accn }) {
 // overall (a document that shares almost nothing with the record proves nothing), and no more
 // than a fifth of overlapping tags in disagreement (a filing restating that much of itself is a
 // re-baselining nothing should be read out of early).
-export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeShare = 0.2 } = {}) {
+//
+// `admitRestated` (the foreign annual scope): a tag whose comparatives the filing restates is not
+// held back but taken as restated, its restated comparatives included. For a US filer a held tag
+// waits a day or two for companyfacts to arbitrate; for a foreign report the feed has stopped
+// carrying, nothing would ever arbitrate it and the line would stay empty for good (TSM's cash,
+// Itaú's other assets). The document-level floors still refuse a filing that restates much of
+// itself, and the restated figures enter dated by the filing, so the reader takes them over the
+// feed's older ones exactly as it takes a restatement the feed carries.
+export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeShare = 0.2, admitRestated = false } = {}) {
   const g = facts?.facts;
   if (!g) return { merged: 0, refused: "no companyfacts payload" };
   const key = (u) => `${u.start || ""}|${u.end}`;
@@ -184,7 +229,7 @@ export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeSh
   const overlapTags = new Set();
   const disagreeTags = new Set();
   const examples = [];
-  for (const ns of ["us-gaap", "dei"]) {
+  for (const ns of ["us-gaap", "ifrs-full", "dei"]) {
     for (const [tag, node] of Object.entries(parsed.facts[ns] || {})) {
       const have = g[ns]?.[tag]?.units || {};
       for (const [unit, arr] of Object.entries(node.units)) {
@@ -213,9 +258,10 @@ export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeSh
   }
 
   let merged = 0;
-  for (const ns of ["us-gaap", "dei"]) {
+  for (const ns of ["us-gaap", "ifrs-full", "dei"]) {
     for (const [tag, node] of Object.entries(parsed.facts[ns] || {})) {
-      if (disagreeTags.has(`${ns}:${tag}`)) continue; // the restated tags wait for the API
+      const restated = disagreeTags.has(`${ns}:${tag}`);
+      if (restated && !admitRestated) continue; // the restated tags wait for the API
       g[ns] ||= {};
       const target = (g[ns][tag] ||= { units: {} });
       for (const [unit, arr] of Object.entries(node.units)) {
@@ -230,24 +276,29 @@ export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeSh
           if (!prev || (f._dec ?? -Infinity) > (prev._dec ?? -Infinity)) best.set(k, f);
         }
         const slot = (target.units[unit] ||= []);
-        const existing = new Set(slot.map((u) => key(u)));
+        const existing = new Set(slot.map((u) => (restated ? `${key(u)}|${u.val}` : key(u))));
         for (const f of best.values()) {
-          if (existing.has(key(f))) continue;
+          if (existing.has(restated ? `${key(f)}|${f.val}` : key(f))) continue;
           const { _dec, ...clean } = f; // keep merged facts companyfacts-shaped
           slot.push(clean);
-          existing.add(key(f));
+          existing.add(restated ? `${key(f)}|${f.val}` : key(f));
           merged++;
         }
       }
     }
   }
-  return { merged, overlaps, held: disagreeTags.size ? `${disagreeTags.size} restated tag(s) held back (${examples[0] || ""})` : null };
+  const what = admitRestated ? "taken as restated" : "held back";
+  return { merged, overlaps, held: disagreeTags.size ? `${disagreeTags.size} restated tag(s) ${what} (${examples[0] || ""})` : null };
 }
 
 // The whole move, called per company from the fetch loop: does the latest periodic filing
 // postdate everything companyfacts knows? Then fetch its instance, corroborate, append.
 // Failures warn and return null — a freshness patch must never break the base extraction.
-export async function freshFilingMerge(facts, sub, cik, { headers, warn = () => {}, maxAgeDays = 45 } = {}) {
+//
+// `foreign: true` is the ADR pool's scope (see the header): the newest original annual report, any
+// age, missing when the feed carries no statement fact filed on or after its filing date.
+export async function freshFilingMerge(facts, sub, cik, { headers, warn = () => {}, maxAgeDays = 45, foreign = false, get = getText } = {}) {
+  if (foreign) return foreignAnnualMerge(facts, sub, cik, { headers, warn, get });
   try {
     const filing = latestPeriodicFiling(sub);
     if (!filing || !filing.reportDate) return null;
@@ -258,10 +309,10 @@ export async function freshFilingMerge(facts, sub, cik, { headers, warn = () => 
 
     const accnNoDash = filing.accn.replace(/-/g, "");
     const base = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accnNoDash}`;
-    const idx = JSON.parse(await getText(`${base}/index.json`, headers));
+    const idx = JSON.parse(await get(`${base}/index.json`, headers));
     const inst = (idx?.directory?.item || []).find((it) => /_htm\.xml$/.test(it.name));
     if (!inst) { warn(`fresh filing ${filing.accn}: no extracted XBRL instance in the filing directory`); return null; }
-    const xml = await getText(`${base}/${inst.name}`, headers);
+    const xml = await get(`${base}/${inst.name}`, headers);
     const parsed = parseInstance(xml, { form: filing.form, filed: filing.filed, accn: filing.accn });
     const res = mergeFilingFacts(facts, parsed);
     if (res.refused) { warn(`fresh filing ${filing.accn} refused: ${res.refused}`); return null; }
@@ -271,4 +322,58 @@ export async function freshFilingMerge(facts, sub, cik, { headers, warn = () => 
     warn(`fresh-filing merge failed (${err.message}) — extraction continues on companyfacts alone`);
     return null;
   }
+}
+
+// The original annual reports (20-F, 40-F, 10-K) filed after the last one the feed carries a
+// statement fact from, OLDEST first, at most `max`. Oldest first because each report proves itself
+// on its comparatives: a filer the feed has missed twice (CGI: fiscal 2025 and 2026) has nothing to
+// compare its 2026 report against until its 2025 report is in.
+export function missingAnnualReports(sub, facts, max = 3) {
+  const r = sub?.filings?.recent;
+  if (!r?.form?.length) return [];
+  const since = lastStatementFiled(facts);
+  const out = [];
+  for (let i = 0; i < r.form.length; i++) {
+    if (!ANNUAL_REPORTS.includes(r.form[i]) || !r.accessionNumber?.[i]) continue;
+    if (!since || (r.filingDate?.[i] || "") <= since) break; // the feed has this one and everything before it
+    out.push({ form: r.form[i], accn: r.accessionNumber[i], filed: r.filingDate[i], reportDate: r.reportDate?.[i] || null });
+  }
+  return out.slice(0, max).reverse();
+}
+
+// The instance to read in a filing directory. A 20-F has one `_htm.xml`; a 40-F can carry the cover
+// and the financial statements as separate inline documents, so every candidate (at most three) is
+// parsed and the one with the most facts is the filing's statements.
+async function bestInstance(base, filing, { headers, get }) {
+  const idx = JSON.parse(await get(`${base}/index.json`, headers));
+  const names = (idx?.directory?.item || []).map((it) => it.name).filter((n) => /_htm\.xml$/i.test(n)).slice(0, 3);
+  let best = null;
+  for (const name of names) {
+    let parsed;
+    try { parsed = parseInstance(await get(`${base}/${name}`, headers), { form: filing.form, filed: filing.filed, accn: filing.accn, foreign: true }); }
+    catch { continue; }
+    if (!best || parsed.count > best.count) best = parsed;
+  }
+  return best;
+}
+
+async function foreignAnnualMerge(facts, sub, cik, { headers, warn, get }) {
+  const reports = missingAnnualReports(sub, facts);
+  if (!reports.length) return null;
+  const read = [];
+  for (const filing of reports) {
+    try {
+      const base = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${filing.accn.replace(/-/g, "")}`;
+      const parsed = await bestInstance(base, filing, { headers, get });
+      if (!parsed) { warn(`${filing.form} filed ${filing.filed} (${filing.accn}): no readable XBRL instance in the filing`); break; }
+      const res = mergeFilingFacts(facts, parsed, { admitRestated: true });
+      if (res.refused) { warn(`${filing.form} filed ${filing.filed} (${filing.accn}) not read: ${res.refused}`); break; }
+      if (res.held) warn(`${filing.form} filed ${filing.filed} (${filing.accn}): ${res.held}`);
+      read.push({ ...res, form: filing.form, filed: filing.filed, reportDate: filing.reportDate, accn: filing.accn });
+    } catch (err) {
+      warn(`${filing.form} filed ${filing.filed} (${filing.accn}) could not be read (${err.message}); the record stays on the feed alone`);
+      break; // a later report cannot prove itself without this one
+    }
+  }
+  return read.length ? read : null;
 }

@@ -37,11 +37,8 @@ const refreshed = fmtAsOf(dataAsOf);
     <span class="kicker">Contents</span>
     <h1>The industry chapters</h1>
     <p class="lede">
-      {chapters.length} chapters under {bySector.length} sectors, {total.toLocaleString()} companies
-      in all. A chapter is a reading surface: every member A to Z by ticker, the same four lines
-      each, withheld and flagged records in their alphabetical place. No sorting, no filters, no
-      rank. The same shelves as sortable comparative tables live at <a href="/groupings">the
-      groupings</a>.
+      {chapters.length} chapters under {bySector.length} sectors, {total.toLocaleString()} companies.
+      The same industries as sortable tables: <a href="/groupings">the groupings</a>.
     </p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
   </header>
@@ -73,10 +70,6 @@ const refreshed = fmtAsOf(dataAsOf);
     </section>
   ) : null}
 
-  <p class="foot">
-    Chapters are alphabetical within each sector head; the count beside each is its membership
-    across every pool. The heads link each sector's own comparative table.
-  </p>
 
   <style>
     .hero { margin: 26px 0 8px; }

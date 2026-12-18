@@ -4,7 +4,7 @@ import adrFundamentals from "../data/fundamentals.adr.json";
 import jpFundamentals from "../data/fundamentals.jp.json";
 import euFundamentals from "../data/fundamentals.eu.json";
 import { classify } from "../lib/archetype.mjs";
-import { fmtMoney, topLineRevenue } from "../lib/fundamentals.mjs";
+import { fmtMoney, topLineRevenue, ownerEarningsBasis } from "../lib/fundamentals.mjs";
 import { financialKind } from "../lib/archetype.mjs";
 import { selectPeers, peerStat, REIT_SUBSECTOR_LABELS } from "../lib/peers.mjs";
 import { peerColumnsFor, lensKeyFor } from "../lib/peerLenses.mjs";
@@ -152,8 +152,17 @@ const COLS = RAW_COLS.filter((col) =>
 // rather than a lone number. peerStat needs three readings (the company plus two peers); a thinner group
 // simply shows no median line.
 const subjectRow = rows.find((r) => r.c.ticker === company.ticker);
+// ONE FOOTING PER MEDIAN. The owner-earnings margin is after stock comp; a member whose record
+// carries no stock comp line for its latest fiscal year is read before it (ownerEarningsBasis). Its
+// cell is marked, and the group median for that column counts only the members read on the same
+// footing as the company the page is about, so the line a figure is set against never mixes the two.
+const oeAfter = (c) => ownerEarningsBasis(c).after;
+const subjAfter = oeAfter(company);
+const offFooting = (r, col) => col.key === "oeMargin" && oeAfter(r.c) !== subjAfter;
+const bscMark = (r, col) => (col.key === "oeMargin" && !oeAfter(r.c) && val(r.m, col.key) != null ? ownerEarningsBasis(r.c).gap : null);
 const dist = {};
-for (const col of COLS) dist[col.key] = peerStat(rows.map((r) => val(r.m, col.key)), subjectRow ? val(subjectRow.m, col.key) : null);
+for (const col of COLS) dist[col.key] = peerStat(rows.map((r) => (offFooting(r, col) ? null : val(r.m, col.key))), subjectRow ? val(subjectRow.m, col.key) : null);
+const anyBsc = rows.some((r) => COLS.some((col) => bscMark(r, col) != null));
 const anyMed = COLS.some((col) => dist[col.key]);
 // Whether the table needs to explain its year marks at all: most benches carry none.
 const anyShort = rows.some((r) => COLS.some((col) => mark(r.m, col.key) != null));
@@ -200,18 +209,14 @@ const intro =
     <h3 class="secTitle pHead">Peers</h3>
     <p class="pNote">
       {consolidatedIn ? (
-        <>{company.name} is a separately listed vehicle whose results are consolidated inside
-        another filer's own accounts &mdash; the assets and earnings behind this ticker are already
-        counted, whole, in that company's figures. A comparative table lines whole businesses up
-        against one another, so seating both rows would count the same dollars twice.</>
+        <>{company.name} is a separately listed vehicle whose results are consolidated in
+        another filer's accounts, so it is not seated in a peer table.</>
       ) : (
-        <>{company.name} is listed here as a claim on a business rather than as the business itself &mdash;
-        a preferred series, a bond or a warrant, filed under the same registrant as the common stock.
-        A comparative table lines businesses up against one another, so there is none here.</>
+        <>{company.name} is a claim on a business (a preferred series, a bond or a warrant filed
+        under the same registrant as the common stock), so there is no peer table.</>
       )}
       {parent ? (
-        <> The business behind it is <a href={`/c/${parentTicker}`}>{parent.name} ({parentTicker})</a>,
-        where the record, the scorecard and the peer bench are.</>
+        <> The business behind it is <a href={`/c/${parentTicker}`}>{parent.name} ({parentTicker})</a>.</>
       ) : null}
     </p>
   </section>
@@ -231,8 +236,9 @@ const intro =
         through the cycle and the desks' intensities at the latest year, matching their /groupings
         columns exactly so a concept can never give two figures again. */}
     <p class="pNote">{intro}{" "}Each column names the period it is read over{anyShort ? <>, and a
-      median resting on fewer than three years carries that count beside it</> : null}; the <b>group
-      median</b> at the foot is the line to read each figure against.</p>
+      median resting on fewer than three years carries that count beside it</> : null}.{anyBsc ? (subjAfter
+        ? " An owner-earnings margin marked before stock comp has no stock comp line on record; it is left out of that column's group median."
+        : " This company's owner-earnings margin is before stock comp (no stock comp line on record), so that column's group median counts only the peers read the same way.") : null}</p>
     <div class="wrap">
       <table>
         <thead>
@@ -249,11 +255,11 @@ const intro =
               <th class="tl"><a href={`/c/${c.ticker}`}>{c.ticker}</a><span class="nm">{c.name}</span></th>
               <td>{rev}</td>
               {COLS.map((col) => {
-                const v = val(m, col.key), y = mark(m, col.key);
+                const v = val(m, col.key), y = mark(m, col.key), b = bscMark({ c, m }, col);
                 return (
                   <td>{cell(v, col)}{v != null && y != null ? (
                     <span class="shrt" title={`read on ${y} year${y === 1 ? "" : "s"} of the record`}>{y}y</span>
-                  ) : null}</td>
+                  ) : null}{b ? <span class="bsc" title={b}>before stock comp</span> : null}</td>
                 );
               })}
             </tr>
@@ -276,7 +282,7 @@ const intro =
 <style>
   .peers { margin: 22px 0; }
   .pHead { border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; display: block; }
-  .pNote { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--muted); margin: 9px 0 6px; }
+  .pNote { font-family: var(--sans); font-size: 13px; color: var(--muted); margin: 9px 0 6px; }
   .wrap { overflow-x: auto; overscroll-behavior-x: contain; }
   /* border-collapse: separate, because collapsed borders don't travel with sticky cells — the
      groupings tables' lesson, inherited with their frozen identity column (UX survey item 17):
@@ -310,6 +316,8 @@ const intro =
      supports and is printed; the count says so, quietly, so the figure is never mistaken for a
      normalized level. */
   .shrt { font-size: 10px; color: var(--muted); margin-left: 4px; vertical-align: 2px; }
+  /* A margin read before stock comp, on its own line under the figure. */
+  .bsc { display: block; font-size: 10px; color: var(--muted); margin-top: 1px; }
 
   /* The record table's own narrow step (UX survey item 17): tighter type, and the long company
      name leaves the frozen identity cell so it stays a ticker's width — the same hide the sticky

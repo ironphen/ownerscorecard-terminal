@@ -2,7 +2,6 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import fundamentals from "../../data/fundamentals.json";
 import proxyComp from "../../data/proxyComp.json";
-import voteResults from "../../data/voteResults.json";
 import Scorecard from "../../components/Scorecard.astro";
 import Portrait from "../../components/Portrait.astro";
 import TenYear from "../../components/TenYear.astro";
@@ -27,6 +26,10 @@ import LeaseObligations from "../../components/LeaseObligations.astro";
 import Acquisitions from "../../components/Acquisitions.astro";
 import FollowButton from "../../components/FollowButton.astro";
 import Cite from "../../components/Cite.astro";
+import TearSheet from "../../components/TearSheet.astro";
+import PriceBar from "../../components/PriceBar.astro";
+import { currencySymbol } from "../../lib/fundamentals.mjs";
+import { compareKeyOf } from "../../lib/compareKey.mjs";
 import language from "../../data/language.json";
 import segmentsData from "../../data/segments.json";
 import { classify } from "../../lib/archetype.mjs";
@@ -40,7 +43,6 @@ import jpFundamentals from "../../data/fundamentals.jp.json";
 import euFundamentals from "../../data/fundamentals.eu.json";
 import { manualOrder, manualHref } from "../../lib/manual.mjs";
 import { industryOrder, chapterMemberHref } from "../../lib/chapters.mjs";
-import { getCollection } from "astro:content";
 import { ORG, SITE_URL, companyDataset, corporationNode, breadcrumbList } from "../../lib/seo.mjs";
 import { dataAsOf } from "../../lib/freshness.mjs";
 import adrRatios from "../../data/adrRatios.json";
@@ -53,14 +55,8 @@ import { perfLine, perfNote } from "../../lib/wirePerf.mjs";
 // merged for path generation (inline below, since getStaticPaths runs isolated from the frontmatter
 // body) and for the lookup.
 export async function getStaticPaths() {
-  const articles = await getCollection("articles", ({ data }) =>
-    import.meta.env.PROD ? !data.draft : true
-  );
   const companies = [...(fundamentals.companies || []), ...(adrFundamentals.companies || [])];
-  const tickers = new Set([
-    ...companies.map((c) => String(c.ticker || "").toUpperCase()),
-    ...articles.flatMap((a) => a.data.tickers.map((t) => t.toUpperCase())),
-  ]);
+  const tickers = new Set(companies.map((c) => String(c.ticker || "").toUpperCase()));
   tickers.delete("");
   return Array.from(tickers).map((ticker) => ({ params: { ticker } }));
 }
@@ -89,13 +85,6 @@ const PEER_UNIVERSE = [
   ...(euFundamentals.companies || []),
 ];
 const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis: "model" };
-
-const related = (
-  await getCollection("articles", ({ data }) =>
-    (import.meta.env.PROD ? !data.draft : true) &&
-    data.tickers.some((t) => t.toUpperCase() === ticker)
-  )
-).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
 
 const name = fund?.name || "";
 const cls = fund ? classify(fund) : null;
@@ -143,7 +132,7 @@ const wireDayHref = recentFiling?.date && Object.keys(wireDayFiles).some((p) => 
 
 // This company's place in the Manual (docs/discovery-design.md feature 2): the previous and next
 // ticker in its own volume, so a reader can proceed page to page the way the manuals were read.
-// Same memoized order the manual pages render; article-only tickers have no entry and no links.
+// Same memoized order the manual pages render.
 const man = manualOrder(fundamentals.companies || [], adrFundamentals.companies || [], jpFundamentals.companies || []);
 const manEntry = fund ? man.neighbors[`us:${ticker}`] || man.neighbors[`adr:${ticker}`] || null : null;
 const manPlace = manEntry ? manualHref(manEntry.volKey, ticker) : null;
@@ -212,12 +201,8 @@ const ogImage = fund && ogImages.tickers.includes(ticker) ? `/og/${ticker}.png` 
 const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glance.` : undefined;
 ---
 
-<BaseLayout title={`${ticker}, Owner Scorecard`} description={pageDescription} jsonLd={pageJsonLd} ogImage={ogImage} ogImageAlt={ogImageAlt}>
+<BaseLayout title={`${ticker}, Owner Scorecard`} description={pageDescription} jsonLd={pageJsonLd} ogImage={ogImage} ogImageAlt={ogImageAlt} wide={!!fund} rail={!!fund}>
   <p class="back">
-    {/* 2026-07-26 (UX audit, docs/ux-audit-findings.md): this pointed at "/", which is the day's
-        front page and lists no companies beyond the day's filers. The page that IS all companies
-        is /catalog, so the label now matches the destination. */}
-    <a href="/catalog">← All companies</a>
     {manEntry ? (
       <span class="manNav">
         {manEntry.prev ? <a href={`/c/${manEntry.prev}`}>← {manEntry.prev}</a> : null}
@@ -238,38 +223,45 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
     ) : null}
   </p>
 
+  {/* The tear sheet: identity on one line, the vital signs, then ten years of the filed lines.
+      The description follows the figures rather than leading them. */}
   <header class="hero" id="top">
-    <h1>{ticker}{name ? `, ${name}` : ""}</h1>
-    {cls ? (
-      <div class="ident">
-        {chapterHref ? (
-          <a class="ichip" href={chapterHref} title={`The ${cls.industry.label} chapter`}>{cls.industry.label}</a>
-        ) : (
-          <span class="ichip">{cls.industry.label}</span>
-        )}
-        <span class="model">{cls.sector.adj}</span>
-        {cls.overlays.map((o) => <span class="ov">{o.label}</span>)}
-      </div>
-    ) : null}
-    {bizLine ? <p class="lede">{bizLine}</p> : null}
-    {brief.length ? <div class="leadMore">{brief.map((s) => <p>{s}</p>)}</div> : null}
+    <div class="idLine">
+      <h1><span class="idTk">{ticker}</span>{name ? <span class="idNm">{name}</span> : null}</h1>
+      {cls ? (
+        <span class="ident">
+          {chapterHref ? (
+            <a class="ichip" href={chapterHref} title={`The ${cls.industry.label} chapter`}>{cls.industry.label}</a>
+          ) : (
+            <span class="ichip">{cls.industry.label}</span>
+          )}
+          <span class="model">{cls.sector.adj}</span>
+          {cls.overlays.map((o) => <span class="ov">{o.label}</span>)}
+        </span>
+      ) : null}
+      {fund ? (
+        <span class="idActs">
+          <button class="cmpAdd" type="button" data-compare-add={compareKeyOf(fund)} data-compare-label={ticker} title="Add to compare  ( c )">+ Compare</button>
+          <FollowButton ticker={ticker} />
+        </span>
+      ) : null}
+    </div>
     {fund ? (
       <div class="meta">
-        Latest annual: FY{fund.fy} {fund.form}
+        FY{fund.fy} {fund.form}
         {fund.market === "ADR" ? (
           <span class="adrBasisMeta">
             {fund.currency && fund.currency !== "USD" ? ` · figures as filed, in ${fund.currency}` : ""}
             {((r) => (r?.basis === "ads" && r.ratio ? ` · 1 ADS = ${r.ratio} ordinary share${r.ratio === 1 ? "" : "s"}` : r?.basis === "direct" ? " · US listing is the ordinary share" : ""))(adrRatios?.companies?.[ticker])}
           </span>
         ) : null}
-        <FollowButton ticker={ticker} />
       </div>
     ) : null}
-    {!fund && related.length ? <p class="lede">Not yet in the catalog. The Notes below discuss it.</p> : null}
-    {fund && related.length ? (
-      <p class="noteFlag">
-        Read in Notes: <a href={`/notes/${related[0].id}`}>{related[0].data.title}</a>, {fmtDate(related[0].data.date)}
-      </p>
+    {fund ? <div id="sec-snapshot" class="sec" data-label="Vital signs"><Portrait company={fund} /></div> : null}
+    {fund ? <div id="sec-lines" class="sec" data-label="Ten-year lines"><TearSheet company={fund} /></div> : null}
+    {bizLine ? <p class="lede">{bizLine}</p> : null}
+    {brief.length ? (
+      <details class="leadWrap"><summary>From the filing</summary><div class="leadMore">{brief.map((s) => <p>{s}</p>)}</div></details>
     ) : null}
   </header>
 
@@ -283,7 +275,6 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
         { href: "#act-record", label: "The record" },
         { href: "#act-quality", label: "Quality" },
         { href: "#act-price", label: "Price" },
-        ...(related.length ? [{ href: "#sec-writing", label: "Notes" }] : []),
       ]}
     />
   ) : null}
@@ -291,7 +282,6 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
   {fund ? (
     <section id="act-what" class="actGroup">
       <ActHeader n="I" title="The business" lede="What it sells, where the money comes from, the kind of company it is." />
-      <div id="sec-snapshot" class="sec"><Portrait company={fund} /></div>
       <div id="sec-business" class="sec"><BusinessRead company={fund} /></div>
       <div id="sec-mix" class="sec"><Segments company={fund} /></div>
     </section>
@@ -329,9 +319,7 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
           everything says nothing.
           KEPT, against the audit's recommendation: CapitalAllocation, which the audit grouped with
           them. It is not a redrawing — it carries the average price paid for stock across the
-          record, which appears nowhere in the table — and a published note cites it as evidence
-          (the-moat-and-the-multiple links /c/ADBE#sec-capalloc for Adobe's $357.36 average).
-          Cutting it would have broken a live argument in the ledger.
+          record, which appears nowhere in the table.
           OwnerEarningsBridge stays for the same reason: it shows the derivation line by line. */}
       {!isFin ? <div id="sec-capalloc" class="sec"><CapitalAllocation company={fund} /></div> : null}
       {!isFin ? <div id="sec-bridge" class="sec"><OwnerEarningsBridge company={fund} /></div> : null}
@@ -374,29 +362,13 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
   {fund ? (
     <section id="act-price" class="actGroup">
       <ActHeader n="IV" title="The price" lede="What a price has to assume." />
-      <div id="sec-price" class="sec"><Valuation company={fund} /><CompareLink company={fund} />
-        {voteResults.companies?.[ticker] ? (
-          <p class="ownersLink"><a href={`/owners/${ticker}`}>The owners of {ticker}: the meeting and the votes →</a></p>
-        ) : null}
-      </div>
+      <div id="sec-price" class="sec"><Valuation company={fund} /><CompareLink company={fund} /></div>
     </section>
   ) : null}
 
-  {related.length ? (
-    <section id="sec-writing" class="sec">
-      <h2>Notes</h2>
-      <ul class="history">
-        {related.map((a) => (
-          <li>
-            <span class="hDate">{fmtDate(a.data.date)}</span>
-            <span class="hLinks"><a href={`/notes/${a.id}`}>{a.data.title}</a></span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  ) : null}
+  {!fund ? <p>Nothing here for {ticker} yet.</p> : null}
 
-  {!fund && !related.length ? <p>Nothing here for {ticker} yet.</p> : null}
+  {fund ? <PriceBar ticker={ticker} symbol={currencySymbol(fund.currency || "USD")} /> : null}
 
   {fund ? (
     <Cite citation={`Owner Scorecard, "${name} (${ticker}), the owner's record," ${new URL(Astro.url.pathname, Astro.site).href.replace(/\/$/, "")}${dataAsOf ? `, data as of ${dataAsOf}` : ""}.`} />
@@ -423,8 +395,6 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
   ) : null}
 
   <style>
-    .ownersLink { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); }
-    .ownersLink a { font-family: var(--sans); font-weight: 600; font-size: 14px; }
     .back { margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
     .manNav { display: inline-flex; gap: 12px; align-items: baseline; font-size: 12.5px; }
     .manNav a { font-family: var(--sans); font-weight: 600; }
@@ -433,21 +403,19 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
     .manFoot { display: flex; gap: 14px; align-items: baseline; justify-content: center; font-size: 12.5px; border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 12px; flex-wrap: wrap; }
     .manFoot a { font-family: var(--sans); font-weight: 600; }
     .indFoot { border-top: 0; margin-top: 6px; padding-top: 0; }
-    .hero h1 { margin: 0; }
-    .ident { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+    .ident { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
     .ichip { font-family: var(--sans); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--rule-strong); padding: 2px 8px; }
     a.ichip { text-decoration: none; }
     a.ichip:hover { color: var(--accent); border-color: var(--accent); }
     .model { font-family: var(--sans); font-size: 11.5px; letter-spacing: 0.03em; color: var(--muted); }
     .ident .ov { font-family: var(--sans); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--warn); border: 1px solid var(--warn); padding: 1px 6px; }
-    .lede { font-family: var(--serif); font-size: clamp(16px, 2.4vw, 19px); line-height: 1.5; color: var(--ink-soft); margin: 12px 0 0; max-width: 70ch; }
+    .lede { font-size: 14.5px; line-height: 1.5; color: var(--ink-dim); margin: 14px 0 0; max-width: 88ch; }
     /* The "in brief" continuation: the company's own follow-on sentences, set quieter than the lede
        so the one-line characterization still leads. */
-    .leadMore { margin: 8px 0 0; max-width: 72ch; }
-    .leadMore p { font-family: var(--serif); font-size: 14.5px; line-height: 1.55; color: var(--muted); margin: 6px 0 0; }
-    .meta { color: var(--ink-dim); font-size: 13px; margin-top: 8px; }
-    .noteFlag { font-family: var(--serif); font-size: 14.5px; color: var(--ink-soft); margin: 10px 0 0; }
-    .noteFlag a { font-weight: 600; }
+    .leadWrap { margin: 6px 0 0; max-width: 88ch; }
+    .leadWrap summary { font-size: 12.5px; color: var(--muted); cursor: pointer; }
+    .leadMore p { font-size: 13.5px; line-height: 1.55; color: var(--muted); margin: 6px 0 0; }
+    .meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
 
 
     /* The sticky company bar lives in SectionBar.astro (extracted 2026-07-31, UX survey item
@@ -458,12 +426,6 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
        keep the divider the component draws. */
     .actGroup:first-of-type :global(.actHead) { margin-top: 14px; }
 
-    h2 { border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-top: 24px; }
-    .history { list-style: none; padding-left: 0; margin: 0; }
-    .history li { padding: 10px 0; display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); }
-    .hDate { color: var(--muted); flex: 0 0 auto; }
-    .hLinks { flex: 1 1 auto; text-align: right; }
-
     /* The freshest filing, sitting above the ten-year record it cannot yet be part of. A quiet card,
        not a callout: the record is the point, this is the note that a quarter has since been filed. */
     .recent { border: 1px solid var(--rule-strong); border-left: 3px solid var(--accent); padding: 12px 14px; margin: 4px 0 22px; }
@@ -473,7 +435,7 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
     .recentWhen { font-size: 12.5px; color: var(--muted); }
     .recentSrc { font-family: var(--sans); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; margin-left: auto; flex: 0 0 auto; }
     .recentLine { font-family: var(--serif); font-size: 15px; line-height: 1.5; color: var(--ink); margin: 9px 0 0; }
-    .recentQuote { font-family: var(--serif); font-style: italic; font-size: 14px; line-height: 1.6; color: var(--ink-dim); margin: 8px 0 0; max-width: 72ch; }
+    .recentQuote { font-family: var(--sans); font-size: 14px; line-height: 1.6; color: var(--ink-dim); margin: 8px 0 0; max-width: 72ch; }
     .recentNote { font-size: 11.5px; color: var(--muted); margin: 8px 0 0; }
     @media (max-width: 560px) { .recentSrc { margin-left: 0; } }
   </style>

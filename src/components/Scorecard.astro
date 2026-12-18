@@ -1,6 +1,6 @@
 ---
 import fundamentals from "../data/fundamentals.json";
-import { buildScorecard, TONE_COLOR, roicValue, ownerEarningsMargin, operatingMargin, earningsQuality, earningsQualityReconciliation, forensicScreen } from "../lib/fundamentals.mjs";
+import { buildScorecard, TONE_COLOR, roicOfRecord, ownerEarningsMargin, ownerEarningsBasis, operatingMargin, earningsQuality, earningsQualityReconciliation, forensicScreen } from "../lib/fundamentals.mjs";
 import { selectPeers, peerMedian } from "../lib/peers.mjs";
 import { buildFinancialScorecard, returnOnEquity, returnOnTangibleEquity, efficiencyRatio } from "../lib/financials.mjs";
 import { buildReitScorecard, cashPayout, debtToAssets, ebitdaCoverage } from "../lib/reits.mjs";
@@ -181,6 +181,9 @@ const reitRead = (() => {
 const mcMlr = fk === "managedCare"
   ? mlrTrendTie(company, language?.companies?.[company.ticker]?.mlrTrend || null)
   : null;
+// Colour marks a flag, not a verdict: a figure is tinted only when its read is a caution or
+// a miss; a favourable read stays in ink, and the read's wording is never tinted.
+const flagColor = (t) => (t === "warn" || t === "bad" ? TONE_COLOR[t] : "var(--ink)");
 const toneWord = (t) => (t === "favorable" ? "favorable" : "unfavorable");
 const ckTrim = (s) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > 260 ? s.slice(0, 260).replace(/\s+\S*$/, "") + "…" : s; };
 const graham = company.market !== "JP" && !isFin ? grahamTests(company) : null;
@@ -201,8 +204,13 @@ const peerCtx = (() => {
   const pctFmt = (m) => `${(m * 100).toFixed(0)}%`;
   const add = (title, fn, fmt = pctFmt) => { const m = peerMedian(peers, fn); if (m != null) ctx[title] = `Industry peers: median ${fmt(m)}`; };
   if (!isFin) {
-    add("Return on invested capital", (L) => roicValue(L));
-    add("Owner-earnings margin", (L, c) => ownerEarningsMargin(L, c));
+    add("Return on invested capital", (L, c) => roicOfRecord(L, c));
+    // One footing per median: the margin is set against the peers read the same way this company
+    // is (after stock comp, or before it where the record carries no stock comp line), never a
+    // blend of the two. Too few peers on that footing and the line is withheld, like any other.
+    const oeFoot = ownerEarningsBasis(company).after;
+    const oeM = peerMedian(peers.filter((p) => ownerEarningsBasis(p).after === oeFoot), (L, c) => ownerEarningsMargin(L, c));
+    if (oeM != null) ctx["Owner-earnings margin"] = `Industry peers${oeFoot ? "" : ", before stock comp"}: median ${pctFmt(oeM)}`;
   } else if (fk === "reit") {
     // A REIT's peers are now its property subsector (net-lease beside net-lease), so the payout,
     // leverage and coverage read against a like property model — not a grab-bag of "real estate".
@@ -311,7 +319,7 @@ const enrich = (sec) => ({
     <div class="cockroach">
       {cockroach.materialWeakness ? <div class="ck"><span class="ckLabel">Material weakness in financial controls</span><blockquote class="ckq">“{ckTrim(cockroach.materialWeakness)}”</blockquote></div> : null}
       {cockroach.restatement ? <div class="ck"><span class="ckLabel">Restated past financials</span><blockquote class="ckq">“{ckTrim(cockroach.restatement)}”</blockquote></div> : null}
-      <p class="ckNote">The figures below are only as sound as the controls that produced them.{company.sourceUrl ? <> <a href={company.sourceUrl} target="_blank" rel="noopener">read the note →</a></> : null}</p>
+      {company.sourceUrl ? <p class="ckNote"><a href={company.sourceUrl} target="_blank" rel="noopener">read the note →</a></p> : null}
     </div>
   ) : null}
 
@@ -330,9 +338,9 @@ const enrich = (sec) => ({
           <li>
             <div class="row">
               <span class="title">{c.concept ? <Term id={c.concept}>{c.title}</Term> : c.href ? <a href={c.href}>{c.title}</a> : c.title}</span>
-              <span class="value" style={`color:${TONE_COLOR[c.tone]}`}>{c.value}</span>
+              <span class="value" style={`color:${flagColor(c.tone)}`}>{c.value}</span>
             </div>
-            <div class="label" style={`color:${TONE_COLOR[c.tone]}`}>{c.label}</div>
+            <div class="label">{c.label}</div>
             {c.formula ? <div class="formula">{c.formula}</div> : null}
             {c.peer ? <div class="peer">{c.peer}</div> : null}
             {c.lang ? <p class="langTie" style={`border-color:${TONE_COLOR[c.langTone]}`}><span class="langMark" style={`color:${TONE_COLOR[c.langTone]}`}>In the filing’s words</span> {c.lang}</p> : null}
@@ -375,7 +383,7 @@ const enrich = (sec) => ({
                   </div>
                 ))}
                 {c.reitSp.spreadsWithheld.map((w) => (
-                  <p class="swWithheld">A re-leasing sentence was withheld: {w.reason} (stated {w.stated}, computed {w.computed}). Neither figure is quoted as the fact — read the filing linked above.</p>
+                  <p class="swWithheld">A re-leasing sentence was withheld: {w.reason} (stated {w.stated}, computed {w.computed}).</p>
                 ))}
               </div>
             ) : null}
@@ -416,7 +424,7 @@ const enrich = (sec) => ({
                 <span class="devCheck">✓ {c.dev.check === "dollar" ? (c.dev.gapPct >= 0.5 ? `the narrated ${c.dev.narrated} sits ${c.dev.gapPct.toFixed(1)}% from the filed figure` : `the narrated ${c.dev.narrated} ties the filed figure`) : "direction matches the filed record"} · the words are the company’s</span>
               </div>
             )) : null}
-            <details class="why"><summary>What this means</summary><p class="note">{c.note}</p></details>
+            {c.note ? <details class="why"><summary>Note</summary><p class="note">{c.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -442,7 +450,7 @@ const enrich = (sec) => ({
   {graham ? (
     <div class="section">
       <h4 class="secHead">Graham’s defensive tests{graham.testable ? ` · ${graham.passes} of ${graham.testable} met` : ""}</h4>
-      <p class="durNote">Graham’s numerical criteria for the defensive investor (<em>The Intelligent Investor</em>, ch. 14), run on the filings. A floor of safety, not a buy signal; many fine modern businesses fail his strictest liquidity rules by design.</p>
+      <p class="durNote">Graham’s criteria for the defensive investor (<em>The Intelligent Investor</em>, ch. 14), run on the filings.</p>
       <ul class="report">
         {graham.tests.map((t) => (
           <li>
@@ -451,7 +459,7 @@ const enrich = (sec) => ({
               <span class="gbadge" style={`color:${TONE_COLOR[GTONE[t.status]]}; border-color:${TONE_COLOR[GTONE[t.status]]}`}>{GLABEL[t.status]}</span>
             </div>
             <div class="gcrit">{t.criterion} · <b>{t.value}</b></div>
-            <details class="why"><summary>What this means</summary><p class="factNote">{t.note}</p></details>
+            {t.note ? <details class="why"><summary>Note</summary><p class="factNote">{t.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -467,10 +475,10 @@ const enrich = (sec) => ({
           <li>
             <div class="factRow">
               <span class="factLabel">{ft.label}</span>
-              <span class="factValue" style={`color:${TONE_COLOR[ft.tone]}`}>{ft.value}</span>
+              <span class="factValue" style={`color:${flagColor(ft.tone)}`}>{ft.value}</span>
             </div>
             {ft.lang ? <p class="langTie" style={`border-color:${TONE_COLOR[ft.langTone]}`}><span class="langMark" style={`color:${TONE_COLOR[ft.langTone]}`}>In the filing’s words</span> {ft.lang}</p> : null}
-            <details class="why"><summary>What this means</summary><p class="factNote">{ft.note}</p></details>
+            {ft.note ? <details class="why"><summary>Note</summary><p class="factNote">{ft.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -537,7 +545,7 @@ const enrich = (sec) => ({
   .why[open] > summary { margin-bottom: 3px; }
   .why > .note, .why > .factNote { margin-top: 0; }
 
-  .durNote { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 6px; }
+  .durNote { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 6px; }
   .report { list-style: none; padding: 0; margin: 0; }
   .report li { padding: 11px 0; border-bottom: 1px solid var(--rule); }
   .factRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -575,7 +583,7 @@ const enrich = (sec) => ({
   .gcrit { font-size: 13px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
   .gcrit b { color: var(--ink); font-weight: 700; }
 
-  .foot { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 11px; }
+  .foot { font-family: var(--sans); font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 11px; }
 
   /* On a phone a long descriptive value (a margin trajectory like "28% (FY2016) → 32%
      (FY2025)") can't sit beside its label without pushing the page wide, so the row wraps and

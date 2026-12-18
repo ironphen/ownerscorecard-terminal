@@ -49,9 +49,8 @@ const kindLabel = (k) => (k === "granted" ? "granted by the commission" : "reque
       </div>
     </div>
     <p class="intro">
-      A regulated utility does not set its own price. It asks a commission for one, case by case, and the commission
-      grants some part of it. Below are the proceedings this filing puts on the record, quoted verbatim, largest
-      dollars first. Nothing here is computed; every figure is the filer&rsquo;s own sentence.
+      The rate proceedings this filing puts on the record, quoted verbatim, largest dollars first. Nothing here is
+      computed.
     </p>
 
     {cases.length ? (
@@ -84,13 +83,10 @@ const kindLabel = (k) => (k === "granted" ? "granted by the commission" : "reque
     ) : null}
 
     <p class="foot">
-      Sentences from the Regulatory Matters and Pending Proceedings disclosures and the MD&amp;A of the latest 10-K,
-      largest dollars first, at most six. &ldquo;Granted&rdquo; marks a sentence in which the commission itself is the
-      subject of the approving verb; everything else renders as a request, never as a decided outcome. A return on
-      equity is shown only where the filer states one between 8 and 13 percent &mdash; the same figure in these
-      filings also carries equity ratios and fair-value returns, and a number that must be interpreted before it can
-      be believed is not shown at all. Nothing here says whether a case is still pending: filings state timings that
-      are already past by the time they are read.
+      From the Regulatory Matters and Pending Proceedings disclosures and the MD&amp;A of the latest 10-K, at most six
+      sentences. &ldquo;Granted&rdquo; marks a sentence in which the commission is the subject of the approving verb;
+      everything else is shown as a request. A return on equity is shown only where the filer states one between 8
+      and 13 percent. Nothing here says whether a case is still pending.
     </p>
   </section>
 ) : null}
@@ -102,7 +98,7 @@ const kindLabel = (k) => (k === "granted" ? "granted by the commission" : "reque
   .hmeta { display: inline-flex; align-items: baseline; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
   .asof { font-size: 11.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); flex: 0 0 auto; }
   .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .intro { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
+  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
 
   .rows { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 16px; }
   .row { border-left: 2px solid var(--rule-strong); padding: 2px 0 2px 12px; }
@@ -116,10 +112,10 @@ const kindLabel = (k) => (k === "granted" ? "granted by the commission" : "reque
   .role { font-family: var(--sans); font-size: 9.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
   .fig { font-family: var(--sans); font-size: 12.5px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .q { font-family: var(--serif); font-style: italic; font-size: 14px; line-height: 1.6; color: var(--ink-soft); margin: 7px 0 0; max-width: 78ch; }
+  .q { font-family: var(--sans); font-size: 14px; line-height: 1.6; color: var(--ink-soft); margin: 7px 0 0; max-width: 78ch; }
 
   .withheld { margin: 16px 0 0; border-left: 2px solid var(--rule-strong); padding: 2px 0 2px 12px; }
   .lab { font-family: var(--sans); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin: 0; }
 
-  .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
+  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
 </style>

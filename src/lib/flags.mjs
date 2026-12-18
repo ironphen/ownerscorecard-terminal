@@ -20,31 +20,31 @@ export const REGISTERS = [
     slug: "restated-or-weakness",
     title: "Restated, or admitted a control weakness",
     describe:
-      "The filing itself concedes the books: prior financials restated, or management admitting a material weakness in its controls over reporting. The gravest register, in the company's own words.",
+      "Prior financials restated, or a material weakness in controls over reporting admitted by management.",
   },
   {
     slug: "serial-diluters",
     title: "Serial diluters",
     describe:
-      "The split-adjusted share count at least doubled across the record — the owner's stake halved by issuance — measured net of splits, with any buyback spend over the same span shown beside it.",
+      "The split-adjusted share count at least doubled across the record, with any buyback spend over the same span shown beside it.",
   },
   {
     slug: "earnings-ahead-of-cash",
     title: "Earnings ahead of cash",
     describe:
-      "Reported profit ran persistently ahead of operating cash (the through-cycle accrual gap), corroborated by a manipulation screen of eight balance-sheet ratios or wide enough to stand alone. Sometimes inventory in a real grower; sometimes earnings leaning on estimates.",
+      "Reported profit ran persistently ahead of operating cash (the through-cycle accrual gap), corroborated by a manipulation screen of eight balance-sheet ratios or wide enough to stand alone.",
   },
   {
     slug: "bought-their-growth",
     title: "Bought their growth",
     describe:
-      "Goodwill from past deals at or above all book equity — the business on the balance sheet is mostly the premium paid for other businesses — or acquisitions already conceded by write-down.",
+      "Goodwill from past deals at or above all book equity, or acquisitions already written down.",
   },
   {
     slug: "sells-hard",
     title: "Sells hard, steers past GAAP",
     describe:
-      "The MD&A leans on promotional language and non-GAAP figures at rates near the top of the catalog. Not an accounting fact; a reading of how management talks when it reports to owners.",
+      "The MD&A uses promotional language and non-GAAP figures at rates near the top of the catalog.",
   },
 ];
 

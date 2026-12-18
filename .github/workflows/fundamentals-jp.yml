@@ -100,6 +100,33 @@ jobs:
           EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
           ONLY_JP: ${{ github.event.inputs.tickers }}
           SEG_DEBUG: ${{ github.event.inputs.debug }}
+      # ONE bad filer no longer freezes the whole refresh (scripts/quarantine.mjs). Before the gates
+      # below judge the fresh data, the gates that can name the one company they fail on run in
+      # quarantine mode, and each such company is put back on its last published state (record and
+      # segments) and marked. The gates below then run as they always have, strictly, on the data
+      # exactly as it will be committed, so a hold that does not cure its failure still blocks, and so
+      # does anything systemic (too many companies at once fails this step). Nothing extra is
+      # committed: the hold rides in the pool file itself, and releases itself when fresh data passes.
+      - name: Quarantine the companies that would fail a gate
+        if: ${{ github.event.inputs.probe_segments != 'true' }}
+        run: npm run quarantine
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+          QUARANTINE_POOLS: JP
+          POOLS: JP
+          PRIOR_DIR: ${{ runner.temp }}/prior
+      # The fresh figures that were held back never reach the repo, and they are what tells a
+      # stale gate from a bad extraction. Kept for a month so a hold can be diagnosed without
+      # re-running the fetch.
+      - name: Keep the held-back figures for diagnosis
+        if: ${{ github.event.inputs.probe_segments != 'true' }}
+        continue-on-error: true # a diagnostic: it must never block the refresh
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantined-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quarantined-fresh.json
+          retention-days: 30
+          if-no-files-found: ignore
       - name: Audit JP data quality
         if: ${{ github.event.inputs.probe_segments != 'true' && github.event.inputs.fetch_segments != 'true' }}
         run: npm run audit:jp

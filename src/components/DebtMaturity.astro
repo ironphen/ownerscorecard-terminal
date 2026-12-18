@@ -7,12 +7,17 @@
 // never shown wrong (scripts/debtMaturity.mjs). Present-never-pronounce: the ladder and the coverage are
 // facts; whether the wall is a danger is the reader's to judge. Withheld when no clean schedule exists.
 import language from "../data/language.json";
-import { fmtMoney, ownerEarningsAbs } from "../lib/fundamentals.mjs";
+import { fmtMoney, ownerEarningsAbs, ownerEarningsBasis, debtShortOfMaturities } from "../lib/fundamentals.mjs";
+import { debtWallShown } from "../lib/debt.mjs";
 
 const { company } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 const L = company?.lines || {};
-const dm = language?.companies?.[company?.ticker]?.debtMaturity || null;
+// The schedule belongs to the balance sheet of the 10-K it was read from. Where the record has
+// moved on to a newer fiscal year and the new filing's note has not been read yet, the stored
+// schedule is last year's (its first year is already over) and is withheld until it is.
+const wall = language?.companies?.[company?.ticker]?.debtMaturity || null;
+const dm = debtWallShown(wall, company) ? wall : null;
 
 // Coverage frame: what the business has on hand and earns in a year, set against the nearest
 // maturities. The cash reads the freshest balance sheet the pipeline holds — the same dated
@@ -29,6 +34,7 @@ const cash = hasQCash
 const cashAsOf = hasQCash ? company?.quarterly?.asOf || null : dm?.asOf || null;
 const oe = ownerEarningsAbs(L, company); // one year of owner earnings (null if not computable), fiscal-year basis
 const oePos = oe != null && oe > 0 ? oe : 0;
+const oeBefore = !ownerEarningsBasis(company).after; // the record carries no stock comp line for its latest year
 const coverNum = (hasCash ? cash : 0) + oePos;        // cash + a year of owner earnings
 const nearWall = dm?.dueNextYear ?? null;
 const coverMult = nearWall && nearWall > 0 && coverNum > 0 ? coverNum / nearWall : null;
@@ -45,6 +51,9 @@ const fmtDate = (s) => { try { return new Date(s + "T00:00:00Z").toLocaleDateStr
 // the whole of it, so we never call it total debt — and where the balance sheet carries a debt figure
 // we show it as the anchor the ladder sits inside.
 const bsDebt = L.totalDebt ?? null;
+// Where the record's debt line falls short of this same table (debtShortOfMaturities), it is not
+// "the debt in all": Dillard's five-year schedule is $322M and its line reads $226M.
+const lineShort = debtShortOfMaturities(L);
 ---
 
 {dm ? (
@@ -53,10 +62,6 @@ const bsDebt = L.totalDebt ?? null;
       <h3 class="secTitle">Debt maturity</h3>
       {dm.sourceUrl ? <a class="src" href={dm.sourceUrl} target="_blank" rel="noopener">the debt note, SEC EDGAR →</a> : null}
     </div>
-    <p class="intro">
-      Not how much it owes, but when it falls due, and against what. The ladder the company files, beside cash on hand and a year's owner earnings.
-    </p>
-
     <div class="wall">
       {dm.schedule.map((s) => (
         <div class="bar">
@@ -79,18 +84,15 @@ const bsDebt = L.totalDebt ?? null;
       <div class="rd">
         <span class="rlab">Due in the next 12 months</span>
         <span class="rval">{$(dm.dueNextYear)}</span>
-        <span class="rnote">the first rung: what must be repaid or rolled over within the year</span>
       </div>
       <div class="rd">
         <span class="rlab">Within two years</span>
         <span class="rval">{$(dm.within2yr)}</span>
-        <span class="rnote">the near wall, the part most exposed to today&rsquo;s credit conditions</span>
       </div>
       {dm.peakYear != null ? (
         <div class="rd">
           <span class="rlab">Biggest single year</span>
           <span class="rval">{$(dm.peakAmount)} <i>in {dm.peakYear}</i></span>
-          <span class="rnote">the lumpiest maturity, where a refinancing, if needed, is largest</span>
         </div>
       ) : null}
       <div class="rd">
@@ -98,8 +100,8 @@ const bsDebt = L.totalDebt ?? null;
         <span class="rval">{$(dm.total)}</span>
         <span class="rnote">
           {dm.fiveYearOnly
-            ? (bsDebt ? `the near slice; the balance sheet carries ${$(bsDebt)} of debt in all` : "the maturities the filing lists for the coming five years")
-            : (dm.thereafter != null ? "every year plus what lies beyond, as the footnote totals it" : "the schedule as the footnote totals it")}
+            ? (bsDebt ? (lineShort ? `the record's debt line reads ${$(bsDebt)}, short of this schedule` : `the balance sheet carries ${$(bsDebt)} of debt in all`) : "the maturities the filing lists for the coming five years")
+            : (dm.thereafter != null ? "every listed year plus later maturities, as the footnote totals it" : "the schedule as the footnote totals it")}
         </span>
       </div>
     </div>
@@ -109,14 +111,14 @@ const bsDebt = L.totalDebt ?? null;
         <p class="ctitle">Against what the business has and earns</p>
         <div class="cgrid">
           {hasCash ? <div class="c"><span>Cash &amp; short-term investments{cashAsOf ? `, ${fmtDate(cashAsOf)}` : ""}</span><b>{$(cash)}</b></div> : null}
-          {oePos > 0 ? <div class="c"><span>One year of owner earnings{company?.fy ? ` (FY${company.fy})` : ""}</span><b>{$(oe)}</b></div> : null}
+          {oePos > 0 ? <div class="c"><span>One year of owner earnings{oeBefore ? ", before stock comp" : ""}{company?.fy ? ` (FY${company.fy})` : ""}</span><b>{$(oe)}</b></div> : null}
           <div class="c tot"><span>Together, against {$(dm.dueNextYear)} due next year</span><b>{coverMult >= 1 ? `${coverMult.toFixed(1)}×` : `${coverMult.toFixed(2)}×`}</b></div>
         </div>
         <p class="cnote">
           {hasCash ? <>Cash on hand{cashAsOf ? ` as of ${fmtDate(cashAsOf)}` : ""}{oePos > 0 ? " plus a year’s owner earnings" : ""}</> : "A year’s owner earnings"} comes to {$(coverNum)} against
           the {$(dm.dueNextYear)} due in the twelve months after {dm.asOf ? `the ${fmtDate(dm.asOf)} schedule` : "the schedule’s date"}: {coverMult >= 1
             ? `${coverMult.toFixed(coverMult >= 10 ? 0 : 1)} times it`
-            : `about ${Math.round(coverMult * 100)}% of it, so the near maturities lean on refinancing or the rest of the year’s cash`}.
+            : `about ${Math.round(coverMult * 100)}% of it`}.
 
         </p>
       </div>
@@ -135,7 +137,7 @@ const bsDebt = L.totalDebt ?? null;
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
   .secTitle { margin: 0; }
   .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .intro { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
+  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
 
   .wall { margin: 16px 0 0; display: grid; gap: 6px; }
   .bar { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 10px; }
@@ -162,7 +164,7 @@ const bsDebt = L.totalDebt ?? null;
   .c.tot b { color: var(--accent-strong, var(--ink)); }
   .cnote { font-family: var(--serif); font-size: 13px; line-height: 1.6; color: var(--ink-soft); margin: 11px 0 0; max-width: 80ch; }
 
-  .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
+  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
 
   @media (max-width: 620px) {
     .reads { grid-template-columns: 1fr 1fr; }

@@ -86,14 +86,13 @@ const nbDay = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short
         </ul>
       </>
     ) : (
-      <p class="empty" id="noFollows">None yet. Open any company and press <em>Follow</em>; its filings then reach you on the wire below.</p>
+      <p class="empty" id="noFollows">None yet. Press <em>Follow</em> on any company page.</p>
     )}
 
     <h2 class="secTitle">Your notebook</h2>
     <p class="nbNote">
-      Dated notes and appraisal snapshots, kept on the company pages. Yours alone — the
-      publication never reads, aggregates, or mines a notebook, and your whole record leaves
-      with you in one file, free, always. <a href="/notebook-commitment">The Notebook Commitment</a> states this in full, dated.
+      Dated notes and appraisal snapshots from the company pages, private to you:
+      <a href="/notebook-commitment">the Notebook Commitment</a>.
     </p>
     {nbRows.length ? (
       <ul class="nbSummary">
@@ -110,19 +109,17 @@ const nbDay = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short
         ))}
       </ul>
     ) : (
-      <p class="empty">Nothing yet. On any company page: type a price and enter the appraisal in your notebook, or open <em>Your notes</em> below the valuation.</p>
+      <p class="empty">Nothing yet. On a company page, type a price to save an appraisal, or open <em>Your notes</em> below the valuation.</p>
     )}
     <p class="nbExport">
       Download my notebook: <a href="/api/notebook/export">Markdown</a> · <a href="/api/notebook/export?format=json">JSON</a>
     </p>
     <p class="nbExport">
-      <a href="/owner">The owner&rsquo;s statement</a> — enter the shares you hold and read what they own, from the filings. Held on your device only.
+      <a href="/owner">The owner&rsquo;s statement</a>: your fraction of each holding&rsquo;s filed figures, held on your device.
     </p>
 
     <h2 class="secTitle">The wire, by email</h2>
-    <p class="wireNote">
-      New filings from the companies you follow: what they disclosed, not what the market did. No other mail.
-    </p>
+    <p class="wireNote">New filings from the companies you follow. No other mail.</p>
     <div class="wireRow">
       <label class="switch">
         <input type="checkbox" id="wireOn" checked={wireOn} />
@@ -163,7 +160,7 @@ const nbDay = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short
     .bWhat { flex: 1 1 auto; min-width: 140px; color: var(--ink); }
     .bForm { font-family: var(--sans); font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); padding: 1px 6px; flex: 0 0 auto; }
     .bWire { font-family: var(--sans); font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-    .bandNone { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 2px 0 4px; }
+    .bandNone { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 2px 0 4px; }
 
     .follows { list-style: none; padding: 0; margin: 0; }
     .follows li { padding: 10px 0; border-bottom: 1px solid var(--rule); }
@@ -326,7 +323,7 @@ const nbDay = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short
               b.closest("li").remove();
               if (followsEl && !followsEl.querySelector("li")) {
                 const p = el("p", "empty");
-                p.innerHTML = "None yet. Open any company and press <em>Follow</em>; its filings then reach you on the wire below.";
+                p.innerHTML = "None yet. Press <em>Follow</em> on any company page.";
                 followsEl.replaceWith(p);
               }
               rerender();

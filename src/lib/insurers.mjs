@@ -182,7 +182,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
     value: pc(roe), formula: `Net income ${$(L.netIncome)} ÷ equity ${$(L.stockholdersEquity)}`,
     tone: roe < 0 ? "bad" : roe < 0.1 ? "warn" : roe < 0.13 ? "ok" : "good",
     label: roe < 0 ? "Loss on equity" : roe < 0.1 ? "Below the cost of equity" : roe < 0.15 ? "Solid" : "Strong",
-    note: "What it earns on shareholders' capital, the underwriting result plus what the float earns invested. Durably above the ~10% cost of equity is what compounds book value.",
+    note: "",
   };
 
   // The float, on the desk's full arithmetic where the Wave A components extract (basis stated),
@@ -202,11 +202,11 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
   if (company?.insuranceFlags?.receivableIncludesOther) flagNotes.push("the receivables deduction includes non-premium receivables (the filer files one combined line), so the float shown is slightly understated");
   if (company?.insuranceFlags?.dacIncludesVoba) flagNotes.push("the DAC deduction includes value of business acquired");
   const basisNote = full
-    ? ((full.notes.length || flagNotes.length) ? ` Basis note: ${[...full.notes, ...flagNotes].join("; ")}.` : "")
+    ? ((full.notes.length || flagNotes.length) ? `Basis: ${[...full.notes, ...flagNotes].join("; ")}.` : "")
     : fallback?.basis === "net"
-    ? " Measured here from net loss and claim reserves only; it excludes unearned premiums and funds held, so the true float is somewhat larger than shown."
-    : " Measured here from gross loss and claim reserves; amounts recoverable from reinsurers are not extracted for this filer, so a heavily reinsured book is overstated here — the reinsurers' share of these reserves is their float, not this company's.";
-  const floatCheck = fl == null ? none("Float", "The float components weren't cleanly tagged, and a partial figure would mislead — withheld rather than approximated.", "insurance-float") : {
+    ? "Measured from net loss and claim reserves only; unearned premiums and funds held are excluded, so the true float is somewhat larger than shown."
+    : "Measured from gross loss and claim reserves; amounts recoverable from reinsurers are not extracted for this filer, so a heavily reinsured book is overstated here.";
+  const floatCheck = fl == null ? none("Float", "The float components are not cleanly tagged, so the figure is withheld rather than approximated.", "insurance-float") : {
     title: full ? "Float" : fallback.basis === "net" ? "Float (net reserves)" : "Float (gross reserves)",
     concept: "insurance-float",
     value: $(fl),
@@ -216,7 +216,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
         : `Policy benefits + deposits + guarantees − recoverables − DAC − receivables = ${$(fl)}`)
       : `Loss and claim reserves${fallback.basis === "net" ? ", net of reinsurance" : ", gross of reinsurance"}: ${$(fl)}${fe != null ? `, ${fe.toFixed(1)}× equity` : ""}`,
     tone: "info", label: fe != null ? `${fe.toFixed(1)}× equity` : "policyholder money held",
-    note: `Money held against future claims and invested in the meantime. Buffett's insight was that good underwriting makes this float cost less than nothing, a pool of other people's money the owners earn on.${basisNote} The larger it is against equity, the more that leverage works, for better or worse.`,
+    note: basisNote,
   };
   const inv = L.investmentIncome;
   // Yield on the float: the full-arithmetic denominator where it exists (the 2026-07-21 float
@@ -227,7 +227,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
     concept: "insurance-float",
     value: $(inv), formula: `Net investment income ${$(inv)}${yld != null ? `, ${pc(yld, 1)} on the float` : ""}`,
     tone: "info", label: yld != null ? `${pc(yld, 1)} on the float` : "earned on investments",
-    note: "What the float and capital earned this year. This is the second engine: an insurer that breaks even on underwriting still wins if the float is large and invested well.",
+    note: "",
   };
 
   // The reserve-development honesty check: the company's own restatement of its past promises,
@@ -243,7 +243,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
   const favYears = devSeries.filter((x) => x.v < 0).length;
   const unfavYears = devSeries.filter((x) => x.v > 0).length;
   const developmentCheck = !devSeries.length
-    ? none("Reserve development", "Not disclosed in the filings' structured data — the absence is itself worth knowing on a business whose product is a promise.", "combined-ratio")
+    ? none("Reserve development", "Not disclosed in the filings' structured data.", "combined-ratio")
     : {
       title: "Reserve development",
       concept: "combined-ratio",
@@ -251,7 +251,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
       formula: `Prior-year development, FY${devLatest.fy}: ${devLatest.v < 0 ? "favorable (reserves released)" : "unfavorable (past years strengthened)"} · record: ${favYears} favorable, ${unfavYears} unfavorable of ${devSeries.length}`,
       tone: devLatest.v < 0 ? "good" : "warn",
       label: devLatest.v < 0 ? "Past promises held" : "Past reserves fell short",
-      note: "Each year an insurer restates what its old accident years actually cost. Persistent favorable development means management reserved honestly and released the cushion; persistent unfavorable development means past profits were overstated by under-reserving — the industry's chronic sin, and the single most tell-tale line an owner can read. Signed as the company files it: negative favorable, positive unfavorable.",
+      note: "Signed as the company files it: negative is favorable, positive unfavorable.",
     };
 
   // Life insurers are a spread-and-book-value business, not a combined-ratio one. Their
@@ -266,8 +266,8 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
       title: "Book value per share",
       concept: "tangible-book",
       value: `${sym}${bvps.toFixed(0)}`, formula: `Equity ${$(L.stockholdersEquity)} ÷ ${(L.sharesDiluted / 1e6).toFixed(0)}M shares`,
-      tone: "info", label: "the compounding scoreboard",
-      note: "A life insurer is judged the way Berkshire is, by the growth in book value per share over the years as the spread on the float and the mortality and fee margins compound into equity. This is the level today; the record below shows whether it has grown. Note that reported book value swings with interest rates, which mark the bond portfolio up and down through other comprehensive income.",
+      tone: "info", label: "equity per diluted share",
+      note: "Reported book value moves with interest rates, which mark the bond portfolio up and down through other comprehensive income.",
     };
     // The published cost side for a life book (ratified 2026-07-21): the spread the portfolio
     // earns over what is credited to policyholders — never a combined ratio, which reads a
@@ -289,7 +289,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
       formula: `FY${priorSpread.fy}, the most recent year reported: (investment income ${$(priorSpread.value.inv)} − interest credited ${$(priorSpread.value.credited)}) ÷ that year's float ${$(priorSpread.value.fl)}`,
       tone: "info",
       label: `Last reported FY${priorSpread.fy}`,
-      note: "The life insurer's engine — what the float earns invested less what is credited to policyholders — read at the most recent year the filing data carries all three legs, and named rather than passed off as current.",
+      note: "The most recent year in which the filing data carries all three legs: investment income, interest credited and the float.",
     } : invCheck) : {
       title: "Spread over crediting",
       concept: "insurance-float",
@@ -297,7 +297,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
       formula: `(Investment income ${$(inv)} − interest credited ${$(Math.abs(L.interestCredited))}) ÷ float ${$(fl)}`,
       tone: spread > 0.01 ? "good" : spread > 0 ? "ok" : "bad",
       label: spread > 0 ? "Earning more than it credits" : "Crediting more than it earns",
-      note: "The life insurer's engine in one figure: what the float earns invested, less what is credited to policyholders, as a share of the float. A durable positive spread is the business; a negative one means the promises cost more than the portfolio produces.",
+      note: "",
     };
     return {
       sections: [
@@ -330,13 +330,13 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
     value: `≈ ${pc(comb)}`, formula: `Total benefits, losses and expenses ${$(Math.abs(L.lossesAndExpenses))} ÷ premiums earned ${$(L.premiumsEarned)}`,
     tone: comb > 1.05 ? "bad" : comb > 1 ? "warn" : comb > 0.95 ? "ok" : "good",
     label: comb > 1 ? "Underwriting loss" : comb > 0.95 ? "Roughly breakeven" : "Underwriting profit",
-    note: "The heart of a property-casualty insurer: claims and costs as a share of premiums. Below 100% means it is paid to hold the float, the gold standard; above 100% means it loses money on the policies and must make it back on investments. Approximate here, taken from the filer's total benefits, losses and expenses over premiums, so it can sit a point or two off the company's headline figure; a number held below 100% across cycles is the mark of a disciplined underwriter, the rarest thing in the business.",
+    note: "Approximate: the filer's total benefits, losses and expenses over premiums earned, so it can sit a point or two off the company's headline figure.",
   } : lr != null ? {
     title: "Loss ratio",
     concept: "combined-ratio",
     value: pc(lr), formula: `Claims incurred ${$(Math.abs(L.claimsIncurred))} ÷ premiums earned ${$(L.premiumsEarned)}`,
     tone: lr > 0.8 ? "warn" : "ok", label: "Claims share of premiums",
-    note: "Claims as a share of premiums (the expense side was not cleanly tagged, so we show the loss ratio alone rather than a full combined ratio). Lower is better; the rest of underwriting cost sits on top of this.",
+    note: "The expense side is not cleanly tagged, so the loss ratio is shown alone rather than a full combined ratio.",
   } : priorComb ? {
     title: priorComb.value.comb != null ? "Combined ratio" : "Loss ratio",
     concept: "combined-ratio",
@@ -346,7 +346,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
       : `FY${priorComb.fy}, the most recent year reported: claims incurred ${$(priorComb.value.claims)} ÷ premiums earned ${$(priorComb.value.prem)}`,
     tone: "info",
     label: `Last reported FY${priorComb.fy}`,
-    note: "The latest fiscal year's premiums or claims are not yet tagged in the structured data, so this reads the most recent year that is — named, never passed off as current. The underwriting question it answers is the same: did the policies pay for themselves, or is the float being rented at a loss?",
+    note: "The latest fiscal year's premiums or claims are not yet tagged in the structured data, so the most recent tagged year is shown.",
   } : none("Combined ratio", "Premiums or claims weren't found in the filing data.", "combined-ratio");
 
   // Cost of float, the Buffett line itself: negative cost means the insurer was PAID to hold
@@ -373,8 +373,8 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
       formula: `FY${priorCof.fy}, the most recent year reported: underwriting ${priorCof.value.cof <= 0 ? "profit" : "loss"} ${$(Math.abs(priorCof.value.uw))} ÷ that year's float ${$(priorCof.value.fl)}`,
       tone: "info",
       label: `Last reported FY${priorCof.fy}`,
-      note: "Buffett's own yardstick — the underwriting result as the price of holding the float — read at the most recent year the filing data carries it, both legs from that same year, and named rather than passed off as current.",
-    } : none("Cost of float", "Needs the full float arithmetic and a cleanly tagged underwriting total; a partial figure would mislead.", "insurance-float"))
+      note: "The most recent year in which the filing data carries the underwriting result and the float; both legs are from that year.",
+    } : none("Cost of float", "Needs the full float arithmetic and a cleanly tagged underwriting total, which this filer's data does not carry.", "insurance-float"))
     : {
       title: "Cost of float",
       concept: "insurance-float",
@@ -382,7 +382,7 @@ export function buildInsurerScorecard(company, subtype = "insurer") {
       formula: `Underwriting ${cof <= 0 ? "profit" : "loss"} ${$(Math.abs(underwritingResult(L)))} ÷ ${cofA.denomBasis} ${$(cofA.denom)}`,
       tone: cof <= 0 ? "good" : cof < 0.03 ? "ok" : "warn",
       label: cof <= 0 ? "Paid to hold the money" : "Pays for its float",
-      note: "Buffett's own yardstick: the underwriting result as the price of holding the float, divided the way his tables divide it — over the two-year average of float where the record carries both years, since the year's result was earned on money that arrived through the year. At or below zero, policyholders are paying the company to invest their money — the gold standard. A modest positive cost can still beat borrowing; a chronic high cost means the float is expensive leverage.",
+      note: "",
     };
   return {
     sections: [
@@ -402,27 +402,22 @@ export function insurerQuality(company, subtype = "insurer") {
 
   // Life: the spread-and-book-value read, not the combined ratio (see the scorecard note).
   if (subtype === "life-insurer") {
-    let s1 = "A life insurer is read on the spread it earns on a large float and the growth in book value, not a combined ratio: benefits exceed premiums by design, since claims fall due decades after the premium and are funded by the investment income on accumulated reserves.";
-    let s2 = "";
-    if (g != null) s2 = g >= 0
-      ? ` Book value per share, the measure Berkshire is judged on, has compounded about ${pc(g)} a year across the record.`
-      : ` Book value per share has slipped about ${pc(Math.abs(g))} a year across the record, though much of that swing is rising rates marking the bond portfolio down through other comprehensive income rather than economic loss.`;
-    if (fe != null) s2 += ` The float runs about ${fe.toFixed(1)}× equity, the leverage that magnifies the spread.`;
-    const s3 = " Whether the spread holds as rates move, and whether the reserves prove adequate, are what the 10-K decides, not an earnings multiple.";
-    return { text: s1 + s2 + s3 };
+    const parts = [];
+    if (g != null) parts.push(`Book value per share has ${g >= 0 ? "grown" : "fallen"} about ${pc(Math.abs(g))} a year across the record.`);
+    if (fe != null) parts.push(`Loss reserves are about ${fe.toFixed(1)}× equity.`);
+    return parts.length ? { text: parts.join(" ") } : null;
   }
 
   const comb = combinedRatio(company.lines || {}), lr = lossRatio(company.lines || {});
   let s1;
-  if (comb != null) s1 = comb < 1 ? `It underwrites at a profit, about a ${pc(comb)} combined ratio (it keeps roughly ${pc(1 - comb)} of premiums before investing the float)` : `It runs an underwriting loss, about a ${pc(comb)} combined ratio, and must earn the difference back on the float`;
-  else if (lr != null) s1 = `Claims run ${pc(lr)} of premiums, with underwriting costs on top`;
+  if (comb != null) s1 = comb < 1 ? `Combined ratio about ${pc(comb)}: an underwriting profit of roughly ${pc(1 - comb)} of premiums` : `Combined ratio about ${pc(comb)}: an underwriting loss`;
+  else if (lr != null) s1 = `Claims run ${pc(lr)} of premiums, before underwriting costs`;
   else s1 = "The underwriting result is not cleanly tagged in the filings";
   s1 += ".";
 
   let s2 = "";
-  if (g != null) s2 = ` Book value per share, the measure Berkshire is judged on, has compounded about ${pc(g)} a year across the record.`;
-  if (fe != null) s2 += ` The float runs about ${fe.toFixed(1)}× equity, the leverage that magnifies both the underwriting and the investing.`;
+  if (g != null) s2 = ` Book value per share has ${g >= 0 ? "grown" : "fallen"} about ${pc(Math.abs(g))} a year across the record.`;
+  if (fe != null) s2 += ` Loss reserves are about ${fe.toFixed(1)}× equity.`;
 
-  const s3 = " Whether the discipline holds through a soft market, and how the float is invested, are what the 10-K decides.";
-  return { text: s1 + s2 + s3 };
+  return { text: s1 + s2 };
 }

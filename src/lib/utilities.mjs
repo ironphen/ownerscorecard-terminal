@@ -72,7 +72,7 @@ export function buildUtilityScorecard(company) {
       formula: `Median over ${med.years} readable years${latest != null ? ` · latest FY${company.fy ?? ""}: ${pc(latest)} (net income ${$(L.netIncome)} ÷ equity ${$(L.stockholdersEquity)})` : ""}`,
       tone: med.value < 0 ? "bad" : med.value < 0.06 ? "warn" : med.value < 0.085 ? "ok" : med.value <= 0.13 ? "good" : "info",
       label: med.value < 0 ? "Loss on equity" : med.value < 0.06 ? "Under-earning" : med.value < 0.085 ? "Below the typical allowed band" : med.value <= 0.13 ? "Earning the allowed return" : "Above the typical allowed band",
-      note: "A commission caps what a regulated utility may earn on shareholders' capital, so the question is not whether the return is high but whether the company actually earns what it is allowed — persistent under-earning means costs the regulator will not put in rates, and a return above the band usually means unregulated businesses in the mix. Read through the record, because a single year carries rate-case timing noise.",
+      note: "",
     };
 
   // --- AFUDC: the construction credit inside earnings, a flow read with the record fallback ---
@@ -88,7 +88,7 @@ export function buildUtilityScorecard(company) {
       formula: `Equity allowance for funds used during construction ${$(L.afudcEquity)}${share != null ? ` ÷ net income ${$(L.netIncome)}` : " (net income not positive; the share is withheld)"}`,
       tone: "info",
       label: share != null && share >= 0.15 ? "Heavy build underway" : "Construction credit in earnings",
-      note: "While a plant is under construction the commission lets the utility credit itself the allowed return on the capital tied up — a real, allowed profit that arrives as a bookkeeping entry now and as cash only after the plant enters rates. A large share means heavy reinvestment at the allowed return, the thing Berkshire's utility letters prize; it also means that much of this year's earnings has not yet been collected from anyone.",
+      note: "A non-cash credit: the allowed return on capital tied up in construction, collected in cash only after the plant enters rates.",
     }
     : priorAfudc
     ? {
@@ -98,9 +98,9 @@ export function buildUtilityScorecard(company) {
       formula: `FY${priorAfudc.fy}, the most recent year reported: equity AFUDC ${$(priorAfudc.value.afudc)}`,
       tone: "info",
       label: `Last reported FY${priorAfudc.fy}`,
-      note: "The construction credit the commission allows into earnings, read at the most recent year the filing data carries it — named, never passed off as current. A year without the line usually means construction paused, which is itself information.",
+      note: "The most recent year in which the filing data carries the line.",
     }
-    : none("AFUDC in earnings", "The equity allowance for funds used during construction is not tagged in this filer's structured data — the construction credit, if any, lives in the 10-K's rate-matters note.", null);
+    : none("AFUDC in earnings", "The equity allowance for funds used during construction is not tagged in this filer's structured data.", null);
 
   // --- the invested base: utility plant on the record's own basis, with its growth ---
   const g = plantGrowth(company);
@@ -114,7 +114,7 @@ export function buildUtilityScorecard(company) {
       formula: `${basis === "gross" ? "Plant in service at original cost, before depreciation, as filed" : "Utility plant net of depreciation, as filed"}${g ? ` · FY${g.fromFy}→FY${g.toFy}: ${$(g.from)} → ${$(g.to)}, ≈ ${pc(g.value)}/yr${g.years < g.of ? ` (read on ${g.years} of ${g.of} years)` : ""}` : ""}`,
       tone: "info",
       label: g ? `Growing ≈ ${pc(g.value)}/yr` : "The invested base",
-      note: "The closest filed figure to the rate base — the invested capital the commission sets the allowed return on. Its growth rate is the utility's reinvestment runway: under regulation, earnings power compounds roughly as fast as the base the return is earned on, funded by capital the regulator lets the company recover with interest. Rate base itself is not tagged in any structured filing, so this is the proxy, labeled as what it is.",
+      note: "The closest filed figure to the rate base, which is not tagged in any structured filing.",
     }
     : PLANT_DIMENSIONED_ONLY.has(String(company?.ticker || "").toUpperCase())
     ? {
@@ -124,7 +124,7 @@ export function buildUtilityScorecard(company) {
       formula: "",
       tone: "none",
       label: "On subsidiary axes only",
-      note: "This filer reports its utility plant only on subsidiary or segment axes that the SEC's structured data drops, so the figure is withheld rather than approximated from consolidated property, which includes what the regulator sets no return on. The property schedule in the 10-K carries it.",
+      note: "This filer reports its utility plant only on subsidiary or segment axes that the SEC's structured data drops, so the figure is withheld rather than approximated from consolidated property.",
     }
     : none(plantTitle, "No undimensioned utility-plant figure is tagged in this filer's structured data.", null);
 
@@ -138,7 +138,7 @@ export function buildUtilityScorecard(company) {
       formula: `Regulatory assets ${rA != null ? $(rA) : "not tagged"} · regulatory liabilities ${rL != null ? $(rL) : "not tagged"}${rA != null && rL != null ? ` · net ${rA - rL >= 0 ? $(rA - rL) + " asset" : $(rL - rA) + " liability"} position` : ""}, as filed`,
       tone: "info",
       label: rA != null && rL != null ? (rA >= rL ? "Owed recovery from ratepayers" : "Owes ratepayers") : "As filed",
-      note: "The ledger of the regulatory relationship: assets are costs the commission has agreed the utility may collect from ratepayers in future rates, liabilities are amounts it must give back. Both are promises whose worth depends entirely on the commissions that made them — which is why they are shown as filed and never netted into earnings adjustments here.",
+      note: "Regulatory assets are costs a commission has agreed may be collected in future rates; liabilities are amounts owed back to ratepayers. Shown as filed.",
     }
     : nra != null
     ? {
@@ -148,9 +148,9 @@ export function buildUtilityScorecard(company) {
       formula: `Net regulatory assets as filed: ${nra >= 0 ? `${$(nra)} to be recovered from ratepayers` : `${$(-nra)} owed back to ratepayers`} (this filer tags only the net figure)`,
       tone: "info",
       label: nra >= 0 ? "Owed recovery from ratepayers" : "Owes ratepayers",
-      note: "The ledger of the regulatory relationship, which this filer reports only as a net figure: positive means costs the commissions have agreed may be collected in future rates, negative means amounts owed back to ratepayers. A promise whose worth depends on the commissions that made it, shown as filed.",
+      note: "",
     }
-    : none("Regulatory assets & liabilities", "The regulatory balance-sheet lines are not tagged undimensioned in this filer's structured data; the regulatory-matters note in the 10-K carries them.", null);
+    : none("Regulatory assets & liabilities", "The regulatory balance-sheet lines are not tagged undimensioned in this filer's structured data.", null);
 
   const checks2 = [plantCheck, regCheck];
   // The holdco trap, disclosed rather than repaired (desk ruling, 2026-07-28).
@@ -162,7 +162,7 @@ export function buildUtilityScorecard(company) {
       formula: "",
       tone: "none",
       label: "Consolidated, not the regulated book alone",
-      note: "This is a holding company whose consolidated figures mix the regulated utility with substantial unregulated businesses, and the filing does not separate the regulated share in structured form. The earned return and the balance-sheet lines above describe the whole enterprise; the segment note in the 10-K is where the regulated book stands alone.",
+      note: "A holding company: the consolidated figures mix the regulated utility with substantial unregulated businesses, and the filing does not separate the regulated share in structured form.",
     });
   }
 

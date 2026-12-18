@@ -1,10 +1,14 @@
 # Refreshes the deep data (fundamentals.json + language.json + segments.json) from
-# SEC EDGAR and commits any change, which redeploys the site. Self-maintaining on two
+# SEC EDGAR and commits any change, which redeploys the site. Self-maintaining on three
 # schedules, no manual upkeep: fundamentals (the quarterly-changing figures) refresh
-# weekly on Mondays, while the heavier filing-language and segment fetches plus a fresh
-# Nasdaq universe rebuild run monthly on the 1st — so new names enter on their own and
-# the weekly run stays light. Either can be kicked by hand from the Actions tab. The
-# lighter Filing Wire (wire.yml) refreshes daily.
+# weekly on Mondays, while the heavier monthly work is split over two days so that neither
+# run comes near GitHub's six hour job limit — a fresh Nasdaq universe rebuild and the
+# filing-language fetch on the 1st (so new names enter on their own), segments and MD&A
+# drivers on the 2nd. Any of them can be kicked by hand from the Actions tab. The lighter
+# Filing Wire (wire.yml) refreshes daily. scripts/refreshScheduleTest.mjs holds the table
+# of which leg runs on which trigger, read from the conditions in this file. A run that
+# fails keeps what it computed, and a later run can publish its filing language without
+# fetching it again (the language_from input).
 # Set an Actions variable SEC_USER_AGENT with a contact string (SEC requests one).
 name: Fundamentals
 
@@ -31,6 +35,10 @@ on:
           - "us"
           - "adr"
           - "both"
+        default: ""
+      language_from:
+        description: "Take the filing language a FAILED run already computed, instead of fetching it again: that run's id (the number in its URL). The gates and tests judge it as usual."
+        type: string
         default: ""
       fundamentals_only:
         description: "Run only the fundamentals fetch (skip filings/segments) — the light refresh"
@@ -62,10 +70,15 @@ on:
         default: "off"
   schedule:
     - cron: "0 7 * * 1" # Mondays 07:00 UTC — weekly: fundamentals only (quarterly-changing figures)
-    - cron: "0 8 1 * *" # 1st 08:00 UTC — monthly: rebuild universe + fundamentals + filings + segments
+    - cron: "0 8 1 * *" # 1st 08:00 UTC — monthly, day one: rebuild universe + fundamentals + filing language + ADR pool
+    # Monthly, day two: segments, ADR segments and drivers. One run used to carry all of it: 5h33m
+    # on 2026-11-01, 5h54m on 2026-12-02, and on 2026-09-01 the segment fetch alone ran for nearly
+    # three hours and the job was cancelled at the six hour limit with nothing published.
+    - cron: "0 8 2 * *"
 
 permissions:
   contents: write
+  actions: read # to ask whether a wire run is in flight (scripts/runsInFlight.mjs)
 
 # One run of THIS workflow at a time (a dispatch overlapping its own cron). Deliberately NOT a
 # group shared across the data workflows: GitHub keeps a single pending slot per group and
@@ -80,13 +93,34 @@ jobs:
     runs-on: ubuntu-latest
     # The 2026-08-01 monthly run took 3h24m, and the retry loops can legitimately stretch a bad
     # night further; six hours is the platform ceiling anyway — declare it so the intent is
-    # explicit and the cancelled-run artifact gate below stays honest.
+    # explicit and the cancelled-run artifact gate below stays honest. (By December the same run
+    # took 5h54m, which is why the monthly work is now two runs; see the crons above.)
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The filing wire rewrites src/data/fundamentals.json too (the day's filers), and that file is
+      # one line, so two changes to it can never be rebased: if a wire run publishes it while this
+      # run is working, this run's push fails after its retries and hours of fetching are lost at the
+      # last step. The rebase loop in the commit step only settles pushes that touch different files.
+      # So the two workflows give way to each other (scripts/runsInFlight.mjs). A wire run that
+      # reaches its filers while this run exists leaves the file alone. A wire run already in flight
+      # may have looked before this run existed, so wait for it to finish, then start from what it
+      # published. A wire run takes about a quarter of an hour; the wait stops at thirty minutes
+      # because it comes out of this job's six hours. Before npm ci, so the install matches the
+      # checkout the run ends up on.
+      - name: Let a running wire publish first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/runsInFlight.mjs wire.yml --wait 30
+          for i in 1 2 3; do
+            git pull --ff-only origin "$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          echo "::warning title=Could not take the latest data::git pull failed three times; carrying on from the checkout. If a wire run published src/data/fundamentals.json in the meantime, this run's push will fail."
       - run: npm ci
       # Keep the pre-fetch data as the delta baseline: auditIntegrity's cross-refresh check reads
       # PRIOR_DIR to flag a top line that swung >60% or a currency that flipped between refreshes —
@@ -117,7 +151,7 @@ jobs:
       # ever guarded fetch:filings). The fetch rebuilds from scratch and carries the prior file,
       # so a fresh attempt is safe; three failures still fail the job so the alarm fires.
       - name: Run fetch:fundamentals
-        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.filings_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.inputs.rebuild_universe != 'dryrun' }}
+        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.filings_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.inputs.rebuild_universe != 'dryrun' && github.event.schedule != '0 8 2 * *' }}
         run: |
           for i in 1 2 3; do
             npm run fetch:fundamentals && exit 0
@@ -147,7 +181,7 @@ jobs:
       # deadline, and its own median filing lag, from the submissions index. Rhythms drift at
       # quarter speed, so the weekly cadence is plenty; the wire's daily build rolls the window.
       - name: Refresh filing rhythms (upcoming.json)
-        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.filings_only != 'true' && github.event.inputs.drivers_only != 'true' }}
+        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.filings_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.schedule != '0 8 2 * *' }}
         continue-on-error: true # a stale rhythm file is a slightly stale week-ahead band, never a broken refresh
         run: npm run fetch:upcoming
         env:
@@ -156,13 +190,13 @@ jobs:
       # fundamentals refresh so the merge picks up fresh values. A failed run leaves last week's
       # file — the walls it lowered stay lowered on slightly stale data, never a broken refresh.
       - name: Refresh dimensional targets (dimensional.json)
-        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.filings_only != 'true' && github.event.inputs.drivers_only != 'true' }}
+        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.filings_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.schedule != '0 8 2 * *' }}
         continue-on-error: true
         run: npm run fetch:dimensional
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
       - name: Run fetch:filings
-        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.schedule != '0 7 * * 1' }}
+        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.inputs.language_from == '' && github.event.schedule != '0 7 * * 1' && github.event.schedule != '0 8 2 * *' }}
         continue-on-error: true # qualitative layer; never fail the fundamentals refresh
         run: |
           for i in 1 2 3; do
@@ -176,9 +210,50 @@ jobs:
           BIZ_DEBUG: ${{ github.event.inputs.debug }}
           ONLY_TICKERS: ${{ github.event.inputs.tickers }} # limit the filing-language run (the rest carry over)
           POOL: ${{ github.event.inputs.filings_pool }} # us | adr | both (blank = both); the other pool carries over
-      - run: npm run fetch:segments
-        if: ${{ github.event.inputs.filings_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.schedule != '0 7 * * 1' }}
+      # The filing language a failed run already computed, in place of the ninety-minute fetch above.
+      # A run that fails keeps src/data as it stood (the artifact step near the end of this job), so
+      # that one red test does not cost the whole fetch. This is the other half: give a later run
+      # that run's id as language_from and it downloads the artifact and takes language.json out of
+      # it (scripts/takeRecovered.mjs refuses one that is incomplete, older than the published file,
+      # or more than three days old). Everything after is an ordinary run: quarantine, the audits and
+      # the tests judge the recovered layer like any fresh one before anything is committed. Only
+      # this layer is taken. The pool files are quick to refetch, and the filing wire rewrites
+      # fundamentals.json daily, so a copy from a failed run would undo what was published since.
+      # First used on 2026-12-18: that morning's catch-up computed the whole layer, passed every
+      # audit, and failed one test over a different file.
+      - name: Fetch the data a failed run kept
+        if: ${{ github.event.inputs.language_from != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.inputs.language_from }}
+          pattern: data-refresh-${{ github.event.inputs.language_from }}-*
+          path: ${{ runner.temp }}/recovered
+          github-token: ${{ github.token }}
+      - name: Take its filing language
+        if: ${{ github.event.inputs.language_from != '' }}
+        run: node scripts/takeRecovered.mjs "$RUNNER_TEMP/recovered" "$FROM_RUN" language.json
+        env:
+          FROM_RUN: ${{ github.event.inputs.language_from }}
+      # Segments run on the 2nd, not the 1st (and on demand). The fetch is also the one leg whose
+      # length nobody can predict: 31 minutes in October 2026, 147 in December (it fell to about a
+      # fifth of its speed after the first quarter of an hour and stayed there), and 172 in
+      # September before the job was cancelled at the six hour limit. So it is stopped after four
+      # and a half hours. The fetch writes segments.json once, at the end, so a stopped fetch
+      # leaves the published file as it was; the legs and gates after it still run and publish, and
+      # the last step of the job then turns the run red, so that a month without fresh segments is
+      # not a quiet one.
+      - name: Fetch segments
+        id: segments
+        if: ${{ github.event.inputs.filings_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.schedule != '0 7 * * 1' && github.event.schedule != '0 8 1 * *' }}
         continue-on-error: true # where-the-money-comes-from layer; never fail the refresh
+        run: |
+          code=0
+          timeout 270m npm run fetch:segments || code=$?
+          if [ "$code" = "124" ]; then
+            echo "cut=1" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Segment fetch stopped::The segment fetch was stopped after four and a half hours. segments.json keeps what it had; the rest of this run carries on."
+          fi
+          exit "$code"
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
           ONLY_TICKERS: ${{ github.event.inputs.tickers }}
@@ -206,7 +281,7 @@ jobs:
       # segments.json, preserving the US entries. Annual filings, so it refreshes monthly and on demand;
       # non-fatal so a segment hiccup never blocks the refresh.
       - run: npm run fetch:segments:adr
-        if: ${{ (github.event.inputs.fetch_adr_segments == 'true' || github.event.inputs.fetch_adr == 'true' || github.event.schedule == '0 8 1 * *') }}
+        if: ${{ (github.event.inputs.fetch_adr_segments == 'true' || github.event.inputs.fetch_adr == 'true' || github.event.schedule == '0 8 2 * *') }}
         continue-on-error: true
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
@@ -227,11 +302,39 @@ jobs:
       # it. Non-fatal: a drivers hiccup never blocks the refresh, and a company with nothing
       # verified simply carries no section.
       - run: npm run fetch:drivers
-        if: ${{ github.event.inputs.filings_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.segments_only != 'true' && github.event.schedule != '0 7 * * 1' }}
+        if: ${{ github.event.inputs.filings_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.segments_only != 'true' && github.event.schedule != '0 7 * * 1' && github.event.schedule != '0 8 1 * *' }}
         continue-on-error: true
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
           ONLY_TICKERS: ${{ github.event.inputs.tickers }}
+      # ONE bad filer no longer freezes the whole refresh (scripts/quarantine.mjs). Before the gates
+      # below judge the fresh data, the gates that can name the one company they fail on run in
+      # quarantine mode, and each such company is put back on its last published state (record, filing
+      # language, segments, drivers) and marked. The gates below then run as they always have,
+      # strictly, on the data exactly as it will be committed, so a hold that does not cure its
+      # failure still blocks, and so does anything systemic (too many companies at once fails this
+      # step). Nothing extra is committed: the hold rides in the pool file itself, and releases itself
+      # when fresh data passes.
+      - name: Quarantine the companies that would fail a gate
+        if: ${{ github.event.inputs.debug == '' }}
+        run: npm run quarantine
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+          QUARANTINE_POOLS: US,ADR
+          POOLS: US,ADR
+          PRIOR_DIR: ${{ runner.temp }}/prior
+      # The fresh figures that were held back never reach the repo, and they are what tells a
+      # stale gate from a bad extraction. Kept for a month so a hold can be diagnosed without
+      # re-running the fetch.
+      - name: Keep the held-back figures for diagnosis
+        if: ${{ github.event.inputs.debug == '' }}
+        continue-on-error: true # a diagnostic: it must never block the refresh
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantined-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quarantined-fresh.json
+          retention-days: 30
+          if-no-files-found: ignore
       # Data-quality gate: runs the same lib functions the pages do. A systemic coverage
       # cliff (a taxonomy change that drops a whole data layer) fails this step and blocks
       # the commit below, so a broadly-broken refresh is never shipped. Per-company issues
@@ -336,3 +439,13 @@ jobs:
           path: src/data/**/*.json
           retention-days: 14
           if-no-files-found: warn
+      # The segment fetch may be stopped (see its step) without stopping the refresh, but a month
+      # without fresh segments has no other alarm: nothing in the heartbeat ages that file. So when
+      # the fetch ran out of time, everything else is judged and published first, and then the run
+      # ends red, which emails the owner. Last on purpose: after the commit, and after the artifact
+      # step above, which must not take this for a refresh that failed to publish.
+      - name: Say so when the segment fetch ran out of time
+        if: ${{ steps.segments.outputs.cut == '1' }}
+        run: |
+          echo "::error title=Segments were not refreshed::The segment fetch was stopped after four and a half hours, so this run did not refresh segments.json. Everything else was judged and published as usual. To try again, run this workflow by hand with segments_only ticked."
+          exit 1

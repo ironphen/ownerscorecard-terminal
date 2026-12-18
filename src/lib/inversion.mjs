@@ -4,7 +4,7 @@
 // already pulls, returning the actual numbers and whether the fingerprint is present. None
 // is a verdict: a flag is a question to put to the filing, a clear test is one fewer way to
 // be wrong. Present, never pronounce.
-import { ownerEarningsMargin, ownerEarningsAbs, operatingMargin, fmtMoney, debtReliable, normalizedTrend } from "./fundamentals.mjs";
+import { ownerEarningsMargin, ownerEarningsAbs, ownerEarningsBasis, ownerEarningsBeforeStockComp, operatingMargin, fmtMoney, debtReliable, normalizedTrend } from "./fundamentals.mjs";
 import { capitalHistory } from "./capital.mjs";
 
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -23,8 +23,18 @@ export function inversionChecks(company) {
   const endL = company.ttm?.lines || lines[lines.length - 1];
   const startL = lines[0];
   const oeAbs = lines.map((L) => ownerEarningsAbs(L, company));
+  // A record read after stock comp has no owner-earnings figure for a year with no stock comp line
+  // (ownerEarningsAbs withholds it). Where such years open the record, the owner-earnings series
+  // starts later than the record does, and an early-versus-recent read drawn from it would set a
+  // later stretch against figures from the record's first year. `oeLead` counts those opening
+  // years; the two checks that compare the ends of the owner-earnings series answer to it below.
+  const oeStart = oeAbs.findIndex((v) => v != null);
+  const oeLead = oeStart > 0 ? lines.slice(0, oeStart).filter((L) => ownerEarningsBeforeStockComp(L, company) != null).length : 0;
   const cap = capitalHistory(company);
   const checks = [];
+  // A record with no stock comp line for its latest year is read before stock comp in every year,
+  // and a note that prints its owner earnings says so.
+  const oeWord = ownerEarningsBasis(company).after ? "owner earnings" : "owner earnings (before stock comp)";
 
   // 1. Profitability fade: the through-record drift of margin, early years vs recent years.
   // Owner-earnings margin where the record carries it, else operating margin. A multi-year
@@ -32,7 +42,9 @@ export function inversionChecks(company) {
   // why the note sends the reader to the cause rather than calling it.
   {
     const oem = lines.map((L) => ownerEarningsMargin(L, company));
-    const useOpm = oem.filter((v) => v != null).length < 4;
+    // Two or more opening years withheld: "early in the record" would name a later stretch, so the
+    // check reads the operating margin, which covers every year.
+    const useOpm = oem.filter((v) => v != null).length < 4 || oeLead >= 2;
     const raw = useOpm ? lines.map((L) => operatingMargin(L)) : oem;
     const series = raw.filter((v) => v != null && Math.abs(v) <= 1.5);
     // Through-cycle windowing via the shared normalizer: averaged, non-overlapping early/recent ends
@@ -55,7 +67,7 @@ export function inversionChecks(company) {
       const faded = negBase ? recent < early - 0.05 : recent < early * 0.9;
       const recovered = latest != null && (negBase ? latest >= early - 0.02 : latest >= early * 0.9);
       const flagged = faded && !recovered;
-      const mLabel = useOpm ? "operating" : "owner-earnings";
+      const mLabel = useOpm ? "operating" : oeWord.replace("owner earnings", "owner-earnings");
       checks.push({
         key: "margin",
         label: "Is it less profitable than it was?",
@@ -114,11 +126,18 @@ export function inversionChecks(company) {
   {
     const oeEarly = avg(firstN(oeAbs, 3));
     const oeRecent = avg(lastN(oeAbs, 3));
-    const d0 = startL.totalDebt, d1 = endL.totalDebt;
+    // Debt "then" is read at the year the owner-earnings series opens, so both halves of the early
+    // ratio come from the same years where the record's first years carry no owner-earnings figure.
+    const debtStartL = oeLead > 0 ? lines[oeStart] : startL;
+    const d0 = debtStartL.totalDebt, d1 = endL.totalDebt;
+    const d0At = oeLead > 0 ? ` (FY${fy[oeStart]}, the first year with an owner-earnings figure)` : "";
     // Only when the debt is reliably captured at both ends. If interest proves it grossly
     // under-tagged, a "debt did not outrun the business" clear would be a false reassurance —
     // the exact fiction debtReliable() exists to prevent — so withhold the check entirely.
-    if (d0 != null && d1 != null && d0 >= 0 && d1 >= 0 && oeEarly != null && oeRecent != null && debtReliable(startL) && debtReliable(endL)) {
+    // Four owner-earnings years at least (the panel's own minimum for a record): on fewer, "then" and
+    // "now" are the same years and the check would compare a figure with itself.
+    const oeCount = oeAbs.filter((v) => v != null).length;
+    if (oeCount >= 4 && d0 != null && d1 != null && d0 >= 0 && d1 >= 0 && oeEarly != null && oeRecent != null && debtReliable(debtStartL) && debtReliable(endL)) {
       const debtUp = d1 > d0 * 1.25 && d1 > 0;
       // The question is the RATIO of debt to what the business earns, not whether earnings grew. The
       // old gate cleared any debt growth so long as owner earnings rose 10% — which waved through a
@@ -145,11 +164,11 @@ export function inversionChecks(company) {
         flagged,
         note: flagged
           ? r1 == null
-            ? `Debt rose from ${$(d0)} to ${$(d1)} while owner earnings went from about ${$(oeEarly)} to ${$(oeRecent)}: the borrowing grew and the earnings that would carry it are not there now. Debt raised for buybacks or deals rather than growth is the kind that bites in a downturn.`
-            : `Debt rose from ${$(d0)} to ${$(d1)} while owner earnings went from about ${$(oeEarly)} to ${$(oeRecent)}${ratioTxt}: measured against what the business earns, the balance sheet carries more debt than it did. Debt raised for buybacks or deals rather than growth is the kind that bites in a downturn.`
+            ? `Debt rose from ${$(d0)}${d0At} to ${$(d1)} while ${oeWord} went from about ${$(oeEarly)} to ${$(oeRecent)}: the borrowing grew and the earnings that would carry it are not there now. Debt raised for buybacks or deals rather than growth is the kind that bites in a downturn.`
+            : `Debt rose from ${$(d0)}${d0At} to ${$(d1)} while ${oeWord} went from about ${$(oeEarly)} to ${$(oeRecent)}${ratioTxt}: measured against what the business earns, the balance sheet carries more debt than it did. Debt raised for buybacks or deals rather than growth is the kind that bites in a downturn.`
           : r0 != null && r1 != null && r1 > r0 * 1.25 && r1 <= 1
-          ? `Debt moved from ${$(d0)} to ${$(d1)} against owner earnings of about ${$(oeEarly)} then ${$(oeRecent)}${ratioTxt}; set against what the business earns the debt sits higher than it did, but the whole of it remains under a year's owner earnings.`
-          : `Debt moved from ${$(d0)} to ${$(d1)} against owner earnings of about ${$(oeEarly)} then ${$(oeRecent)}${ratioTxt}, so borrowing did not run ahead of what the business earns.`,
+          ? `Debt moved from ${$(d0)}${d0At} to ${$(d1)} against ${oeWord} of about ${$(oeEarly)} then ${$(oeRecent)}${ratioTxt}; set against what the business earns the debt sits higher than it did, but the whole of it remains under a year's owner earnings.`
+          : `Debt moved from ${$(d0)}${d0At} to ${$(d1)} against ${oeWord} of about ${$(oeEarly)} then ${$(oeRecent)}${ratioTxt}, so borrowing did not run ahead of what the business earns.`,
       });
     }
   }

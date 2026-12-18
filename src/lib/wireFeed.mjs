@@ -32,7 +32,7 @@ function entry(it, knownSet) {
   if (pl) {
     body.push(`<p>${xmlEscape(pl)}.</p>`);
     if (it.performance?.driver) body.push(`<blockquote>${xmlEscape(it.performance.driver)}</blockquote>`);
-    body.push(`<p><small>${it.performance?.driver ? "Figures computed from the filing's XBRL; the words are the company's." : "Figures computed from the filing's XBRL."}</small></p>`);
+    body.push(`<p><small>${it.performance?.driver ? "Figures from the filing's XBRL; the quote is the company's." : "Figures from the filing's XBRL."}</small></p>`);
   }
   if (pageUrl) body.push(`<p><a href="${xmlEscape(pageUrl)}">The ten-year owner's record for ${xmlEscape(ticker)}</a></p>`);
   if (it.url) body.push(`<p><a href="${xmlEscape(it.url)}">Source filing on SEC EDGAR</a></p>`);

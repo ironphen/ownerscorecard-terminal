@@ -26,13 +26,13 @@ export const GRAHAM_TESTS = {
   defensive: {
     title: "The defensive checklist",
     principle:
-      "The price-independent defensive-investor tests: adequate size, a current ratio of two, debt within working capital, an unbroken earnings record, a paid dividend, and a decade of growth. ",
-    test: "Clears at least five of the testable criteria. The price test is left to the company page, where you bring the price. Banks, insurers and REITs are excluded: their pages read them on their own statements, and these operating tests are a category error there.",
+      "The price-independent defensive-investor tests: adequate size, a current ratio of two, debt within working capital, an unbroken earnings record, a paid dividend, and a decade of growth.",
+    test: "Clears at least five of the testable criteria. Banks, insurers and REITs are excluded.",
   },
   "net-nets": {
     title: "Net-net candidates",
     principle:
-      "Net current asset value: current assets minus every liability, ignoring plant and goodwill. Positive means liquid assets alone could clear all debt with something left for the owner. Whether it trades below that is for the price you bring.",
+      "Net current asset value: current assets minus every liability, ignoring plant and goodwill.",
     test: "Net current asset value (latest annual balance sheet) is positive and at least a tenth of total assets. Ranked by cushion strength.",
   },
 };

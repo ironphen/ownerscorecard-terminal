@@ -16,7 +16,7 @@ jobs:
       - name: Pages answer
         run: |
           set -e
-          for path in / /c/ADBE/ /notes/ /rss.xml; do
+          for path in / /c/ADBE/ /wire/ /wire.xml; do
             code=$(curl -s -o /dev/null -w "%{http_code}" -L --max-time 30 "https://ownerscorecard-terminal.ryanreinsant.workers.dev${path}")
             echo "${path} -> ${code}"
             [ "$code" = "200" ] || { echo "::error::${path} returned ${code}"; exit 1; }

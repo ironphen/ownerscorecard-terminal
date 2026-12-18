@@ -1,0 +1,91 @@
+---
+// The price bar: the valuation's price box, reachable from every section of a company page.
+// It owns no model. It mirrors the Valuation component's own price input (whichever of the four
+// modes rendered), so the reverse-DCF, the price memory and the ?px= link all keep working as
+// they do, and it reads its headline straight back from the valuation's own output cell.
+const { ticker, symbol = "$" } = Astro.props;
+---
+
+<div class="pbar" id="priceBar" hidden>
+  <label for="pbPx"><span class="pbTk">{ticker} price </span><span class="pbSym">{symbol}</span></label>
+  <input id="pbPx" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" autocomplete="off" />
+  <span class="pbOut"><span class="pbLbl" id="pbLbl"></span> <b id="pbVal">—</b></span>
+  <span class="pbRef" id="pbRef"></span>
+  <a class="pbMore" href="#sec-price">Valuation</a>
+</div>
+
+<style>
+  .pbar {
+    position: sticky; bottom: 0; z-index: 50; margin-top: 28px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+    background: var(--accent-tint); border: 1px solid var(--rule-strong); border-bottom: 0;
+    padding: 8px 14px; font-size: 13.5px; color: var(--ink-dim);
+  }
+  .pbar label { color: var(--muted); white-space: nowrap; }
+  .pbar input {
+    font: 600 15px var(--sans); width: 104px; height: 32px; padding: 0 8px;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .pbar input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  .pbOut b { font-size: 17px; color: var(--ink); font-weight: 600; margin-left: 2px; }
+  .pbRef { color: var(--muted); font-size: 12.5px; }
+  .pbMore { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
+  @media (max-width: 520px) { .pbRef, .pbMore, .pbTk { display: none; } .pbar { padding: 8px 10px; } .pbar input { width: 88px; font-size: 16px; } }
+  @media print { .pbar { display: none !important; } }
+</style>
+
+<script is:inline>
+  (function () {
+    var init = function () {
+      var bar = document.getElementById("priceBar"), mine = document.getElementById("pbPx");
+      if (!bar || !mine) return;
+      // The valuation's own price input and headline cell, per mode: owner-earnings, bank or
+      // insurer, REIT, negative earnings.
+      var modes = [["px", "impG"], ["pxb", "ptbv"], ["pxr", "pffo"], ["pxn", "reqOE"]];
+      var src = null, out = null;
+      for (var i = 0; i < modes.length; i++) {
+        var el = document.getElementById(modes[i][0]);
+        if (el) { src = el; out = document.getElementById(modes[i][1]); break; }
+      }
+      if (!src || !out) return;   // no valuation rendered for this company: no bar
+      var lbl = document.getElementById("pbLbl"), val = document.getElementById("pbVal"), ref = document.getElementById("pbRef");
+      var cl = out.parentElement && out.parentElement.querySelector(".cl");
+      lbl.textContent = cl ? cl.textContent.trim() : "";
+      // The comparison the valuation itself prints beside its headline: the first visible
+      // reference cell after it (which one shows follows the valuation's own toggles).
+      var cmp = out.closest(".cmp");
+      function refCell() {
+        for (var n = cmp && cmp.nextElementSibling; n; n = n.nextElementSibling) {
+          if (n.classList.contains("cmp") && !n.hidden && n.querySelector(".cv") && !n.querySelector(".cv").id) return n;
+        }
+        return null;
+      }
+      function read() {
+        val.textContent = (out.textContent || "").trim() || "—";
+        var rc = refCell();
+        var l = rc && rc.querySelector(".cl"), v = rc && rc.querySelector(".cv");
+        var t = v ? v.textContent.trim() : "";
+        ref.textContent = l && t && t !== "—" ? l.textContent.trim() + " " + t : "";
+      }
+      bar.hidden = false;
+      document.body.classList.add("hasPriceBar");
+      // The bar wraps on a narrow screen: publish its height so the compare tray sits above it.
+      var setH = function () { document.documentElement.style.setProperty("--pb-h", bar.offsetHeight + "px"); };
+      setH();
+      if ("ResizeObserver" in window) new ResizeObserver(setH).observe(bar); else window.addEventListener("resize", setH, { passive: true });
+      mine.value = src.value;
+      mine.addEventListener("input", function () {
+        src.value = mine.value;
+        src.dispatchEvent(new Event("input", { bubbles: true }));
+        read();
+      });
+      src.addEventListener("input", function () { if (document.activeElement !== mine) mine.value = src.value; });
+      // The valuation fills its cells on its own schedule (module scripts, price memory): follow it.
+      if ("MutationObserver" in window) new MutationObserver(function () { if (document.activeElement !== mine) mine.value = src.value; read(); }).observe(out, { childList: true, characterData: true, subtree: true });
+      setTimeout(function () { mine.value = src.value; read(); }, 400);
+      read();
+    };
+    if (document.readyState === "complete") init(); else window.addEventListener("load", init);
+  })();
+</script>

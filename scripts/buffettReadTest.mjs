@@ -35,6 +35,23 @@ const cases = [
     ],
   }), (r) => r?.pricing?.power && !r.pricing.pressure && r.pricing.powerCount >= 1],
 
+  // 1a. An explanatory sentence that only names price among the drivers of a volume gap claims
+  // nothing (Coca-Cola 2026-12-18 shipped it as pricing power "in its strongest form"). No pricing.
+  ["pricing-explanatory-not-power", mk({
+    mdna: [
+      "Factors such as seasonality, bottlers' inventory practices, supply point changes, timing of price increases, new product introductions and changes in product mix can create differences between unit case volume and concentrate sales volume growth rates.",
+    ],
+  }), (r) => !r?.pricing?.power && !r?.pricing?.powerStrong],
+
+  // 1b. The strongest-form flag travels with its own sentence: when one sentence says price rose and
+  // volume held, that sentence is the quote, not a different price-only sentence that scores higher.
+  ["pricing-strong-quotes-its-sentence", mk({
+    mdna: [
+      "Net sales increased 9% in fiscal 2025, driven primarily by higher pricing of 6% across all of our segments and categories.",
+      "We raised prices in every region and unit volumes remained steady.",
+    ],
+  }), (r) => r?.pricing?.powerStrong === true && /unit volumes remained steady/.test(r.pricing.power)],
+
   // 2. Price-taker: intense competition forced price cuts. Pressure set, power null.
   ["pricing-pressure", mk({
     mdna: [

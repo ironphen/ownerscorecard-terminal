@@ -21,8 +21,8 @@ import { pathToFileURL } from "node:url";
 // paused parser instead of asserting. See fetchWire.mjs for the full story.
 import { fetch } from "undici";
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
-import { normalizeShareScale, majorityShareRef } from "../src/lib/shareScale.mjs";
-import { reconcileLeaseLadder } from "../src/lib/leases.mjs";
+import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual, seamWitnesses, currentStands, besideStanding } from "../src/lib/shareScale.mjs";
+import { reconcileLeaseLadder, operatingLeaseLinesByYear } from "../src/lib/leases.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 import { industryLabelOf, sectorOfIndustry } from "../src/lib/shelves.mjs";
 import { buildCikMap, CIK_OVERRIDE, resolveCikLive } from "./cikResolve.mjs";
@@ -113,6 +113,10 @@ async function getJSON(url) {
     }
   }
 }
+
+// Total debt is read by one library function for every balance date (the years, the trailing
+// twelve months, the latest quarter), so the three cannot disagree on a rule.
+import { DEBT_TAGS, debtByYear, trailingDebt, liabilitiesWall } from "../src/lib/debt.mjs";
 
 // Concept tags in priority order. Companies report under different tags, so we
 // try each and take the first that yields a usable annual figure.
@@ -296,6 +300,10 @@ const CONCEPTS = {
   // to the debt wall: a retailer's, airline's or restaurant's real-estate leverage, the obligation Buffett
   // adds back to debt to see the true fixed-claim schedule.
   operatingLeaseLiability: ["OperatingLeaseLiability"],
+  // The weighted-average discount rate the lease note discloses (an instant, unit "pure"): the rate
+  // the liability was discounted at, and so the interest inside a year's rent. Stored per year beside
+  // the liability so a return on capital can count the leased capital (lib/leases.mjs).
+  operatingLeaseDiscountRate: ["OperatingLeaseWeightedAverageDiscountRatePercent"],
   opLeaseY1: ["LesseeOperatingLeaseLiabilityPaymentsDueNextTwelveMonths"],
   opLeaseY2: ["LesseeOperatingLeaseLiabilityPaymentsDueYearTwo"],
   opLeaseY3: ["LesseeOperatingLeaseLiabilityPaymentsDueYearThree"],
@@ -1024,9 +1032,13 @@ const collectInstant = (facts, tags, unit = "USD", fyEnds = null) => valuesByYea
 //      period average, not an instant, so the basis is carried for the page to disclose.
 // Returns { val, asOf, form, basis } or null; sharesDiluted stays untouched everywhere else
 // (record tables, per-share history, dilution trend), where it is the right denominator.
-function sharesForValueOf(facts, shareRef, periodEnd = null) {
+function sharesForValueOf(facts, shareRef, periodEnd = null, freshScale = null, coverScale = null) {
   const avg = latestObservation(facts, ["WeightedAverageNumberOfSharesOutstandingBasic", ...CONCEPTS.sharesDiluted], "shares", false);
-  const pick = (o, basis) => ({ val: fixShareScale(o.val, shareRef), asOf: o.end, form: o.form || null, basis });
+  // An average or an instant from the statements can carry the statements' units slip, and is
+  // read beside the record's annual count (freshScale, see scaleBesideAnnual). The cover count
+  // is raw units by definition and keeps the older rule alone, except beside a current count
+  // that stands on its own witness (coverScale), where the older rule is not asked either.
+  const pick = (o, basis) => ({ val: basis !== "cover" ? (freshScale ? freshScale(o.val) : fixShareScale(o.val, shareRef)) : (coverScale ? coverScale(o.val) : fixShareScale(o.val, shareRef)), asOf: o.end, form: o.form || null, basis });
   // Absolute recency guard: a share count must belong to roughly the record's period. A
   // dual-class dimensional filer (Visa, Berkshire...) can carry an un-dimensioned dei cover
   // observation stranded a decade back — Visa shipped a 2010 count (469M vs ~1.9B) that the old
@@ -1409,6 +1421,16 @@ function ttmPayables(facts, anchorEnd, fallbackEnd = null) {
   if (!both.length) return null;
   const end = both[both.length - 1];
   return comb.val * (pureM[end] / combM[end]);
+}
+
+// The quarterly balance's payables, by the same pair rule as ttmPayables but without the
+// decomposition: the Current Position shows a balance as filed, so a combined-only quarter is
+// shown as the combined line under its own name rather than scaled into a pure estimate.
+export function quarterPayables(facts, anchorEnd, fallbackEnd = null) {
+  const pure = tiedInstant(facts, ["AccountsPayableCurrent", "AccountsPayableTradeCurrent"], "USD", anchorEnd, fallbackEnd);
+  const comb = tiedInstant(facts, ["AccountsPayableAndAccruedLiabilitiesCurrent"], "USD", anchorEnd, fallbackEnd);
+  if (pure && (!comb || pure.end >= comb.end)) return { accountsPayable: pure.val, accountsPayableAndAccrued: null };
+  return { accountsPayable: null, accountsPayableAndAccrued: comb ? comb.val : null };
 }
 
 // ---- quarterly series (for the Current Position trend + recent-quarter momentum) ----
@@ -1803,9 +1825,6 @@ async function main() {
     const cur = pickInstant(facts, CONCEPTS.currentDebt, "USD", fyEnds);
     const componentDebt = ltd || cur ? (ltd?.val || 0) + (cur?.val || 0) : null;
     const aggInstantVals = CONCEPTS.debtTotal.map((t) => pickInstant(facts, [t], "USD", fyEnds)?.val ?? null);
-    const aggSeriesByTag = CONCEPTS.debtTotal.map((t) => collectInstant(facts, [t], "USD", fyEnds));
-    // (TTM aggregate-debt picks moved into the TTM block itself, tied to its balance date.)
-    const aggYear = (fy) => maxOf(...aggSeriesByTag.map((s) => s[fy] ?? null));
     // Secured + unsecured: many REITs split borrowings into these two buckets and tag no
     // combined total. They are mutually exclusive, so their sum is a valid total estimate
     // (max within each family first, in case a filer tags both a total and a long-term
@@ -1813,10 +1832,10 @@ async function main() {
     // so it lifts a split-tagged filer without ever inflating one already captured whole.
     const SECURED = ["SecuredDebt", "SecuredLongTermDebt"], UNSECURED = ["UnsecuredDebt", "UnsecuredLongTermDebt"];
     const famInstant = (tags) => maxOf(...tags.map((t) => pickInstant(facts, [t], "USD", fyEnds)?.val ?? null));
-    const famSeries = (tags) => { const o = {}; for (const t of tags) { const s = collectInstant(facts, [t], "USD", fyEnds); for (const fy in s) o[fy] = Math.max(o[fy] ?? -Infinity, s[fy]); } return o; };
     const splitInstant = (() => { const s = famInstant(SECURED), u = famInstant(UNSECURED); return s != null || u != null ? (s || 0) + (u || 0) : null; })();
-    const secSeries = famSeries(SECURED), unsecSeries = famSeries(UNSECURED);
-    const splitYear = (fy) => { const s = secSeries[fy], u = unsecSeries[fy]; return s != null || u != null ? (s || 0) + (u || 0) : null; };
+    // Each tag's newest value, whatever its year: read only by a record with no anchor year at
+    // all. Every dated figure (the years, the trailing date, the quarter) comes from the one
+    // reader in src/lib/debt.mjs, set up below beside the balance sheet series it needs.
     const totalDebt = maxOf(componentDebt, splitInstant, ...aggInstantVals);
 
     // Diagnostic: DEBT_DEBUG=DPZ dumps every debt-like us-gaap tag and its latest annual
@@ -2416,12 +2435,55 @@ async function main() {
     // tell that from a decimal-point error. The gate that does work is anchored to the same year's
     // revenue instead, and is applied where a ratio is genuinely impossible (see sgaSane below).
     for (const fy in coverByYear) coverByYear[fy] = coverByYear[fy].val;
-    ha.sharesDiluted = normalizeShareScale(ha.sharesDiluted, coverByYear);
+    // The as-filed series, kept so the current count below can tell whether it is the very fact
+    // the normalizer is about to settle. And the second witness, for the filers no cover count
+    // speaks for (Hub Group carries none since 2010): the earnings per share each year's 10-K
+    // printed, which with that year's net income gives the count the filer itself divided by
+    // (src/lib/shareScale.mjs, passes 3 and 4; pass 4 is the record mistagged in every year,
+    // Tempus AI's and Repay's, where that witness is the only testimony there is).
+    const sharesAsFiled = { ...ha.sharesDiluted };
+    const epsAsFiled = collectAnnual(facts, ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic"], "USD/shares");
+    const shareWitness = perShareWitness(ha.netIncome, epsAsFiled);
+    ha.sharesDiluted = normalizeShareScale(ha.sharesDiluted, coverByYear, shareWitness);
+    // The witness moves a count on the filer's arithmetic alone, and pass 4 moves a whole record
+    // that way, so every year it moves is named in the log: that should never happen unseen. The
+    // same for a year it keeps as filed against the neighbour and cover passes (a count that
+    // stands: Loar's 204 units before its IPO, which those passes alone would make 204,000).
+    {
+      const unwitnessed = normalizeShareScale(sharesAsFiled, coverByYear);
+      const differs = Object.keys(sharesAsFiled).filter((y) => ha.sharesDiluted[y] !== unwitnessed[y]);
+      const moved = differs.filter((y) => ha.sharesDiluted[y] !== sharesAsFiled[y]);
+      const stood = differs.filter((y) => ha.sharesDiluted[y] === sharesAsFiled[y]);
+      if (moved.length) console.warn(`  ! ${ticker} shares: rescaled on the filer's own net income ÷ EPS — ${moved.map((y) => `FY${y} ${unwitnessed[y]} → ${ha.sharesDiluted[y]}`).join(", ")}`);
+      if (stood.length) console.warn(`  ! ${ticker} shares: left as filed on the filer's own net income ÷ EPS — ${stood.map((y) => `FY${y} ${sharesAsFiled[y]} (not ${unwitnessed[y]})`).join(", ")}`);
+    }
     // Repurchased shares are a fraction of outstanding — the cover count does not arbitrate them.
     ha.repurchasedShares = normalizeShareScale(ha.repurchasedShares);
     // The majority-scale reference, never the max: a single mistagged-HIGH history year must not
     // become the scale the current count gets "corrected" toward (src/lib/shareScale.mjs).
-    const shareRef = majorityShareRef(ha.sharesDiluted) ?? Math.max(0, ...Object.values(ha.sharesDiluted).filter((v) => v != null));
+    const shareMajority = majorityShareRef(ha.sharesDiluted);
+    const shareRef = shareMajority ?? Math.max(0, ...Object.values(ha.sharesDiluted).filter((v) => v != null));
+    // ONE figure for the current year. The count below is the same fact as the record's row for
+    // its latest share year, read a second time; where the normalizer rescaled the row and the
+    // single-value fix could not follow (it only climbs while the result stays under the record's
+    // median, and a count that has grown sits above it), the current count takes the row's settled
+    // figure. Loar's FY2025 read 95,893 here beside 95,893,000 in its own row, and fourteen more
+    // records with it (2026-12-18).
+    const sharesNowAsFiled = freshestShare(pickAnnual(facts, CONCEPTS.sharesDiluted, "shares"), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds));
+    // Where that row stands on its own witness, the current count stands with it and the
+    // single-value fix is not asked: it climbs toward the record's median, and a count restated
+    // after a reverse split of several thousand to one sits a thousandfold under a median made of
+    // older years (currentStands; no record in the pool meets it as of 2026-12-18).
+    const sharesNowStands = currentStands(sharesNowAsFiled, sharesAsFiled, shareWitness);
+    const sharesNowClimbed = sharesNowStands ? sharesNowAsFiled : fixShareScale(sharesNowAsFiled, shareRef);
+    const sharesNow = sharesNowClimbed === sharesNowAsFiled ? settledShareCount(sharesNowAsFiled, sharesAsFiled, ha.sharesDiluted) : sharesNowClimbed;
+    // A fresh single count (the trailing average, the average or instant a price is multiplied by)
+    // read beside that annual count: see scaleBesideAnnual. It climbs to the annual count, or
+    // comes down in step with it where the annual fact itself was filed too high (Repay). Never
+    // applied to a cover count, which is raw units by definition. And beside a current count that
+    // stands, a fresh count on the same scale is left as filed too.
+    const freshShareScale = (v) => (sharesNowStands && besideStanding(v, sharesNow) ? v : scaleBesideAnnual(fixShareScale(v, shareRef), sharesNow, shareMajority, sharesNowAsFiled));
+    const coverShareScale = (v) => (sharesNowStands && besideStanding(v, sharesNow) ? v : fixShareScale(v, shareRef));
     // GATE B (record-table accounting survey, 2026-07-31, scripts/equityGate.mjs): the equity
     // line ships only corroborated by the filer's own arithmetic. Twelve issuer-years of bogus
     // equity were live when it was built — National Fuel Gas printed −$625.7M against a true
@@ -2452,6 +2514,83 @@ async function main() {
       lossReserves: collectInstant(facts, CONCEPTS.lossReserves, "USD", fyEnds),
       netPPE: collectInstant(facts, CONCEPTS.netPPE, "USD", fyEnds),
       operatingLeaseAsset: collectInstant(facts, CONCEPTS.operatingLeaseAsset, "USD", fyEnds),
+    };
+    // The operating lease liability and its disclosed discount rate, year by year (lib/leases.mjs):
+    // the liability from whichever two of the note's total, the balance sheet's two parts and the
+    // maturity table's arithmetic agree, behind the scale wall; the rate only where a liability
+    // stands. The anchor year's current lines read from this same series, never a fresh pick, so
+    // the record and its latest year cannot disagree.
+    const leaseLines = operatingLeaseLinesByYear({
+      total: collectInstant(facts, CONCEPTS.operatingLeaseLiability, "USD", fyEnds),
+      current: collectInstant(facts, CONCEPTS.operatingLeaseCurrent, "USD", fyEnds),
+      noncurrent: collectInstant(facts, CONCEPTS.operatingLeaseNoncurrent, "USD", fyEnds),
+      undiscounted: collectInstant(facts, CONCEPTS.opLeaseUndiscounted, "USD", fyEnds),
+      imputed: collectInstant(facts, CONCEPTS.opLeaseImputed, "USD", fyEnds),
+      rate: collectInstant(facts, CONCEPTS.operatingLeaseDiscountRate, "pure", fyEnds),
+      totalAssets: hi.assets,
+      rouAsset: hi.operatingLeaseAsset,
+    });
+    // ONE YEAR'S TOTAL DEBT, EVERY TAG READ AT THAT YEAR: the component pair against the split
+    // and aggregate totals. The record's rows and its current lines both read this, so they cannot
+    // disagree. Until 2026-12-18 the current figure was the max over each tag's NEWEST value,
+    // whatever year that value belonged to — the stale-current class the tripwire above exists to
+    // kill, on the one composite line it never reached. Williams-Sonoma's FY2026 debt read $300M
+    // from a term loan repaid in 2021, Brinker's $1,292M from a tag last used in 2017 against a
+    // true $448M, Abercrombie's $299M from 2015 against none, GE's $136B from the GE Capital era
+    // against $22B: 687 of 2,821 records carried a current debt figure that was not the latest
+    // year's. Measured against the debt maturity table in each filer's own 10-K, the year's own
+    // figure is the closer one at 50 of the 64 filers that have both; the old one at 7, all filers
+    // whose long-term debt left the tag chain (Deere), which their record rows already under-read.
+    //
+    // THE READING ITSELF (2026-12-18, src/lib/debt.mjs). The pair-against-aggregates composition
+    // that stood here is the floor of the library's reading, which moves only on what a filer's
+    // own figures support: LongTermDebt read as the total it is where the filer's balance sheet
+    // lines, maturity table or gross principal say so (the pair counted current maturities twice
+    // at Advanced Energy, Boeing and Verisk), the current maturities of the
+    // debt-and-lease-obligations pair (ExxonMobil, Southern), DebtCurrent where the filer's own
+    // lines prove it the whole of current debt (Johnson & Johnson), short-term borrowings where no
+    // line already read can hold them (Honeywell's commercial paper), the debt note's totals where
+    // the chain reads under 80% of them (Cytokinetics), and a lone instrument tag where nothing
+    // else is tagged. The measured census is in that file. The maturity table's sum is stored
+    // beside the figure as a witness the pages test it against (fundamentals.mjs
+    // debtShortOfMaturities).
+    // A bank, insurer, broker or REIT (SIC 6000-6799) has a lone instrument tag or the note's
+    // gross principal read only where its maturity table repeats the figure.
+    const financialDebt = sicN >= 6000 && sicN <= 6799;
+    const debtTagSeries = Object.fromEntries(DEBT_TAGS.map((t) => [t, collectInstant(facts, [t], "USD", fyEnds)]));
+    const liabSeries = collectInstant(facts, CONCEPTS.totalLiabilities, "USD", fyEnds);
+    const debtYears = {};
+    for (const fy of new Set(Object.values(debtTagSeries).flatMap((s) => Object.keys(s)))) {
+      const v = {};
+      for (const t of DEBT_TAGS) if (debtTagSeries[t][fy] != null) v[t] = debtTagSeries[t][fy];
+      debtYears[fy] = {
+        v,
+        liabilities: liabilitiesWall({ totalLiabilities: liabSeries[fy] ?? null, totalAssets: hi.assets[fy] ?? null, stockholdersEquity: hi.equity[fy] ?? null }),
+        interestExpense: ha.interestExpense[fy] ?? null,
+      };
+    }
+    const debtRead = debtByYear(debtYears, { financial: financialDebt });
+    const debtOfYear = (fy) => debtRead.byYear[fy]?.debt ?? null;
+    const debtMaturitiesOfYear = (fy) => debtRead.byYear[fy]?.ladder ?? null;
+    // The same reading at a later balance date (the trailing twelve months, the latest quarter):
+    // the date's own tags, a balance sheet line the quarter leaves untagged read at the year end
+    // behind it, and the year's reading standing in where the quarter cannot repeat it (lib/debt.mjs
+    // trailingDebt). On the year-end date itself it is the year's own figure, to the dollar.
+    const debtBagAt = (end) => {
+      const o = {};
+      if (end) for (const t of DEBT_TAGS) { const e = tiedInstant(facts, [t], "USD", end); if (e) o[t] = e.val; }
+      return o;
+    };
+    const debtAtYearEnd = anchor?.end ? debtBagAt(anchor.end) : {};
+    const wallAt = (end) => {
+      const at = (tags) => tiedInstant(facts, tags, "USD", end, anchor?.end ?? null)?.val ?? null;
+      return liabilitiesWall({ totalLiabilities: at(CONCEPTS.totalLiabilities), totalAssets: at(CONCEPTS.totalAssets), stockholdersEquity: at(CONCEPTS.stockholdersEquity) });
+    };
+    const debtAtDate = (end, interestExpense) => {
+      const year = anchor?.fy != null ? debtRead.byYear[anchor.fy] ?? null : null;
+      if (!end) return null;
+      if (anchor?.end && end === anchor.end) return year?.debt ?? null;
+      return trailingDebt({ atDate: debtBagAt(end), atYearEnd: debtAtYearEnd, year, liabilities: wallAt(end), interestExpense, holdsCurrent: debtRead.holdsCurrent, financial: financialDebt }).debt;
     };
     // The insurance desk's Wave A lines (scripts/insuranceLines.mjs): float components, the
     // discipline lines, and the reserve-development honesty meter, each behind its own gate.
@@ -2552,7 +2691,8 @@ async function main() {
           acquisitionSpend: ha.acquisitionSpend[fy] ?? null,
           goodwillImpairment: ha.goodwillImpairment[fy] ?? null,
           assetImpairment: ha.assetImpairment[fy] ?? null,
-          totalDebt: maxOf(hi.ltd[fy] != null || hi.cur[fy] != null ? (hi.ltd[fy] || 0) + (hi.cur[fy] || 0) : null, splitYear(fy), aggYear(fy)),
+          totalDebt: debtOfYear(fy),
+          debtMaturities: debtMaturitiesOfYear(fy),
           stockholdersEquity: hi.equity[fy] ?? null,
           minorityInterest: eqGate.minorityInterest[fy] ?? null,
           temporaryEquity: eqGate.temporaryEquity[fy] ?? null,
@@ -2564,6 +2704,8 @@ async function main() {
           inventory: hi.inventory[fy] ?? null,
           netPPE: hi.netPPE[fy] ?? null,
           operatingLeaseAsset: hi.operatingLeaseAsset[fy] ?? null,
+          operatingLeaseLiability: leaseLines.liability[fy] ?? null,
+          operatingLeaseDiscountRate: leaseLines.rate[fy] ?? null,
           accountsPayable: hi.accountsPayable[fy] ?? null,
           currentAssets: hi.ca[fy] ?? null,
           currentLiabilities: hi.cl[fy] ?? null,
@@ -2637,9 +2779,7 @@ async function main() {
       }
       return tied?.val ?? null;
     };
-    const ttmLtd = tiedTtm("longTermDebt", CONCEPTS.longTermDebt);
     const ttmCurDebt = tiedTtm("currentDebt", CONCEPTS.currentDebt);
-    const aggTTMVals = ttmRev ? CONCEPTS.debtTotal.map((t) => tiedInstant(facts, [t], "USD", ttmRev.asOf, anchor?.end ?? null)?.val ?? null) : [];
     const ttm = ttmRev
       ? {
           asOf: ttmRev.asOf,
@@ -2713,8 +2853,8 @@ async function main() {
             currentAssets: tiedTtm("currentAssets", CONCEPTS.currentAssets),
             currentLiabilities: tiedTtm("currentLiabilities", CONCEPTS.currentLiabilities),
             currentDebt: ttmCurDebt ?? null,
-            totalDebt: maxOf(ttmLtd != null || ttmCurDebt != null ? (ttmLtd || 0) + (ttmCurDebt || 0) : null, ...aggTTMVals),
-            sharesDiluted: fixShareScale(freshestShare(latestObservation(facts, CONCEPTS.sharesDiluted, "shares", false), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)), shareRef),
+            totalDebt: debtAtDate(ttmRev.asOf, tf(CONCEPTS.interestExpense)),
+            sharesDiluted: freshShareScale(freshestShare(latestObservation(facts, CONCEPTS.sharesDiluted, "shares", false), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds))),
             netInterestIncome: tf(CONCEPTS.netInterestIncome),
             noninterestIncome: tf(CONCEPTS.noninterestIncome),
             noninterestExpense: tf(CONCEPTS.noninterestExpense),
@@ -2771,12 +2911,20 @@ async function main() {
             receivables: instq("receivables", CONCEPTS.receivables),
             inventory: instq("inventory", CONCEPTS.inventory),
             currentAssets: instq("currentAssets", CONCEPTS.currentAssets),
-            accountsPayable: instq("accountsPayable", CONCEPTS.accountsPayable),
+            // The pure trade-payables concept and the combined payables-and-accrued concept are kept
+            // apart: the ladder used to walk both, so Coca-Cola's quarter showed $15.6B of "accounts
+            // payable" (payables AND accrued expenses) beside a $6.0B record line (2026-12-18). The
+            // pure line stands when it sits on the same-or-fresher date; else the combined one is
+            // carried under its own key and labelled as such on the page.
+            ...quarterPayables(facts, lq.end, anchor?.end ?? null),
             currentDebt: instq("currentDebt", CONCEPTS.currentDebt),
             deferredRevenueCurrent: instq("deferredRevenueCurrent", CONCEPTS.deferredRevenueCurrent),
             operatingLeaseCurrent: instq("operatingLeaseCurrent", CONCEPTS.operatingLeaseCurrent),
             currentLiabilities: instq("currentLiabilities", CONCEPTS.currentLiabilities),
             longTermDebt: instq("longTermDebt", CONCEPTS.longTermDebt),
+            // The quarter's whole debt by the record's one reader, so Current Position totals what
+            // the record totals (it used to add the two chain lines above on its own).
+            totalDebt: debtAtDate(lq.end, ttm?.lines?.interestExpense ?? (anchor?.fy != null ? ha.interestExpense[anchor.fy] ?? null : null)),
             deferredRevenueNoncurrent: instq("deferredRevenueNoncurrent", CONCEPTS.deferredRevenueNoncurrent),
             operatingLeaseNoncurrent: instq("operatingLeaseNoncurrent", CONCEPTS.operatingLeaseNoncurrent),
             totalLiabilities: instq("totalLiabilities", CONCEPTS.totalLiabilities),
@@ -2785,11 +2933,25 @@ async function main() {
             stockholdersEquity: instq("stockholdersEquity", CONCEPTS.stockholdersEquity),
             goodwill: instq("goodwill", CONCEPTS.goodwill),
             intangibleAssets: instq("intangibleAssets", CONCEPTS.intangibleAssets),
-            sharesOutstanding: fixShareScale(pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)?.val ?? null, shareRef),
+            sharesOutstanding: freshShareScale(pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)?.val ?? null),
           },
           series: quarterSeries(facts, revTags, 8, isReitCo || isInsurerCo || isLessorCo || isBrokerCo),
         }
       : null;
+
+    // Diagnostic: DEBT_DEBUG also prints what the reader in src/lib/debt.mjs made of the tags
+    // dumped above: each year's figure and which reading it is, the filer's LongTermDebt
+    // convention, and the trailing and latest-quarter figures.
+    if (process.env.DEBT_DEBUG && process.env.DEBT_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase())) {
+      const mm = (x) => (x == null ? "none" : `${(x / 1e6).toFixed(0)}M`);
+      console.log(`=== DEBT_READ ${ticker}: LongTermDebt holds its current part by convention: ${debtRead.holdsCurrent} ===`);
+      for (const fy of Object.keys(debtRead.byYear).sort()) {
+        const r = debtRead.byYear[fy];
+        console.log(`  FY${fy} debt=${mm(r.debt)} [${r.basis}] gross=${mm(r.gross)} table=${mm(r.ladder)}(${r.ladderSteps ?? 0}) holds=${r.holdsCurrent} shortBeside=${r.shortBeside} wall=${mm(debtYears[fy]?.liabilities)}`);
+      }
+      console.log(`  trailing ${ttm?.asOf ?? "none"} debt=${mm(ttm?.lines?.totalDebt)}  quarter ${quarterly?.asOf ?? "none"} debt=${mm(quarterly?.balance?.totalDebt)}`);
+      console.log("=== end DEBT_READ ===\n");
+    }
 
     const rec = {
       ticker: ticker.toUpperCase(),
@@ -2848,7 +3010,7 @@ async function main() {
       // so neither the tagged average nor the summed cover is its count — see the table above.
       sharesForValue: DUAL_CLASS_EQUIV[ticker]
         ? await dualClassCoverShares(cik, DUAL_CLASS_EQUIV[ticker])
-        : (sharesForValueOf(facts, shareRef, anchor?.end ?? null) ?? await coverShareCount(cik)),
+        : (sharesForValueOf(facts, shareRef, anchor?.end ?? null, freshShareScale, coverShareScale) ?? await coverShareCount(cik)),
       // Which weighted-average concept the share series ACTUALLY runs on: a filer whose diluted
       // tagging lapsed years back while the basic series continues (Exxon's diluted stops in 2013;
       // basic runs to the present) fills its recent record from the BASIC average, and the
@@ -2867,11 +3029,21 @@ async function main() {
         return bas && (dil == null || days(dil, bas) > 730 && bas > dil) ? { sharesBasis: "basic" } : {};
       })()),
       lines: {
-        operatingIncome: deriveOpInc(oi?.val ?? null, revLatest, pick(CONCEPTS.costsAndExpenses), pick(CONCEPTS.netIncome), pick(CONCEPTS.incomeTaxExpense), pick(CONCEPTS.interestExpense)),
+        // The stale-current tripwire, applied to the operating line itself. `oi` is the newest year
+        // the OperatingIncomeLoss chain carries, and for a filer that stopped tagging it that is an
+        // old year: TJX's fiscal 2019 operating income ($4,763M) was served as fiscal 2026's
+        // against $7,378M, KLA's $772M against $5,890M, Devon's 2016 loss against a 2025 profit —
+        // 127 records in all (2026-12-18). A figure from behind the anchor year is dropped, and the
+        // derivation below then reads the year's own costs, or its pretax profit plus interest,
+        // exactly as the record's row for the same year does.
+        operatingIncome: deriveOpInc(oi && anchor?.fy != null && oi.fy != null && oi.fy < anchor.fy ? null : (oi?.val ?? null), revLatest, pick(CONCEPTS.costsAndExpenses), pick(CONCEPTS.netIncome), pick(CONCEPTS.incomeTaxExpense), pick(CONCEPTS.interestExpense)),
         interestExpense: pick(CONCEPTS.interestExpense),
         revenue: revLatest,
         netIncome: pick(CONCEPTS.netIncome),
-        totalDebt,
+        // The record's own series at the anchor year, never the newest value of each tag (see
+        // debtOfYear above).
+        totalDebt: anchor?.fy != null ? debtOfYear(anchor.fy) : totalDebt,
+        debtMaturities: anchor?.fy != null ? debtMaturitiesOfYear(anchor.fy) : null,
         cashFromOps: pick(CONCEPTS.cashFromOps),
         cfInvesting: anchor?.fy != null ? (ha.cashWalk[anchor.fy]?.cfi ?? null) : null,
         cfFinancing: anchor?.fy != null ? (ha.cashWalk[anchor.fy]?.cff ?? null) : null,
@@ -2928,10 +3100,12 @@ async function main() {
         inventory: inst(CONCEPTS.inventory),
         netPPE: inst(CONCEPTS.netPPE),
         operatingLeaseAsset: inst(CONCEPTS.operatingLeaseAsset),
+        operatingLeaseLiability: anchor?.fy != null ? (leaseLines.liability[anchor.fy] ?? null) : null,
+        operatingLeaseDiscountRate: anchor?.fy != null ? (leaseLines.rate[anchor.fy] ?? null) : null,
         accountsPayable: inst(CONCEPTS.accountsPayable),
         currentAssets: inst(CONCEPTS.currentAssets),
         currentLiabilities: inst(CONCEPTS.currentLiabilities),
-        sharesDiluted: fixShareScale(freshestShare(pickAnnual(facts, CONCEPTS.sharesDiluted, "shares"), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)), shareRef),
+        sharesDiluted: sharesNow,
         netInterestIncome: pick(CONCEPTS.netInterestIncome),
         noninterestIncome: pick(CONCEPTS.noninterestIncome),
         noninterestExpense: pick(CONCEPTS.noninterestExpense),
@@ -2972,12 +3146,30 @@ async function main() {
           undiscounted: inst(CONCEPTS.finLeaseUndiscounted), imputed: inst(CONCEPTS.finLeaseImputed),
           liability: inst(CONCEPTS.financeLeaseLiability),
         });
-        return op || fin ? { asOf: anchor?.end ?? null, operating: op, finance: fin } : null;
+        // liabilityByYear: this record's annual lines carry the operating lease liability for every
+        // year it could be established, so a year without one was withheld above and the ladder
+        // must not stand in for it (lib/fundamentals.mjs operatingLeaseTerms). The data file strips
+        // nulls, so the withhold cannot say so itself.
+        return op || fin ? { asOf: anchor?.end ?? null, operating: op, finance: fin, liabilityByYear: true } : null;
       })(),
       history,
       ttm,
       quarterly,
     };
+    // Where two adjacent years of the record's share count step by 250× or more, the record
+    // carries the witness of both: net income ÷ printed EPS, the count the filer divided by. A
+    // count that stands on its witness is now left as filed, so a company's real seam (GeneDx:
+    // 5,131 shares before its merger with a shell, 108 million after) reaches the record as filed,
+    // and the continuity audit, which fails a record on such a step and has no EPS of its own,
+    // reads the step against this (src/lib/shareScale.mjs seamWitnesses, seamBorneOut). Nearly
+    // every record carries none.
+    const shareSeam = seamWitnesses(rec.history, shareWitness);
+    if (shareSeam) rec.shareWitness = shareSeam;
+    // SHARES_DEBUG, second half: what the record settled on, to read beside the as-filed tags the
+    // first half dumps above (a scale correction is only ever visible as the difference).
+    if (process.env.SHARES_DEBUG && process.env.SHARES_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase())) {
+      console.log(`=== SHARES_SETTLED ${ticker}: as filed ${JSON.stringify(sharesAsFiled)} | rows ${JSON.stringify(ha.sharesDiluted)} | current ${rec.lines.sharesDiluted} | ttm ${rec.ttm?.lines?.sharesDiluted ?? null} | for value ${JSON.stringify(rec.sharesForValue)} ===`);
+    }
     // The quality floor: a company that can't render a non-broken page is withheld rather than
     // shipped, the condition for pushing coverage toward the whole universe without losing trust.
     // A record more than ~24 months stale is withheld for the same reason: a current annual filer's

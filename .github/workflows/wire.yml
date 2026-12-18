@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # to ask whether a Fundamentals run is in flight (scripts/runsInFlight.mjs)
 
 # One run of THIS workflow at a time: a manual dispatch overlapping a scheduled run would have
 # both writing wire.json and racing the push. Deliberately NOT a group shared with the
@@ -74,12 +75,35 @@ jobs:
       # next morning, which self-heals the edge where companyfacts still lags a same-morning
       # filing when the wire runs. ONLY_FUND re-fetches just the named tickers and merges over
       # the last good file, so the catalog is never truncated.
+      #
+      # Giving way to a long refresh: Fundamentals rewrites src/data/fundamentals.json as well, over
+      # two to six hours, and the file is one line, so two changes to it can never be rebased. If
+      # this run published its filers while a Fundamentals run was working, that run's push would
+      # fail at its last step and the whole refresh would be lost (and if that run pushed first, this
+      # one would be). So when a Fundamentals run is queued or running, this run leaves the file
+      # alone: no filers, so the refetch, the quarantine and the audits below are skipped, and the
+      # wire itself still publishes. The filers are picked up by the next wire run (the window is
+      # two days) or by the weekly refresh. A Fundamentals run that starts after this look waits for
+      # this run to finish (scripts/runsInFlight.mjs has the whole arrangement). If GitHub cannot be
+      # asked, the filers are refetched as they always were.
       - name: Find the periodic filers
         id: filers
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tickers=$(node -e "const w=require('./src/data/wire.json');const cut=new Date(Date.now()-2*86400000).toISOString().slice(0,10);console.log([...new Set((w.items||[]).filter((i)=>(i.form==='10-K'||i.form==='10-Q')&&i.date>=cut).map((i)=>String(i.ticker).toUpperCase()))].join(','))")
-          echo "tickers=$tickers" >> "$GITHUB_OUTPUT"
           echo "Periodic filers in the 2-day window: ${tickers:-none}"
+          if [ -n "$tickers" ]; then
+            if busy=$(node scripts/runsInFlight.mjs fundamentals.yml); then
+              if [ "$busy" != "0" ]; then
+                echo "::notice title=Filers left for the next wire run::A Fundamentals run is in flight and may publish src/data/fundamentals.json, so this wire run leaves that file alone. Not refetched this time: $tickers"
+                tickers=""
+              fi
+            else
+              echo "Could not ask GitHub whether a Fundamentals run is in flight; refetching the filers as usual."
+            fi
+          fi
+          echo "tickers=$tickers" >> "$GITHUB_OUTPUT"
       # Same retry armor as the wire fetch above: this is the run's heaviest leg (every filer in
       # the 2-day window, each with a filing-instance merge), so it has the most socket exposure —
       # both August failures died here. ONLY_FUND merges over the last good file; retry is safe.
@@ -95,6 +119,34 @@ jobs:
         env:
           ONLY_FUND: ${{ steps.filers.outputs.tickers }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+      # ONE bad filer no longer freezes the whole refresh (scripts/quarantine.mjs). Before the gates
+      # below judge the fresh data, the gates that can name the one company they fail on run in
+      # quarantine mode, and each such company is put back on its last published state (record, filing
+      # language, segments, drivers) and marked. The gates below then run as they always have,
+      # strictly, on the data exactly as it will be committed, so a hold that does not cure its
+      # failure still blocks, and so does anything systemic (too many companies at once fails this
+      # step). Nothing extra is committed: the hold rides in the pool file itself, and releases itself
+      # when fresh data passes.
+      - name: Quarantine the companies that would fail a gate
+        if: steps.filers.outputs.tickers != ''
+        run: npm run quarantine
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+          QUARANTINE_POOLS: US
+          POOLS: US,ADR
+          PRIOR_DIR: ${{ runner.temp }}/prior
+      # The fresh figures that were held back never reach the repo, and they are what tells a
+      # stale gate from a bad extraction. Kept for a month so a hold can be diagnosed without
+      # re-running the fetch.
+      - name: Keep the held-back figures for diagnosis
+        if: steps.filers.outputs.tickers != ''
+        continue-on-error: true # a diagnostic: it must never block the refresh
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantined-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quarantined-fresh.json
+          retention-days: 30
+          if-no-files-found: ignore
       # The same audits the fundamentals workflow runs: a targeted refresh must clear the same
       # bar before it is committed, or a bad merge would publish sitewide.
       - name: Audit the refreshed data

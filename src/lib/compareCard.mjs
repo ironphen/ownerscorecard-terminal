@@ -10,7 +10,7 @@
 
 import { classify, financialKind } from "./archetype.mjs";
 import {
-  throughCycle, roicValue, operatingMargin, grossMargin, ownerEarningsMargin,
+  throughCycle, roicOfRecord, operatingMargin, grossMargin, ownerEarningsMargin,
   ownerEarningsAbs, topLineRevenue, debtReliable, currencySymbol, oiReliable,
 } from "./fundamentals.mjs";
 import { returnOnEquity } from "./financials.mjs";
@@ -34,13 +34,15 @@ const tc = (t) => (t == null ? null : { median: rate(t.median), lo: rate(t.lo), 
 function deliveredOeGrowth(company) {
   const H = (company.history || []).filter((h) => h?.lines?.revenue != null);
   if (H.length < 4) return null;
-  const oe = H.map((h) => ownerEarningsAbs(h.lines, company));
-  const firstN = (n) => oe.filter((x) => x != null).slice(0, n);
-  const lastN = (n) => oe.filter((x) => x != null).slice(-n);
-  const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-  const oeE = mean(firstN(2)), oeL = mean(lastN(2));
-  const span = H[H.length - 1].fy - H[0].fy;
-  return oeE != null && oeL != null && oeE > 0 && oeL > 0 && span > 0 ? Math.pow(oeL / oeE, 1 / span) - 1 : null;
+  // The years that carry an owner-earnings figure, as the durability report reads them: four or
+  // more, so the two-year averages at each end are different years, annualized over the span those
+  // years cover. A record read after stock comp has no figure for a year with no stock comp line,
+  // and annualizing across the whole record would spread the growth of seven years over ten.
+  const pts = H.map((h) => ({ fy: h.fy, v: ownerEarningsAbs(h.lines, company) })).filter((p) => p.v != null);
+  if (pts.length < 4) return null;
+  const oeE = (pts[0].v + pts[1].v) / 2, oeL = (pts[pts.length - 1].v + pts[pts.length - 2].v) / 2;
+  const span = pts[pts.length - 1].fy - pts[0].fy;
+  return oeE > 0 && oeL > 0 && span > 0 ? Math.pow(oeL / oeE, 1 / span) - 1 : null;
 }
 
 // Per-share compound growth, split-adjusted. Same shape the ten-year table's "annual rates of change
@@ -93,7 +95,7 @@ function survival(company, vm) {
   const L = company.ttm?.lines || company.lines || {};
   const oi = L.operatingIncome, debt = L.totalDebt, ie = L.interestExpense;
   const ca = L.currentAssets, cl = L.currentLiabilities;
-  const leverageYears = debtReliable(L) && debt != null && oi != null && oi > 0 ? rate(debt / oi) : null;
+  const leverageYears = debtReliable(L, company) && debt != null && oi != null && oi > 0 ? rate(debt / oi) : null;
   // Interest coverage and Graham's defensive tests are non-financial reads: a bank's interest
   // expense is a cost of goods, not leverage, and the defensive workbook / company page exclude
   // financials from the Graham tests by category. Withholding them here (matching quality()'s
@@ -153,7 +155,7 @@ function quality(company, vm) {
   // showing a −1% ROIC where every other surface refused it. (2026-07-17 correctness sweep.)
   const oiOk = oiReliable(company);
   return {
-    roicThroughCycle: fin || !oiOk ? null : tc(throughCycle(company, roicValue)),
+    roicThroughCycle: fin || !oiOk ? null : tc(throughCycle(company, (L) => roicOfRecord(L, company))),
     roeThroughCycle: tc(throughCycle(company, returnOnEquity)),
     // Return on tangible equity is the bank/insurer return read; for a non-financial it is an artifact
     // of a near-zero tangible book (Apple's 100%+), so it's carried only where it means something.
@@ -196,9 +198,12 @@ function priceBlock(company, vm, currency, sym, adrWarn) {
     vintage,
     // owner-earnings lens
     oe: money(vm.oe), oeNormalized: money(vm.oeNormalized), oeMaint: money(vm.oeMaint),
+    // Every base above is after stock comp; `sbc` is the amount the compare view's switch adds
+    // back (zero where the record carries none to add), and gDelivGross the delivered rate on that
+    // same footing, so the switch moves the base and the record beside it together.
     oe3: money(vm.oe3), oe3Maint: money(vm.oe3Maint), sbc: money(vm.sbc),
     offerMaint: vm.offerMaint, defaultMaint: vm.defaultMaint, defaultNorm: vm.defaultNorm,
-    eps3: rate(vm.eps3), bvps: rate(vm.bvps), gDeliv: rate(vm.gDeliv),
+    eps3: rate(vm.eps3), bvps: rate(vm.bvps), gDeliv: rate(vm.gDeliv), gDelivGross: rate(vm.gDelivGross),
     rev: money(vm.rev), gRev: rate(vm.gRev), ni: money(vm.ni),
     // bank / insurer lens — only where the business IS one
     ...(isBank ? {
@@ -252,6 +257,9 @@ export function buildCompareCard(rawCompany, _lang = null, poolArg = null) {
       overlays: cls.overlays.map((o) => o.key),
     },
     recordYears: spanYears, spanLabel,
+    // The footing of every owner-earnings figure on this card: after stock comp, or before it where
+    // the record carries no stock comp line for its latest fiscal year (gap says which year).
+    oeBasis: { after: vm.sbcAfter, gap: vm.sbcGap },
     // The price-entry basis, stated: converted columns carry the terms so the page can print them.
     basis: {
       adr: ab.isADR, auto: ab.auto, homeCcy: ab.homeCcy,

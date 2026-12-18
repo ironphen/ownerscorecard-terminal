@@ -1,16 +1,11 @@
 {
-  "note": "The correctness-campaign identity baseline (docs/correctness-campaign.md N7): the ticker set per pool/code that auditContinuity tolerates as the KNOWN, VERIFIED tail. 2026-07-16 additions were adjudicated name-by-name against the filings (workflow wf_0f99d8f9-41d): ORBS/PAM/SNDL/SXTC carry genuine corporate-action seams (spinoffs, reverse splits across restatement bases) that arithmetic must not touch; CPAC/LND/NBTX are uniformly mistagged foreign filers awaiting the eps-x-shares corroborator (N2). Only ever shrinks otherwise - prune a name in the same change that fixes its data.",
+  "note": "The correctness-campaign identity baseline (docs/correctness-campaign.md N7): the ticker set per pool/code that auditContinuity tolerates as the KNOWN, VERIFIED tail. 2026-07-16 additions were adjudicated name-by-name against the filings (workflow wf_0f99d8f9-41d): ORBS/PAM/SNDL/SXTC carry genuine corporate-action seams (spinoffs, reverse splits across restatement bases) that arithmetic must not touch; CPAC/LND/NBTX are uniformly mistagged foreign filers awaiting the eps-x-shares corroborator (N2). Only ever shrinks otherwise - prune a name in the same change that fixes its data. 2026-12-18 addition, adjudicated against the as-filed facts: ABTC (American Bitcoin, the former Akerna and Gryphon registrant) carries a reverse-merger seam. Its FY2022 row is the old registrant's 146,393 weighted shares, restated for its reverse splits and borne out by the filing's own arithmetic (a net loss of $79.1M at a printed $546.56 a share is 144,646 shares); its FY2023 row is the accounting acquirer's recast 891,762,280. Both stand as filed. The normalizer used to scale FY2022 up a thousandfold, which hid the step. The audit clears such a step by itself only when both years carry a witness, and FY2023 prints four cents a share, too little to divide by.",
   "asOf": "2026-07-16",
   "errors": {
     "US/share-scale-mistag": [
-      "HUBG",
-      "LOAR",
+      "ABTC",
       "NXTT",
-      "ORBS",
-      "QXO",
-      "RRBI",
-      "SBET",
-      "TWST"
+      "QXO"
     ],
     "ADR/share-scale-mistag": [
       "AIFU",

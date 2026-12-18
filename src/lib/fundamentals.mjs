@@ -7,6 +7,7 @@ import { capitalHistory } from "./capital.mjs";
 // because every use sits inside a function body rather than at module load.
 import { softwareSection } from "./software.mjs";
 import { oilGasSection } from "./oilgas.mjs";
+import { impliedLeaseRate, leaseLadders, leaseRateOf, leaseScaleOk } from "./leases.mjs";
 
 // The headline top line. For most companies this is reported revenue, but banks and
 // insurers tag "Revenues" erratically (often a sliver, or not at all: Regions reports
@@ -129,38 +130,38 @@ export const GRAHAM_REFERENCE = 5;
 export function coverageVerdict(result) {
   if (!result) return { tone: "none", label: "Not enough data", note: "Operating income wasn't found in the filing data." };
   if (result.notMeaningful)
-    return { tone: "none", label: "Not the right lens here", note: "This business earns through equity-method affiliates, so interest coverage on its operating line isn't meaningful. Read its solvency on net debt against equity instead." };
+    return { tone: "none", label: "Not the right lens here", note: "The business earns mainly through equity-method affiliates, so coverage on its operating line is not shown." };
   if (result.untagged)
-    return { tone: "none", label: "Interest expense not tagged in the data", note: "No usable interest-expense line was tagged in the filing data, but the balance sheet carries real net debt — so the interest burden here is unknown, not absent. Read the debt on the net-debt check below." };
+    return { tone: "none", label: "Interest expense not tagged in the data", note: "No usable interest-expense line is tagged in the filing data, though the balance sheet carries net debt: the interest burden is unknown, not absent. The net-debt line below carries the debt." };
   if (result.noBurden)
     return {
       tone: "good",
       label: "No meaningful interest burden",
-      note: "Little or no interest expense reported, the business isn't leaning on lenders to operate.",
+      note: "",
     };
   const r = result.ratio;
   if (r < 1)
     return {
       tone: "bad",
       label: "Does not cover its interest",
-      note: "A full year of operating profit didn't cover the interest bill. This is the zombie zone: the business depends on refinancing, asset sales, or forbearance to service its debt.",
+      note: "",
     };
   if (r < 2)
     return {
       tone: "warn",
       label: "Thin",
-      note: "Operating profit covers interest, but with little room. A bad year, a refinancing at higher rates, or a revenue wobble closes the gap fast.",
+      note: "",
     };
   if (r < GRAHAM_REFERENCE)
     return {
       tone: "ok",
       label: "Adequate",
-      note: "Comfortable in a normal year, but below the margin of safety Graham looked for. Worth checking how stable the coverage has been across a full cycle.",
+      note: "",
     };
   return {
     tone: "good",
     label: "Comfortable",
-    note: "Operating profit covers interest with the kind of margin Graham wanted for a defensive holding. Necessary, not sufficient, it says solvent, not cheap.",
+    note: "",
   };
 }
 
@@ -191,9 +192,7 @@ export function earningsQuality(c) {
       formula: `Net income ${$(ni)} · cash from operations ${$(cfo)}`,
       tone: cfo > 0 ? "warn" : "bad",
       label: cfo > 0 ? "Loss, but cash-generative" : "Loss, and burning cash",
-      note:
-        "The company reported a net loss, so a conversion ratio isn't meaningful. What matters then is whether operations still threw off cash, here, " +
-        (cfo > 0 ? "they did." : "they did not."),
+      note: "A net loss, so no conversion ratio is computed; the figure shown is operating cash.",
     };
   }
   const ratio = cfo / ni;
@@ -204,7 +203,7 @@ export function earningsQuality(c) {
     formula: `Cash from ops ${$(cfo)} ÷ net income ${$(ni)}`,
     tone,
     label,
-    note: "How much of reported profit showed up as operating cash. Above 1× is reassuring; well below suggests earnings lean on accruals. One year is noisy, growth and working-capital swings distort it, and this is operating cash, not free cash. Watch the multi-year trend.",
+    note: "",
   };
 }
 
@@ -229,9 +228,9 @@ export function earningsQualityReconciliation(qualityTone, lang, forensic = null
   if (!lang) return null;
   // The gravest admissions first: they undermine the numbers themselves, whatever the ratio says.
   if (lang.materialWeakness)
-    return { tone: "bad", text: "The filing discloses a material weakness in its financial controls — the reported numbers here, and the record built on them, are only as reliable as the controls that produced them." };
+    return { tone: "bad", text: "The filing discloses a material weakness in its financial controls." };
   if (lang.restatement)
-    return { tone: "warn", text: "The filing discloses a restatement of previously reported figures — some numbers in the record have moved since they were first filed; read what changed, and why, before trusting the trend." };
+    return { tone: "warn", text: "The filing discloses a restatement of previously reported figures." };
   const clauses = [], tones = [];
   // The forensic screen (Munger's no-flim-flam, read through the cycle, never a verdict): when reported
   // earnings have run materially ahead of the operating cash they generated over the record — or a
@@ -242,8 +241,8 @@ export function earningsQualityReconciliation(qualityTone, lang, forensic = null
     const aheadOfCash = forensic.accrualTC != null && forensic.accrualTC > 0.05;
     const corroborated = forensic.mElevated && forensic.accrualTC != null && forensic.accrualTC > 0.02;
     if (aheadOfCash || corroborated) {
-      const screen = forensic.mElevated ? (aheadOfCash ? ", and a manipulation screen of eight balance-sheet ratios trips here too" : ", and a manipulation screen of eight balance-sheet ratios trips on it") : "";
-      clauses.push(`Read against the cash, reported earnings have run ahead of the operating cash the business generated over the record${aheadOfCash ? ` — about ${(forensic.accrualTC * 100).toFixed(0)}% of assets a year, among the widest gaps in the catalogue` : ""}${screen}. For an inventory- or content-heavy grower that can be cash tied up in real assets as it expands; elsewhere it can mean the earnings lean on accounting estimates — the cash-flow statement against the income statement is where to tell which.`);
+      const screen = forensic.mElevated ? ", and a manipulation screen of eight balance-sheet ratios (the Beneish M-score) is above its threshold" : "";
+      clauses.push(`Over the record, reported earnings have run ahead of the operating cash the business generated${aheadOfCash ? `, by about ${(forensic.accrualTC * 100).toFixed(0)}% of assets a year at the median` : ""}${screen}.`);
       tones.push(corroborated ? "warn" : "info");
     }
   }
@@ -251,10 +250,10 @@ export function earningsQualityReconciliation(qualityTone, lang, forensic = null
   const heavyAdjusted = lang.adjusted != null && lang.adjusted >= ADJUSTED_HEAVY;
   if (heavyAdjusted) {
     if (qualityTone === "warn" || qualityTone === "bad") {
-      clauses.push("And the filing leans heavily on adjusted, non-GAAP earnings — steering you off the GAAP figure just where the cash is not backing it. Read the reconciliation in the notes before taking the adjusted number.");
+      clauses.push(`The filing uses adjusted, non-GAAP terms ${lang.adjusted.toFixed(1)} times per 1,000 words of MD&A, in the top tenth of the catalog, and operating cash is not backing the GAAP profit.`);
       tones.push("warn");
     } else if (qualityTone === "good") {
-      clauses.push("The filing leans on adjusted, non-GAAP earnings, but the GAAP profit is itself cash-backed — the adjustments are not papering over a cash shortfall here.");
+      clauses.push(`The filing uses adjusted, non-GAAP terms ${lang.adjusted.toFixed(1)} times per 1,000 words of MD&A, in the top tenth of the catalog; the GAAP profit is cash-backed.`);
       tones.push("ok");
     }
   }
@@ -320,15 +319,15 @@ export function leverage(c) {
   // Before the null check: a heavy interest bill with little or no debt tagged is the
   // under-capture case, and showing nothing there reads as "no debt" just as wrongly as a low
   // ratio would. Name it instead.
-  if (!debtReliable(c?.lines || {}))
-    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "This company's interest bill implies far more debt than its filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so years of operating profit to repay it cannot be read honestly here, and a low figure would be a fiction. Judge it on the record and owner earnings instead." };
+  const withheld = debtWithheld(c, { label: "Debt under-captured — leverage unknown, not low", what: "this figure is withheld", legacy: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so this figure is withheld." });
+  if (withheld) return withheld;
   if (debt == null || oi == null) return null;
   if (!oiReliable(c))
-    return { value: "—", formula: "", tone: "none", label: "Read on equity, not operating income", note: "Years of operating profit to repay debt is not the right leverage read for a holding or trading company, whose earnings flow through affiliates rather than an operating line. Look at net debt and the return on equity instead." };
+    return { value: "—", formula: "", tone: "none", label: "Read on equity, not operating income", note: "Earnings flow mainly through equity-method affiliates rather than an operating line, so debt is not measured against operating income here." };
   if (debt === 0)
-    return { value: "0×", formula: "No interest-bearing debt reported", tone: "good", label: "Debt-free", note: "The business doesn't depend on lenders, the strongest position to negotiate, wait, or weather a bad year from." };
+    return { value: "0×", formula: "No interest-bearing debt reported", tone: "good", label: "Debt-free", note: "" };
   if (oi <= 0)
-    return { value: "—", formula: `Total debt ${$(debt)} · operating income ${$(oi)}`, tone: "bad", label: "Debt against an operating loss", note: "There's debt but no operating profit to measure it against, understand that combination before anything else about the company." };
+    return { value: "—", formula: `Total debt ${$(debt)} · operating income ${$(oi)}`, tone: "bad", label: "Debt against an operating loss", note: "" };
   const years = debt / oi;
   const tone = years < 2 ? "good" : years < 4 ? "ok" : years < 6 ? "warn" : "bad";
   const label = years < 2 ? "Conservative" : years < 4 ? "Moderate" : years < 6 ? "Heavy" : "High";
@@ -337,7 +336,7 @@ export function leverage(c) {
     formula: `Total debt ${$(debt)} ÷ operating income ${$(oi)}`,
     tone,
     label,
-    note: "Years of operating profit it would take to repay all debt. A first read, not a credit rating: it's gross debt (not netted against cash) over EBIT (not EBITDA), and a cyclical year distorts it.",
+    note: "",
   };
 }
 
@@ -372,8 +371,8 @@ export function cashPosition(c) {
   const L = c?.lines || {};
   const cash = L.cashAndEquivalents, debt = L.totalDebt;
   if (cash == null && debt == null) return null;
-  if (!debtReliable(L))
-    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "This company pays far more interest than its tagged debt implies (the rest sits under segment dimensions the data source strips), so its net cash or net debt cannot be read honestly: the gap is unknown, not zero, and 'net cash' here would be exactly the fiction the figure is meant to prevent. Judge it on the record and owner earnings instead." };
+  const withheld = debtWithheld(c, { label: "Debt under-captured — leverage unknown, not low", what: "net cash or net debt is withheld", legacy: "The company pays far more interest than its tagged debt implies (the rest sits under segment dimensions the data source strips), so net cash or net debt is withheld: the gap is unknown, not zero." });
+  if (withheld) return withheld;
   const st = L.shortTermInvestments || 0;
   const lt = L.longTermMarketable || 0;
   const liquid = (cash || 0) + st;
@@ -389,7 +388,9 @@ export function cashPosition(c) {
   // print beside a solid net profit) isn't misread as a loss-making borrower.
   const opLoss = oi != null && oi <= 0 && oiReliable(c);
   let tone, label;
-  if (netCash) { tone = "good"; label = gross === 0 ? "Net cash, debt-free" : "Net cash"; }
+  // "Debt-free" is the filer's word, said by a debt line filed at zero. A record with no debt line
+  // says only that none is on record.
+  if (netCash) { tone = "good"; label = gross !== 0 ? "Net cash" : debt == null ? "Net cash, no debt on record" : "Net cash, debt-free"; }
   else if (net === 0) { tone = "good"; label = "Cash equals debt"; }
   else if (years != null && years < 2) { tone = "ok"; label = "Modest net debt"; }
   else if (years != null && years < 4) { tone = "warn"; label = "Meaningful net debt"; }
@@ -399,7 +400,7 @@ export function cashPosition(c) {
 
   const value = netCash ? `+${$(-net)}` : $(net);
   const formula =
-    `Cash ${$(cash || 0)}` + (st ? ` + ST investments ${$(st)}` : "") + ` − debt ${$(gross)}`;
+    `Cash ${$(cash || 0)}` + (st ? ` + ST investments ${$(st)}` : "") + (debt == null ? ", no debt on record" : ` − debt ${$(gross)}`);
 
   // The gross multiple is context, not the headline: it earns a mention only when it differs
   // from the net multiple at display precision (a cash-light balance sheet makes them identical,
@@ -407,13 +408,12 @@ export function cashPosition(c) {
   const grossYears = oi && oi > 0 && gross > 0 ? gross / oi : null;
   const grossDiffers = years != null && grossYears != null && grossYears.toFixed(1) !== years.toFixed(1);
   let note = netCash
-    ? `Cash and short-term investments exceed every dollar of debt by ${$(-net)}, on net the company owes nothing, and can act from strength when others can't.`
-    : `Netting ${$(liquid)} of cash and short-term investments against ${$(gross)} of debt leaves ${$(net)} owed${years != null ? `, about ${years.toFixed(1)}× a year's operating profit${grossDiffers ? ` (${grossYears.toFixed(1)}× on the gross debt, before the cash)` : ""}` : opLoss ? `, with no operating profit this year to measure it against — understand that combination before anything else about the company` : ""}.`;
+    ? ""
+    : `Netting ${$(liquid)} of cash and short-term investments against ${$(gross)} of debt leaves ${$(net)} owed${years != null ? `, about ${years.toFixed(1)}× a year's operating profit${grossDiffers ? ` (${grossYears.toFixed(1)}× on the gross debt, before the cash)` : ""}` : opLoss ? `, with no operating profit this year to measure it against` : ""}.`;
   if (lt) {
     const full = net - lt;
-    note += ` It also holds ${$(lt)} in longer-dated marketable securities; counting those, it sits at ${full < 0 ? `net cash of ${$(-full)}` : `${$(full)} of net debt`}.`;
+    note += `${note ? " It also holds" : "Beyond the cash counted here it holds"} ${$(lt)} in longer-dated marketable securities; counting those, it sits at ${full < 0 ? `net cash of ${$(-full)}` : `${$(full)} of net debt`}.`;
   }
-  note += " Net debt is the leverage figure that matters: the cash is already set against the debt. Strategic or illiquid investments aren't counted here.";
   return { value, formula, tone, label, note, years };
 }
 
@@ -436,9 +436,13 @@ export function capexVsDepreciation(c) {
     formula: `Capex ${$(capex)} ÷ ${basis} ${$(dep)}`,
     tone: "info",
     label,
-    note: "Descriptive, not a grade. Above ~1× means investing faster than assets wear out (growth, or, sustained for years, today's earnings carrying less depreciation than tomorrow's will). Below means spending less than it's wearing out (efficiency, or a melting asset base). The ratio won't tell you which; the filings will.",
+    note: "",
   };
 }
+
+// A whole-number percentage for a tile. A return a hair below zero rounds to "0%", never "-0%"
+// (56 ROIC tiles printed one in their value or range on 2026-12-18).
+const wholePct = (x) => { const n = (x * 100).toFixed(0); return `${n === "-0" ? "0" : n}%`; };
 
 // Return on invested capital, Buffett's north star.
 export function roic(c) {
@@ -447,28 +451,34 @@ export function roic(c) {
   if (financialKind(c))
     return {
       value: "—", formula: "", tone: "none", label: "Not the right lens here",
-      note: "A bank, insurer or property trust is not read on return on invested capital — for these, capital is the raw material, not a means to an operating end. Read it on return on equity (and the combined ratio, or funds from operations) instead.",
+      note: "Return on invested capital is not computed for a bank, insurer or property trust; return on equity is shown instead.",
     };
-  if (!debtReliable(L))
-    return {
-      value: "—", formula: "", tone: "none", label: "Debt under-captured",
-      note: "This company's interest bill implies far more debt than its filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so invested capital, and the return on it, cannot be read honestly. Judge this one on Owner Earnings and the record instead.",
-    };
+  const withheld = debtWithheld(c, { label: "Debt under-captured", what: "invested capital and the return on it are withheld", legacy: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so invested capital and the return on it are withheld." });
+  if (withheld) return withheld;
   if (!oiReliable(c))
     return {
       value: "—", formula: "", tone: "none", label: "Operating income not meaningful here",
-      note: "This business earns mostly through equity-method affiliates, so its operating line understates its earning power and a ROIC built on it would mislead. Read it on return on equity and the record instead.",
+      note: "The business earns mostly through equity-method affiliates, so its operating line understates its earnings and no return on invested capital is computed from it.",
     };
-  const oi = L.operatingIncome, eq = L.stockholdersEquity, debt = L.totalDebt;
-  if (oi == null || eq == null || debt == null) return null;
+  // A year with no debt figure reads as no debt, as roicParts reads it for every row of the record
+  // and the net-debt tile reads it beside this one: a filer without borrowings tags none, and the
+  // guard above has already turned away the filer whose interest bill says otherwise. Until
+  // 2026-12-18 a missing figure withheld this tile alone, so a company without debt showed "Not
+  // enough data" above a ten-year row that printed its return for every year: Intuitive Surgical,
+  // Garmin, Align, Expeditors, Ulta — 156 non-financial pool filers with a figure to show, and 213
+  // more once their current debt stopped being an old year's.
+  const oi = L.operatingIncome, eq = L.stockholdersEquity, noDebt = L.totalDebt == null, debt = L.totalDebt ?? 0;
+  if (oi == null || eq == null) return null;
   const invested = debt + eq - (L.cashAndEquivalents || 0);
   if (invested <= 0)
     return {
       value: "—",
-      formula: `Invested capital ${$(invested)} = debt ${$(debt)} + equity ${$(eq)} − cash`,
+      formula: noDebt
+        ? `Invested capital ${$(invested)} = equity ${$(eq)} − cash, no debt on record for FY${c.fy}`
+        : `Invested capital ${$(invested)} = debt ${$(debt)} + equity ${$(eq)} − cash`,
       tone: "none",
       label: "Not meaningful here",
-      note: "Invested capital is near zero or negative, usually years of buybacks pulling equity down. ROIC explodes or flips sign and stops meaning anything. Judge this one on Owner Earnings instead.",
+      note: "Invested capital is zero or negative, so no return on it is computed.",
     };
   // Effective tax rate from the filing (pretax ≈ net income + tax); fallback 21%.
   let t = 0.21;
@@ -484,7 +494,12 @@ export function roic(c) {
   const tc = throughCycle(c, roicValue);
   if (r == null && tc == null) return null;
   const j = tc ? tc.median : r;
-  const pct = (x) => `${(x * 100).toFixed(0)}%`;
+  const pct = wholePct;
+  // Why the latest year carries no figure, stated as the guard that actually fired: the non-operating
+  // distortion (roicParts) or a capital base too thin against revenue to carry a ratio (roicValue).
+  const leftOut = roicParts(L) == null
+    ? "large non-operating charges put its operating line well above pretax profit"
+    : `invested capital of ${$(invested)} is ${L.revenue > 0 ? "under 6% of revenue" : "too thin a base for a ratio"}`;
   const tone = j < 0.08 ? "warn" : j < 0.15 ? "ok" : "good";
   const label = (j < 0.08 ? "Below average" : j < 0.15 ? "Solid" : j < 0.25 ? "High" : "Very high (≥25%)") + (tc ? " through the cycle" : "");
   return {
@@ -492,32 +507,59 @@ export function roic(c) {
     formula: tc
       ? `${tc.n}-yr median, range ${pct(tc.lo)}–${pct(tc.hi)}` + (r != null
           ? `; ${pct(r)} latest = NOPAT ${$(nopat)} ÷ invested capital ${$(invested)}`
-          : `; the latest year is left out — large non-operating charges put its operating line well above pretax profit`)
-      : `NOPAT ${$(nopat)} ÷ invested capital ${$(invested)} (debt + equity − cash)`,
+          : `; the latest year is left out — ${leftOut}`)
+      : `NOPAT ${$(nopat)} ÷ invested capital ${$(invested)} (${noDebt ? "equity − cash, no debt on record" : "debt + equity − cash"})`,
     tone,
     label,
-    note: "The rate the business earns on the money tied up in it, Buffett's north star, because over time a stock tracks the ROIC beneath it. Above ~15% sustained hints at a moat; a return below the cost of capital (~8%) erodes value as a business grows rather than building it — the test Buffett weighs most."
-      + (tc && r != null ? ` The headline is the median of the last ${tc.n} years (it ran ${pct(r)} most recently), so one peak or trough year doesn't set the verdict.` : tc ? ` The headline is the median of the last ${tc.n} years, so one peak or trough year doesn't set the verdict.` : "")
-      + " Asset-light businesses (R&D expensed, little capital) read artificially high, pair this with Owner Earnings.",
+    note: "",
   };
 }
 
-// Owner earnings (Buffett's figure): operating cash minus the maintenance capex the business
-// must spend to hold its position — what an owner can take out without starving it. Free cash
-// flow (after growth capex too) is shown beside it in the note, so the two never get conflated.
+// Fiscal years as a compact list of ranges: [2016, 2017, 2018, 2021] reads "FY2016–FY2018, FY2021".
+function yearList(fys) {
+  const ys = [...fys].filter((y) => y != null).sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < ys.length; i++) {
+    let j = i;
+    while (j + 1 < ys.length && ys[j + 1] === ys[j] + 1) j++;
+    out.push(j > i ? `FY${ys[i]}–FY${ys[j]}` : `FY${ys[i]}`);
+    i = j;
+  }
+  return out.join(", ");
+}
+
+// Owner earnings (Buffett's figure): operating cash minus the maintenance capex the business must
+// spend to hold its position, minus the stock comp the cash flow statement adds back: what an owner
+// can take out without starving it or being diluted for it. Where capital spending runs beyond
+// maintenance the note carries what is left after all of it, so the two never get conflated.
 export function ownerCash(c) {
   const $ = (v) => fmtMoney(v, c?.currency || "USD");
   const L = c?.lines || {};
   const cfo = L.cashFromOps, capex = L.capex;
   if (cfo == null || capex == null) return null;
   const maint = maintenanceCapex(c) ?? Math.abs(capex);
-  const oe = cfo - maint;            // Buffett owner earnings: operating cash less maintenance capex
-  const fcf = cfo - Math.abs(capex); // free cash flow: after the discretionary growth capex too
-  const rev = L.revenue, sbc = L.stockBasedComp;
+  // The record's basis decides the arithmetic (ownerEarningsBasis): after stock comp where the latest
+  // year carries the line, before it, and saying so, where it does not.
+  const basis = ownerEarningsBasis(c);
+  const sbc = basis.after ? stockCompOf(L) : null;
+  const oe = cfo - maint - (sbc ?? 0);
+  const growth = Math.abs(capex) - maint;  // capital spending beyond maintenance: the discretionary part
+  const afterAll = oe - growth;            // what is left after ALL capital spending (and stock comp, where read)
+  const rev = L.revenue;
   const margin = rev ? oe / rev : null;
-  const oeSbc = sbc != null ? oe - sbc : null;
-  const growthGap = oe - fcf > Math.max(Math.abs(oe) * 0.1, (rev || 0) * 0.01);
-  const pct = (x) => `${(x * 100).toFixed(0)}%`;
+  const growthGap = growth > Math.max(Math.abs(oe) * 0.1, (rev || 0) * 0.01);
+  const pct = wholePct;
+  // The arithmetic of the latest year, as the tile prints it.
+  const sum = basis.after
+    ? `operating cash ${$(cfo)} − maintenance capex ${$(maint)} − stock comp ${$(sbc)}`
+    : `operating cash ${$(cfo)} − maintenance capex ${$(maint)}`;
+  const gap = basis.after ? "" : `; before stock comp, ${basis.gap}`;
+  // Years of an after-stock-comp record that carry no stock comp line have no owner-earnings figure
+  // (ownerEarningsAbs withholds them). The tile says so, since the median above it rests on fewer
+  // years than the record has, or on none.
+  const withheldYears = basis.after
+    ? (c.history || []).filter((h) => h?.lines?.cashFromOps != null && h?.lines?.capex != null && stockCompOf(h.lines) == null).map((h) => h.fy)
+    : [];
   // Judge on the through-cycle median margin, so a heavy build-out year (or a one-off cash year)
   // doesn't set the verdict on a business that earns well across the record.
   const tc = throughCycle(c, (l) => ownerEarningsMargin(l, c));
@@ -531,9 +573,20 @@ export function ownerCash(c) {
   const oeHist = (c.history || []).map((h) => ownerEarningsAbs(h.lines, c)).filter((v) => v != null);
   const recent3 = oeHist.slice(-3);
   // The turn narrative ("recently turned positive, after an earlier loss stretch") requires an actual
-  // loss in the record — a negative owner-earnings year, or a cycle median at or below zero. A business
-  // that has been positive-but-thin every year (a grocer at a 3% margin) never "turned": it reads plain.
-  const hadLoss = oeHist.some((v) => v < 0) || (tc != null && tc.median <= 0);
+  // loss in the record — a year that lost more than 1% of revenue, or a cycle median at or below
+  // zero. A business that has been positive-but-thin every year (a grocer at a 3% margin) never
+  // "turned": it reads plain, and so does one whose worst year sat a hair under zero. The floor came
+  // with the stock comp deduction, which took thin-margin records from a hair above zero to a hair
+  // below it. On the US pool, 2026-12-18, 34 records sit under the floor: 15 went below zero only
+  // once stock comp was deducted (C.H. Robinson in 2021, at −0.3% of revenue) and 19 were there
+  // already (Marathon Petroleum in 2020, at −0.7%). None of them turned.
+  const lossYear = (h) => {
+    const v = ownerEarningsAbs(h?.lines, c);
+    if (v == null || v >= 0) return false;
+    const r = h?.lines?.revenue;
+    return !(r > 0) || v / r < -0.01;
+  };
+  const hadLoss = (c.history || []).some(lossYear) || (tc != null && tc.median <= 0);
   const fullTurn = hadLoss && tc != null && tc.median <= 0.05 && oe > 0 && recent3.length >= 3 && recent3.every((v) => v > 0);
   const softTurn = tc != null && tc.median <= 0 && oe > 0 && !fullTurn;
   const j = fullTurn ? margin : tc ? tc.median : margin;
@@ -549,17 +602,20 @@ export function ownerCash(c) {
   }
   return {
     value: fullTurn || softTurn ? (margin != null ? pct(margin) : $(oe)) : tc ? pct(j) : margin != null ? pct(margin) : $(oe),
-    formula: fullTurn || softTurn
-      ? `latest ${$(oe)} = operating cash ${$(cfo)} − maintenance capex ${$(maint)}${fullTurn ? `; positive each of the last ${recent3.length} years` : " (positive this year)"}, after an earlier loss stretch (${tc.n}-yr median ${pct(tc.median)})`
+    formula: (fullTurn || softTurn
+      ? `latest ${$(oe)} = ${sum}${fullTurn ? `; positive each of the last ${recent3.length} years` : " (positive this year)"}, after an earlier loss stretch (${tc.n}-yr median ${pct(tc.median)})`
       : tc
-      ? `${tc.n}-yr median margin, range ${pct(tc.lo)}–${pct(tc.hi)}; latest ${$(oe)} = operating cash ${$(cfo)} − maintenance capex ${$(maint)}`
-      : `Owner earnings ${$(oe)} = operating cash ${$(cfo)} − maintenance capex ${$(maint)}`,
+      ? `${tc.n}-yr median margin, range ${pct(tc.lo)}–${pct(tc.hi)}; latest ${$(oe)} = ${sum}`
+      : `Owner earnings ${$(oe)} = ${sum}`) + gap,
     tone,
     label: base + suffix,
     note:
-      `What an owner could take out without starving the business: operating cash less the maintenance capital it must spend to hold its position — Buffett's owner earnings.${margin != null ? ` That's ${pct(margin)} of revenue this year${tc ? `, a ${pct(tc.median)} median across ${tc.n} years` : ""}.` : ""}` +
-      (growthGap ? ` It chose to put ${$(Math.abs(capex) - maint)} more into growth, so free cash flow this year was ${$(fcf)} — the gap is investment, not weakness.` : "") +
-      `${oeSbc != null ? ` Treating stock comp as the real expense it is (less ${$(sbc)} of SBC) leaves ${$(oeSbc)}.` : ""}`,
+      [
+        // The headline is the through-cycle median unless the record turned; then it is this year's margin already.
+        margin != null && tc && !fullTurn && !softTurn ? `${pct(margin)} of revenue this year.` : "",
+        growthGap ? `Capital spending beyond maintenance was ${$(growth)}, leaving ${$(afterAll)} after all capital spending.` : "",
+        withheldYears.length ? `${withheldYears.length === 1 ? `FY${withheldYears[0]} carries` : `${withheldYears.length} earlier years (${yearList(withheldYears)}) carry`} no stock comp line and ${withheldYears.length === 1 ? "is" : "are"} left out.` : "",
+      ].filter(Boolean).join(" "),
   };
 }
 
@@ -606,12 +662,67 @@ function typicalDepToRev(company) {
   const s = [...r].sort((a, b) => a - b);
   return s[Math.floor((s.length - 1) / 2)];
 }
-// Owner earnings, the cash figure (not a margin): operating cash less the maintenance capex Buffett
-// subtracts. The single definition the whole site reads, so the bridge and the tables never disagree.
-export function ownerEarningsAbs(L, company) {
+// ---- Stock comp, counted as the expense it is ----
+// The cash flow statement adds stock-based compensation back to profit because no cash left the
+// business that year. The owner paid all the same, in shares, so owner earnings deducts it: operating
+// cash − maintenance capex − stock comp, on every table, tile and peer column (owner ruling,
+// 2026-12-18). Measured on the US pool that day: stock comp is 13% of the old figure at the median
+// non-financial, over a quarter of it at 425 of 1,461 with positive owner earnings, and all of it or
+// more at 106.
+//
+// The amount is the cash flow add-back as filed. A negative figure is a reversal of expense booked
+// earlier (53 company-years in the pool, none above $27M); it deducts nothing, so stock comp never
+// raises owner earnings above the cash the year produced.
+export function stockCompOf(L) {
+  const s = L?.stockBasedComp;
+  return s == null || !Number.isFinite(s) ? null : Math.max(0, s);
+}
+// THE RECORD'S BASIS. The deduction needs the line, and the line is not on every record: 392 of
+// 2,859 US records carry none for their latest fiscal year (the filer tags the charge in its notes
+// and not on the cash flow statement: Walmart, Booking, Shopify, Delta), and no ADR or Europe record
+// carries one at all. Unknown is not zero, and one record never mixes two bases:
+//   - a record whose latest fiscal year carries the line reads AFTER stock comp, and a year of it
+//     without the line is withheld (Etsy's first year, with stock comp a third of the figure in the
+//     years that do carry it, would otherwise print a step that never happened);
+//   - a record whose latest fiscal year lacks the line reads BEFORE stock comp in every year, the
+//     years that happen to carry one included, and every surface that prints it says which it is.
+// The trailing twelve months never decides the basis: where the fiscal year lacks the line, the
+// trailing figure the pipeline holds is an old year's (Verizon's is fiscal 2016's).
+export function stockCompOnRecord(company) {
+  return stockCompOf(company?.lines) != null;
+}
+// What a surface says about the basis, in one place so the wording cannot drift.
+//   after: true  → "operating cash − maintenance capex − stock comp"
+//   after: false → the same without the last term, and `gap` names what is missing.
+export function ownerEarningsBasis(company) {
+  const after = stockCompOnRecord(company);
+  const fy = company?.fy != null ? `FY${company.fy}` : "the latest year";
+  return {
+    after,
+    arithmetic: after ? "operating cash − maintenance capex − stock comp" : "operating cash − maintenance capex",
+    short: after ? "after stock comp" : "before stock comp",
+    gap: after ? null : `no stock comp line on record for ${fy}`,
+  };
+}
+// Operating cash less maintenance capex, before stock comp: the first two terms of owner earnings,
+// kept as its own reader for the bridge (which shows the deduction as a step) and for the valuation
+// tool's switch that adds stock comp back.
+export function ownerEarningsBeforeStockComp(L, company) {
   if (!L || L.cashFromOps == null || L.capex == null) return null;
   const maint = maintenanceCapexFor(L, company);
   return maint == null ? null : L.cashFromOps - maint;
+}
+// Owner earnings, the cash figure (not a margin): operating cash less the maintenance capex Buffett
+// subtracts, less stock comp. The single definition the whole site reads, so the bridge and the
+// tables never disagree. Null where the year cannot be read on the record's basis.
+export function ownerEarningsAbs(L, company) {
+  const pre = ownerEarningsBeforeStockComp(L, company);
+  if (pre == null) return null;
+  const sbc = stockCompOf(L);
+  // A stray call with no record to set the basis deducts what the lines carry.
+  if (!company) return sbc == null ? pre : pre - sbc;
+  if (!stockCompOnRecord(company)) return pre;
+  return sbc == null ? null : pre - sbc;
 }
 // Free cash flow: operating cash after ALL capital spending, maintenance and growth alike. The
 // conservative companion to owner earnings — where the two part ways the gap is the growth investment,
@@ -677,6 +788,14 @@ export function ownerEarningsBridgeFor(L, fy, company) {
   const other = cfo - ni - (dep || 0) - (sbc || 0);
   const maint = maintenanceCapexFor(L, company) ?? capexAbs;
   const growth = Math.max(0, capexAbs - maint);
+  // The stock comp the walk takes back out on the way to owner earnings: the amount the add-back row
+  // put in (never a negative one), and only on a record that reads after stock comp. `stockCompGap`
+  // marks a year of such a record that carries no line, whose owner earnings is withheld and whose
+  // column says so; a record read before stock comp deducts nothing in any year (stockCompOnRecord).
+  const after = !company || stockCompOnRecord(company);
+  const expensed = after ? stockCompOf(L) : null;
+  const gap = after && expensed == null;
+  const oe = gap ? null : cfo - maint - (expensed ?? 0);
   return {
     fy: fy ?? null,
     revenue: L.revenue ?? null,
@@ -691,8 +810,13 @@ export function ownerEarningsBridgeFor(L, fy, company) {
     capex: capexAbs,
     maintCapex: maint,
     growthCapex: growth,
-    ownerEarnings: cfo - maint,    // Buffett owner earnings: operating cash less maintenance capex
-    freeCashFlow: cfo - capexAbs,  // after the discretionary growth capex too
+    stockCompExpensed: expensed,
+    stockCompGap: gap,
+    ownerEarnings: oe,             // Buffett owner earnings: operating cash less maintenance capex, less stock comp
+    // What is left after the discretionary growth capex too. On a record read after stock comp this
+    // is free cash flow less stock comp, the valuation tool's resting base; before it, free cash flow.
+    afterAllCapex: oe == null ? null : oe - growth,
+    freeCashFlow: cfo - capexAbs,  // the conventional figure: operating cash less all capital spending
   };
 }
 
@@ -773,30 +897,49 @@ function applyDepSplit(rows, c) {
 
 // Capital allocation: of the Owner Earnings, how much was returned, and was it real?
 // The denominator is the same Buffett owner-earnings figure the bridge and the valuation read
-// (operating cash less MAINTENANCE capex, ownerEarningsAbs) — not free cash flow — so one page can
-// never carry two different "Owner Earnings" dollars, or deny a surplus its own bridge proves.
+// (operating cash less MAINTENANCE capex, less stock comp: ownerEarningsAbs) — not free cash flow —
+// so one page can never carry two different "Owner Earnings" dollars, or deny a surplus its own
+// bridge proves.
+//
+// BUYBACKS, BEYOND THE STOCK COMP THEY OFFSET. Owner earnings has already charged the year's stock
+// comp as an expense. A repurchase that only takes back the shares handed to staff is the cash cost
+// of that same expense, so counting it again as cash returned to owners would charge those dollars
+// twice: a company spending every spare dollar to stand still on its share count would read as
+// returning most of what it earned. On a record read after stock comp the returned figure is
+// therefore dividends plus the buybacks BEYOND the year's stock comp, and the note carries the gross
+// repurchase beside it. A record read before stock comp charges nothing, so nothing is offset.
+export function returnedToOwners(L, company) {
+  const div = L?.dividendsPaid, bb = L?.buybacks;
+  if (div == null && bb == null) return null;
+  const dividends = Math.abs(div || 0), buybacks = Math.abs(bb || 0);
+  const sbc = company && stockCompOnRecord(company) ? stockCompOf(L) : null;
+  const buybacksNet = sbc != null ? Math.max(0, buybacks - sbc) : buybacks;
+  return { dividends, buybacks, stockComp: sbc, buybacksNet, returned: dividends + buybacksNet };
+}
 export function capitalAllocation(c) {
   const $ = (v) => fmtMoney(v, c?.currency || "USD");
   const L = c?.lines || {};
-  const cfo = L.cashFromOps, capex = L.capex, div = L.dividendsPaid, bb = L.buybacks;
-  if (cfo == null || capex == null || (div == null && bb == null)) return null;
+  const cfo = L.cashFromOps, capex = L.capex;
+  const r = returnedToOwners(L, c);
+  if (cfo == null || capex == null || !r) return null;
   const oc = ownerEarningsAbs(L, c);
+  const { dividends, buybacks, stockComp: sbc, buybacksNet, returned } = r;
+  const paid = dividends + buybacks; // the cash that went out, as filed
+  // A record with no stock comp line for its latest year is read before stock comp; the card says so.
+  const beforeMark = ownerEarningsBasis(c).after ? "" : ", before stock comp";
   if (oc == null || oc <= 0)
-    return { value: "—", formula: "", tone: "warn", label: "No surplus to allocate", note: "The business didn't generate positive Owner Earnings this year, so any distributions came from the balance sheet or borrowing, not from operations." };
-  const dividends = Math.abs(div || 0), buybacks = Math.abs(bb || 0), sbc = L.stockBasedComp;
-  const returned = dividends + buybacks;
+    return { value: "—", formula: "", tone: "warn", label: "No surplus to allocate", note: oc != null ? `Owner earnings${beforeMark ? `${beforeMark},` : ""} were ${$(oc)} this year${paid > 0 ? `; dividends and buybacks came to ${$(paid)}` : ""}.` : "" };
   const payout = returned / oc;
   const label = payout > 1 ? "Returned more than it generated" : payout >= 0.9 ? "Returns most of it" : payout >= 0.4 ? "Returns about half" : "Reinvests most of it";
-  let note = payout > 1
-    ? `The company returned more than it generated: against ${$(oc)} of Owner Earnings, ${$(returned)} (${(payout * 100).toFixed(0)}%) went back to shareholders, ${$(dividends)} dividends, ${$(buybacks)} buybacks — the excess came from the balance sheet or borrowing, not the year's operations.`
-    : `Of ${$(oc)} Owner Earnings, ${$(returned)} (${(payout * 100).toFixed(0)}%) went back to shareholders, ${$(dividends)} dividends, ${$(buybacks)} buybacks.`;
-  if (buybacks > 0 && sbc != null)
-    note += buybacks - sbc <= 0
-      ? ` But the buybacks barely exceed stock issued to employees (${$(sbc)} SBC), net of dilution, little was truly returned.`
-      : ` Net of ${$(sbc)} stock comp, the real buyback was about ${$(buybacks - sbc)}.`;
-  note += payout > 1
-    ? " Sustained, that pattern draws down cash or adds debt; the net-debt line above shows where it stands."
-    : " Returning most of it is the mark of a mature business with little left to reinvest at a high return; reinvesting most could mean a long runway, or empire-building. The split doesn't say which; the return earned on it (see ROIC) does.";
+  let note = dividends > 0 && buybacks > 0 ? `${$(dividends)} in dividends and ${$(buybacks)} in buybacks.`
+    : dividends > 0 ? `${$(dividends)} in dividends; no buybacks.`
+    : buybacks > 0 ? `No dividends; ${$(buybacks)} in buybacks.`
+    : "No dividends or buybacks.";
+  const offset = buybacks > 0 && sbc > 0; // part of the repurchase stood against the year's stock comp
+  if (offset)
+    note += buybacksNet <= 0
+      ? ` The buybacks did not exceed the ${$(sbc)} of stock comp already charged to owner earnings, so none of them counts as returned.`
+      : ` ${$(sbc)} of the buybacks offset the year's stock comp, already charged to owner earnings; ${$(buybacksNet)} went beyond it.`;
   // THE WINDOW, NAMED (UX survey M-D): this card reads one fiscal year while the capital-
   // allocation section under it reads the whole record — Coca-Cola met 150% here and 112% there
   // with neither naming its span, and the reader was left to reconcile two figures alone. The
@@ -804,10 +947,13 @@ export function capitalAllocation(c) {
   // the pair reads as one argument. Call-time circular import; capital.mjs and this module only
   // reference each other inside function bodies.
   let spanRatio = null, spanYears = null;
-  try { const capH = capitalHistory(c); if (capH?.returnedOfOE != null) { spanRatio = capH.returnedOfOE; spanYears = capH.span; } } catch {}
+  try { const capH = capitalHistory(c); if (capH?.returnedOfOE != null) { spanRatio = capH.returnedOfOE; spanYears = capH.oeSpan || capH.span; } } catch {}
   if (spanRatio != null && Math.round(spanRatio * 100) !== Math.round(payout * 100))
-    note += ` This year's proportion is ${(payout * 100).toFixed(0)}%; across the record (${spanYears}) it is ${(spanRatio * 100).toFixed(0)}%, the capital-allocation section below.`;
-  return { value: `${(payout * 100).toFixed(0)}%`, formula: `Dividends + buybacks ${$(returned)} ÷ Owner Earnings ${$(oc)} — this fiscal year`, tone: "info", label, note };
+    note += ` Across the record (${spanYears}) the proportion is ${(spanRatio * 100).toFixed(0)}%.`;
+  const formula = offset
+    ? `Dividends ${$(dividends)} + buybacks beyond stock comp ${$(buybacksNet)} ÷ Owner Earnings ${$(oc)} — this fiscal year`
+    : `Dividends + buybacks ${$(returned)} ÷ Owner Earnings ${$(oc)}${beforeMark} — this fiscal year`;
+  return { value: `${(payout * 100).toFixed(0)}%`, formula, tone: "info", label, note };
 }
 
 // A business that certainly carries inventory: makers and builders (agriculture through
@@ -845,12 +991,7 @@ export function cashConversionCycle(c) {
     formula: `DSO ${Math.round(dso)} + DIO ${Math.round(dio)} − DPO ${Math.round(dpo)} days`,
     tone,
     label,
-    note:
-      "Days cash is tied up between paying suppliers and collecting from customers." +
-      (ccc < 0
-        ? " A negative cycle is a quiet moat: suppliers and customers fund the operation (Buffett's “float”), the company grows on other people's money."
-        : " Lower is better; a long cycle means growth itself eats cash.") +
-      (!hasInv ? " (Little or no inventory, a services / asset-light model, so the inventory leg is ~0.)" : ""),
+    note: !hasInv ? "Little or no inventory is reported, so the inventory leg is ~0." : "",
   };
 }
 
@@ -893,12 +1034,163 @@ export function costStack(L) {
 // that case its leverage is unknown, not low, and the reads that lean on it should show
 // nothing rather than an optimistic fiction. Immaterial interest (a small lease charge)
 // is left alone, so a genuinely debt-light compounder still reads as net cash.
-export function debtReliable(L) {
-  const ie = L?.interestExpense;
-  if (ie == null || ie <= 1e8) return true;
-  const td = L?.totalDebt;
-  if (td == null || td <= 0) return false;
-  return ie / td <= 0.5;
+//
+// Given the company as well, the record's own figures are heard below that $100M line
+// (debtUnrecorded and debtUnknownAtYearEnd, next).
+export function debtReliable(L, company = null) {
+  const ie = L?.interestExpense, td = L?.totalDebt;
+  if (ie != null && ie > 1e8 && (td == null || td <= 0 || ie / td > 0.5)) return false;
+  // The latest year's lines are judged against the maturity table filed with them (next) and with
+  // what the record has seen since; any other lines (an earlier year's, the trailing twelve
+  // months) on their own figures.
+  if (L != null && L === company?.lines) return !debtShortOfMaturities(L) && !debtUnknownAtYearEnd(company);
+  if (L != null && L === company?.ttm?.lines && debtStillShort(company, L.totalDebt)) return false;
+  return !debtUnrecorded(L, company);
+}
+
+// Whether a debt figure read after the latest year end (the trailing lines, the latest quarter's
+// balance) is still short of that year's maturity table, where the year's own line was short of
+// it. A 10-Q files no table, and Deere's quarters tag the same lines as its year, so a later figure
+// still short of the table is no better read. One that has since risen to the table stands, and so
+// does any figure behind a year that passed (a loan repaid since the year end sits under last
+// year's table and is short of nothing). The surfaces that print a later debt figure on its own
+// (the capital history's change in debt, the current position's debt total) withhold it on this
+// and on nothing else: the $100M interest rule misreads a repaid loan and a stale trailing bill
+// (Vistance: $687M of trailing interest beside debt repaid to nil; GE Aerospace: $12.5B beside
+// $19.3B), and those figures stand on their own.
+export function debtStillShort(company, debt) {
+  const Y = company?.lines;
+  return !!Y && debtShortOfMaturities(Y) && debtShortOfMaturities({ ...Y, totalDebt: debt });
+}
+
+// THE FILER'S OWN MATURITY TABLE AGAINST THE DEBT LINE (2026-12-18). A 10-K's debt note lists the
+// principal due in each of the next five years and after, and the pipeline stores the sum of that
+// table beside the year's debt figure (lines.debtMaturities; src/lib/debt.mjs reads both). The
+// table covers long-term debt only and is stated before discount and issuance costs, so a debt
+// line somewhat under it is ordinary. A debt line the table exceeds by more than a quarter, or no
+// debt line at all beside a table of $1M or more, is debt the record's lines do not hold: Deere
+// tags its short-term borrowings and none of its long-term notes ($15.1B on the lines, $39.4B in
+// the first five years of the table), Textron and Berkshire tag the table and no balance sheet
+// debt line at all, M/I Homes one $52M note beside $977M of maturities. The figure is then
+// unknown, not low, and every read that rests on it is withheld, in the table's own figures.
+// A partial table (some filers tag five steps and not the sixth) only understates the principal,
+// so the test errs toward trusting the line. The principal the lines miss must also reach 1% of
+// total assets, below which the net position is not in doubt.
+//
+// Heard for the record's latest year only (debtReliable, above), where the line and the table are
+// of one filing. On the rehearsed pool it fires there on 13 records outside finance, 11 filers,
+// and one is wrong: Nuvation Bio's table lists four yearly payments of $5.1M and $54.0M in the
+// fifth against $47.2M of long-term debt, interest set down with the principal. Sarepta's lists
+// interest too, but its $1.05B of principal does stand a quarter above the $829M carried. In an
+// earlier year it fires on 109 company-years more, and there the debt line can be the figure a
+// later filing restated beside the original filing's table: DuPont FY2018, PPL FY2020, NRG and
+// Icahn Enterprises FY2017 each carry a debt line restated down in the next 10-K and a table that
+// still counts what was restated out. A year withheld also moves the record's median return
+// further than the principal it lacks: Marcus & Millichap's fell from 24% to 13% for $9M of notes
+// in three early years, Werner's from 12% to 9% for $75M in two. So an earlier year is read on
+// the line it has, and a latest year that fails withholds the whole record's return, as
+// debtTrusted reads it.
+export const DEBT_SHORT_OF_MATURITIES = 1.25;
+export const DEBT_MATURITY_GAP_FLOOR = 0.01;
+export function debtShortOfMaturities(L) {
+  const m = L?.debtMaturities;
+  if (!(m >= 1e6)) return false;
+  const td = L?.totalDebt > 0 ? L.totalDebt : 0;
+  if (td > 0 && !(m > DEBT_SHORT_OF_MATURITIES * td)) return false;
+  // The principal the lines do not hold must matter to the balance sheet it is netted on: Graco's
+  // table lists $25M against a $2M debt line and $3B of assets, and its net cash is not in doubt.
+  const ta = L?.totalAssets;
+  return !(ta > 0) || m - td >= DEBT_MATURITY_GAP_FLOOR * ta;
+}
+
+// AN INTEREST BILL WITH NO DEBT FIGURE BEHIND IT (2026-12-18). The rule above speaks only for a
+// bill over $100M. Under it, a filer whose borrowings sit outside the lines this record reads
+// showed as having none: Babcock & Wilcox ($38M of interest in FY2025, no debt figure), PureCycle
+// ($64M) and Westlake Chemical Partners ($23M) each read "Net cash, debt-free". That became the
+// common case once a current debt line could no longer be an older year's figure (PR 162): 425
+// non-financial US records hold no debt figure for their latest year, and 72 of them report $1M
+// or more of interest, 65 of those under the $100M line.
+//
+// Interest alone does not say which of those borrow. Vertex ($13M) and EMCOR ($12M) pay it on
+// finance leases and on credit lines drawn and repaid inside the year, and owe nothing at its end.
+// Set against the balance sheet it does. Interest is 5.5% of the debt on record at the median of
+// 1,273 non-financial US filers, so at 6% the bill implies a sum borrowed; where that sum reaches
+// a quarter of total assets and the lines hold no debt figure, they do not know the company's
+// debt. Measured on those 65: the quarter is reached by 14 companies (17 records). Between a tenth
+// and a quarter (7 records) the bill is as often lease interest or deposit interest as a loan
+// (Lincoln Educational, Weave, Cass against CRA, IMAX, Immunocore, Hut 8), so the line stays at a
+// quarter and those keep "no debt on record", which is all the record can say. Of the 7 over
+// $100M, 3 meet the test as well (AES, Alliance Laundry, Amrize) and are then said in these terms
+// rather than the older rule's.
+//
+// A debt line filed at zero is the filer's own statement for its balance date and stands: a loan
+// repaid in the year leaves exactly that behind (BioCryst). A debt figure the bill dwarfs is left
+// to the $100M rule above; below it the test is wrong as often as right (Hallador tags $9M of its
+// $17M bill as interest other than on its $30M of debt, Orion's loans fell from $23M to $8M inside
+// the year), and the cure is reading more of the debt the filings tag, in the pipeline.
+//
+// US filers outside finance only. A bank's interest is paid to depositors, and an IFRS filer's
+// includes its lease interest, so the bill implies no borrowings there (Moncler: €52M, all leases).
+export const TYPICAL_DEBT_RATE = 0.06;
+export const DEBT_GAP_FLOOR = 0.25;
+export function debtUnrecorded(L, company) {
+  if (!company || company.market != null || financialKind(company)) return false;
+  const ie = L?.interestExpense, ta = L?.totalAssets;
+  if (L?.totalDebt != null || !(ie >= 1e6) || !(ta > 0)) return false;
+  return ie / TYPICAL_DEBT_RATE >= DEBT_GAP_FLOOR * ta;
+}
+
+// The latest fiscal year, judged with what the record has seen since. A loan repaid in the year
+// leaves a year of interest and no debt line, and then stops costing anything: Heartflow paid $15M
+// in FY2025 on a $136M term loan that is gone by the year end, and its trailing bill is nil;
+// LifeMD's is nil as well. So where the trailing twelve months run past the year end, the year's
+// debt stays unknown only if they still show borrowings: a debt figure on the later balance sheet
+// (Babcock: $151M), or a bill that still implies them with no figure behind it (PureCycle: $61M
+// trailing; Westlake Partners $21M; the royalty financings of Liquidia, REGENXBIO and Enanta). Of
+// the 17 records the test reaches, 13 stay unknown on that evidence and 4 are read as the record
+// has them, with no debt on record: Heartflow and LifeMD on a bill that stopped, Datavault on a
+// later debt line filed at zero, Eightco on a bill its larger balance sheet no longer makes heavy.
+export function debtUnknownAtYearEnd(company) {
+  const L = company?.lines || {};
+  if (!debtUnrecorded(L, company)) return false;
+  const T = company.ttm?.lines;
+  if (!T || !(company.ttm.asOf > company.periodEnd)) return true;
+  return T.totalDebt > 0 || debtUnrecorded(T, company);
+}
+
+// The one company-level answer every surface asks before it builds on the debt line: the latest
+// year's figures and the trailing ones, each against its own interest bill.
+export function debtTrusted(company) {
+  return debtReliable(company?.lines || {}, company) && debtReliable(company?.ttm?.lines || {}, company);
+}
+
+// Why the latest year's debt line is not trusted, in the record's own figures; null when it is.
+// `unrecorded` marks the two cases that state a fact of the record (the filing's maturity table
+// against the debt line, or an interest bill with no debt figure), each with the label and the
+// short posture its surfaces print; the other is the $100M rule, whose wording each surface keeps.
+export function debtCaveat(company) {
+  const L = company?.lines || {};
+  const $ = (v) => fmtMoney(v, company?.currency || "USD");
+  const fy = company?.fy != null ? `FY${company.fy} ` : "";
+  if (debtShortOfMaturities(L)) {
+    return L.totalDebt > 0
+      ? { unrecorded: true, label: "Debt line short of maturities", posture: "debt line short of the filing's maturity table", fact: `the ${fy}debt note lists ${$(L.debtMaturities)} of principal coming due and the record's debt line reads ${$(L.totalDebt)}` }
+      : { unrecorded: true, label: "Debt unknown, not none", posture: "debt maturities filed, no debt figure on record", fact: `the ${fy}debt note lists ${$(L.debtMaturities)} of principal coming due and the record holds no debt figure for the year` };
+  }
+  if (debtUnknownAtYearEnd(company)) {
+    return { unrecorded: true, label: "Debt unknown, not none", posture: "interest paid, no debt figure on record", fact: `${fy}interest expense was ${$(L.interestExpense)} and the record holds no debt figure for the year` };
+  }
+  return debtReliable(L) ? null : { unrecorded: false, fact: null };
+}
+
+// A tile that rests on the debt line, withheld. `legacy` is the tile's wording under the $100M
+// rule; `what` names what is withheld where the debt is unrecorded.
+function debtWithheld(c, { label, legacy, what }) {
+  const cv = debtCaveat(c);
+  if (!cv) return null;
+  return cv.unrecorded
+    ? { value: "—", formula: "", tone: "none", label: cv.label, note: `${cv.fact[0].toUpperCase()}${cv.fact.slice(1)}, so ${what}.` }
+    : { value: "—", formula: "", tone: "none", label, note: legacy };
 }
 
 // Whether the operating-income line is a meaningful read of earning power. The US pool
@@ -918,7 +1210,10 @@ export function oiReliable(c) {
   return true;
 }
 
-export function roicValue(L) {
+// The pieces of a year's return on invested capital — the operating profit, the tax rate it bears and
+// the capital it is earned on — shared by the as-filed figure and the lease-adjusted one below, so the
+// two can never drift apart on a guard. Null when the year cannot be read honestly at all.
+function roicParts(L) {
   if (!L) return null;
   const oi = L.operatingIncome, eq = L.stockholdersEquity;
   if (oi == null || eq == null) return null;
@@ -928,7 +1223,6 @@ export function roicValue(L) {
   if (!debtReliable(L)) return null;
   const debt = L.totalDebt || 0;
   const invested = debt + eq - (L.cashAndEquivalents || 0);
-  if (invested <= 0) return null;
   const tax = L.incomeTaxExpense, ni = L.netIncome;
   // The numerator is the after-tax operating profit available to ALL capital. The operating line
   // should exceed pretax income by roughly the interest bill (interest being debt's share of the
@@ -942,14 +1236,190 @@ export function roicValue(L) {
   if (pretax != null && ie != null && ie > 0 && oi > 0 && oi - Math.abs(ie) > pretax * 1.5) return null;
   let t = 0.21;
   if (tax != null && ni != null && ni + tax > 0) t = Math.min(Math.max(tax / (ni + tax), 0), 0.5);
-  const r = (oi * (1 - t)) / invested;
+  return { oi, t, invested };
+}
+
+export function roicValue(L) {
+  const p = roicParts(L);
+  if (!p || p.invested <= 0) return null;
+  const r = (p.oi * (1 - p.t)) / p.invested;
   // When invested capital is a thin sliver — a distributor running on negative working capital, or a
   // company whose buybacks have driven equity near zero — the denominator is unstable and the ratio
   // explodes into a figure no owner could underwrite (McKesson printing ~230%, not a real return on
   // capital). Decline it; the asset-light story still shows in the margins. A genuinely high-return
   // franchise (Apple, Mastercard) tops out well under this, on a base that is a real fraction of sales.
-  if (r > 1.0 && (!L.revenue || invested < 0.06 * L.revenue)) return null;
+  if (r > 1.0 && (!L.revenue || p.invested < 0.06 * L.revenue)) return null;
   return r;
+}
+
+// A year's return for a read across companies (peer tables, grouping columns, the compare card):
+// withheld for every year when the record's debt line is not trusted, exactly as the company's own
+// ten-year table withholds the row, so no surface prints a return the company page refuses (Westlake
+// Chemical Partners printed 147% on its grouping row with $400M of loans unread; Textron 17%).
+// US pool only for now. Elsewhere the $100M interest floor in debtReliable is applied to the home
+// currency, so it fires on ¥210M of interest at Nintendo, and spreading that verdict to more
+// surfaces would spread the error; those pools keep the per-year reading they had.
+export function roicOfRecord(L, company) {
+  return company && company.market == null && !debtTrusted(company) ? null : roicValue(L);
+}
+
+// ---- ROIC with operating leases counted as capital ----
+// A store, an aircraft or a warehouse rented on a long lease is capital the business runs on,
+// financed by the landlord instead of a lender. US GAAP has put the obligation on the balance sheet
+// since 2019 (ASC 842) but keeps it out of debt, and keeps the whole rent — the financing cost
+// inside it included — in operating expenses. A return on debt-plus-equity therefore leaves the
+// leased capital out of the denominator: Chipotle reads 60% on $2.5B of capital while running on a
+// further $5.1B of leased restaurants. The adjustment is the one the rating agencies make:
+//   capital  + the operating lease liability (the present value the filing itself reports)
+//   profit   + the interest inside the rent (liability × the discount rate the filing discloses)
+// Depreciation of the leased asset stays an operating cost, exactly as it would for an owned one.
+// Finance leases are left as filed: their interest is already below the operating line, and many
+// filers already carry the liability inside debt.
+
+// The implied-rate band. A schedule's implied rate stands in for a disclosed one only inside the
+// range disclosed rates themselves occupy: among the 417 lease-heavy pool filers that disclose one,
+// the rate runs 3.1%–13.0% from the 1st to the 99th percentile (2.4%–15.0% at the extremes). An
+// implied rate outside 2%–15% is a schedule whose buckets and liability describe different scopes.
+const IMPLIED_RATE_BAND = [0.02, 0.15];
+
+// The lease terms for one year's lines: the liability and the rate to charge on it, with the basis
+// of the rate named so the page can say where it came from.
+//   liability — the year's own stored line. A record extracted before that line existed has none,
+//               and for its anchor year the reconciled lease ladder stands in. A record that does
+//               carry the lines says so (leases.liabilityByYear), and then a year without one was
+//               withheld at extraction and the ladder does not overrule that.
+//   rate      — the filing's disclosed weighted-average discount rate; failing that, for the anchor
+//               year only, the rate its own payment schedule implies, when the schedule ties to
+//               the liability being charged.
+// Null when either is missing — a lease-adjusted figure on a guessed rate is not offered — and
+// null when the liability fails the scale wall (leases.mjs).
+export function operatingLeaseTerms(L, company) {
+  if (!L) return null;
+  const isAnchor = !!company && (L === company.lines || (Array.isArray(company.history) && company.history.some((h) => h?.lines === L && h.fy === company.fy)));
+  const ladder = isAnchor ? company?.leases?.operating ?? null : null;
+  const byYear = company?.leases?.liabilityByYear === true;
+  const liability = L.operatingLeaseLiability > 0 ? L.operatingLeaseLiability : !byYear && ladder?.liability > 0 ? ladder.liability : null;
+  if (liability == null || !leaseScaleOk(liability, { totalAssets: L.totalAssets, rouAsset: L.operatingLeaseAsset })) return null;
+  const filed = leaseRateOf(L.operatingLeaseDiscountRate);
+  if (filed != null) return { liability, rate: filed, rateBasis: "filed" };
+  if (!ladder || !(ladder.liability > 0)) return null;
+  // The schedule speaks for a rate only when it ties to the liability being charged.
+  if (Math.abs(ladder.liability - liability) > Math.max(0.01 * liability, 2e6)) return null;
+  const implied = impliedLeaseRate(ladder);
+  return implied != null && implied >= IMPLIED_RATE_BAND[0] && implied <= IMPLIED_RATE_BAND[1] ? { liability, rate: implied, rateBasis: "schedule" } : null;
+}
+
+// ROIC with the operating lease liability counted as capital and the interest inside the rent
+// counted as profit. Same guards as roicValue, applied to the fuller base — including the thin-
+// sliver guard in both directions, since a base that only turns positive on a small lease book can
+// print an absurd negative as easily as an absurd positive.
+export function roicWithLeasesValue(L, company) {
+  const p = roicParts(L);
+  const lease = p ? operatingLeaseTerms(L, company) : null;
+  if (!lease) return null;
+  const invested = p.invested + lease.liability;
+  if (invested <= 0) return null;
+  const r = ((p.oi + lease.liability * lease.rate) * (1 - p.t)) / invested;
+  if (Math.abs(r) > 1.0 && (!L.revenue || invested < 0.06 * L.revenue)) return null;
+  return r;
+}
+
+// How much of the capital the business runs on is leased: the operating lease liability as a
+// share of invested capital with that liability counted in. Null where the base is not positive.
+export function leaseShareOfCapital(L, company) {
+  const p = roicParts(L);
+  const lease = p ? operatingLeaseTerms(L, company) : null;
+  if (!lease) return null;
+  const invested = p.invested + lease.liability;
+  return invested > 0 ? lease.liability / invested : null;
+}
+
+// WHERE THE LEASE-ADJUSTED FIGURE IS SHOWN. For most companies leases are a rounding error in
+// capital — 4% at the median non-financial pool filer — and a second ROIC that repeats the first
+// is noise. The figure earns its place where the leases are at least a tenth of the capital the
+// business runs on (429 of 1,699 measurable non-financial filers on FY2025 figures), read on the
+// latest year. Financials and the affiliate-earners whose operating line is not their earning
+// power are out for the same reasons the plain figure is.
+export const LEASE_CAPITAL_FLOOR = 0.1;
+export function leaseHeavy(company) {
+  if (!company || financialKind(company) || !oiReliable(company)) return false;
+  const share = leaseShareOfCapital(company.lines || {}, company);
+  return share != null && share >= LEASE_CAPITAL_FLOOR;
+}
+
+// The scorecard tile. Headlines the median across the years that carry lease terms once there are
+// three of them, the latest year until then, and always sets the figure beside the as-filed one
+// read on the SAME years — the plain tile above headlines a median over the whole record, which
+// for most filers reaches back before leases were on the balance sheet at all, and a lease-
+// adjusted 2025 beside an as-filed 2014–2025 median would compare two different things.
+//
+// Offered only where there is a return to report. When the figure is at or below zero in the
+// latest year and across the record, operating profit does not cover even the interest inside the
+// rent; the as-filed tile above is then negative too, or has no base to stand on (the adjustment
+// only ever adds profit and capital), and a second negative beside it says nothing the first has
+// not. Of the 413 lease-heavy filers with a figure on FY2025 data, 128 are in that position.
+//
+// leaseAdjustedRecord is that rule, shared by the tile and the ten-year row so the two cannot part:
+// the years of the record that carry a lease-adjusted figure (each beside its as-filed twin), the
+// latest year's, the headline — the median once there are three years, the latest year until then
+// — and `toReport`, whether there is a return to show. The row once ran on lease share alone and
+// filled with the losses of companies that had no tile: rehearsed on the pool's 10-K facts, 104 of
+// 446 rows, 85 of their cells below -100% and Atomera's reading -55,505%. The row does not need the
+// latest year the tile's arithmetic does, so four records keep a row without a tile (Chewy, whose
+// latest year is withheld on capital under 6% of revenue, shows 28%, 4% and 78% before it).
+const medianOf = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+export function leaseAdjustedRecord(c) {
+  // No figure where the as-filed tile above is withheld on the debt line: the capital here is that
+  // capital plus the leases.
+  if (!leaseHeavy(c) || debtCaveat(c)) return null;
+  const latest = roicWithLeasesValue(c.lines || {}, c);
+  const years = (Array.isArray(c.history) ? c.history : []).slice(-12)
+    .map((h) => ({ fy: h.fy, adj: roicWithLeasesValue(h?.lines, c), plain: roicValue(h?.lines) }))
+    .filter((y) => y.adj != null && Number.isFinite(y.adj));
+  const cycle = years.length >= 3;
+  const headline = cycle ? medianOf(years.map((y) => y.adj)) : latest;
+  return { years, cycle, latest, headline, toReport: headline > 0 || latest > 0 };
+}
+export function roicWithLeases(c) {
+  const rec = leaseAdjustedRecord(c);
+  if (!rec || !rec.toReport) return null;
+  const $ = (v) => fmtMoney(v, c?.currency || "USD");
+  const pct = wholePct;
+  const L = c.lines || {};
+  const p = roicParts(L);
+  const lease = p ? operatingLeaseTerms(L, c) : null;
+  const { years, cycle, latest, headline: j } = rec;
+  // The tile shows the latest year's arithmetic, so it needs that year; the row does not.
+  if (!p || !lease || latest == null) return null;
+  const plains = years.map((y) => y.plain).filter((v) => v != null && Number.isFinite(v));
+  const plainLatest = roicValue(L);
+  const plain = cycle ? (plains.length >= 3 ? medianOf(plains) : null) : plainLatest;
+  const interest = lease.liability * lease.rate;
+  const invested = p.invested + lease.liability;
+  const nopat = (p.oi + interest) * (1 - p.t);
+  // The as-filed base is "thin" in roicValue's sense: positive, but under 6% of the year's revenue.
+  const thin = p.invested > 0 && L.revenue > 0 && p.invested < 0.06 * L.revenue;
+  const finance = leaseLadders(c).finance?.liability ?? null;
+  const first = cycle ? years[0].fy : null, last = cycle ? years[years.length - 1].fy : null;
+  const sameYears = cycle ? (plains.length === years.length ? `the same ${years.length} years` : `${plains.length} of the same ${years.length} years`) : `FY${c.fy}`;
+  const arithmetic = `NOPAT ${$(nopat)} incl. ${$(interest * (1 - p.t))} of after-tax lease interest ÷ capital ${$(invested)} incl. ${$(lease.liability)} of operating leases`;
+  return {
+    value: pct(j),
+    formula: cycle
+      ? `${years.length}-yr median FY${first}–FY${last}, range ${pct(Math.min(...years.map((y) => y.adj)))}–${pct(Math.max(...years.map((y) => y.adj)))}; ${pct(latest)} latest = ${arithmetic}`
+      : `FY${c.fy}: ${arithmetic}`,
+    tone: j < 0.08 ? "warn" : j < 0.15 ? "ok" : "good",
+    label: plain != null ? `${pct(plain)} on debt and equity alone, ${sameYears}` : `No figure on debt and equity alone, ${cycle ? `FY${first}–FY${last}` : `FY${c.fy}`}`,
+    // The latest year's arithmetic in the company's own figures: the leases against the rest of the
+    // capital, why the as-filed base carries no ratio of its own where it does not, the rate charged
+    // and where it came from, and the finance leases this figure leaves where the filing put them.
+    note: (p.invested > 0
+      ? `In FY${c.fy} operating leases are ${$(lease.liability)}, ${pct(lease.liability / invested)} of the ${$(invested)} of capital counted here; debt and equity net of cash are the other ${$(p.invested)}`
+        + (plainLatest == null && thin ? ", under 6% of revenue, so no return on that base alone is computed. " : ". ")
+      : `In FY${c.fy} operating leases are ${$(lease.liability)}; debt and equity net of cash come to ${$(p.invested)}, so no return on that base alone is computed, and the capital counted here is ${$(invested)}. `)
+      + `Lease interest of ${$(interest)} is that liability at ${(lease.rate * 100).toFixed(1)}%, ${lease.rateBasis === "filed" ? "the weighted-average discount rate the filing discloses" : "the rate the filing's own payment schedule implies"}.`
+      + (finance > 0 ? ` Finance leases of ${$(finance)} are left as filed.` : ""),
+  };
 }
 
 export function operatingMargin(L) {
@@ -1092,10 +1562,12 @@ export function ownerEarningsMargin(L, company) {
   if (!L || L.cashFromOps == null || L.capex == null || !L.revenue) return null;
   if (!revenueIsScale(L)) return null; // a rate per dollar of revenue, where revenue is not the scale
   // Buffett's owner earnings: operating cash less maintenance capex, not total capex (which would be
-  // free cash flow). `company` carries the record the growth test needs; without it we fall back to
-  // total capex, so a stray call can never read higher than free cash flow.
-  const maint = company ? maintenanceCapexFor(L, company) : Math.abs(L.capex);
-  return (L.cashFromOps - maint) / L.revenue;
+  // free cash flow), less stock comp (ownerEarningsAbs, the one definition). `company` carries the
+  // record the growth test and the stock comp basis need; without it we fall back to total capex and
+  // deduct what the lines carry, so a stray call can never read higher than free cash flow.
+  if (!company) return (L.cashFromOps - Math.abs(L.capex) - (stockCompOf(L) ?? 0)) / L.revenue;
+  const oe = ownerEarningsAbs(L, company);
+  return oe == null ? null : oe / L.revenue;
 }
 
 // The through-cycle reading of a per-year metric: its median across the record (up to the ~10 years
@@ -1258,7 +1730,9 @@ export function buildScorecard(company) {
     title: "Can it pay its interest?",
     concept: "interest-coverage",
     value: cov?.ratio != null ? `${cov.ratio.toFixed(1)}×` : "—",
-    formula: cov && (cov.notMeaningful || cov.untagged) ? "" : cov && !cov.noBurden ? `Operating income ${$(cov.oi)} ÷ interest expense ${$(cov.interest)}` : "Little or no interest expense reported",
+    // No operating income on record leaves nothing to say about the interest: the tile then carries
+    // its "not found" note alone, never "little or no interest" beside an interest bill.
+    formula: !cov || cov.notMeaningful || cov.untagged ? "" : !cov.noBurden ? `Operating income ${$(cov.oi)} ÷ interest expense ${$(cov.interest)}` : "Little or no interest expense reported",
     tone: covV.tone,
     label: covV.label,
     note: covV.note,
@@ -1267,7 +1741,7 @@ export function buildScorecard(company) {
   const wrap = (title, concept, result) =>
     result
       ? { title, concept, ...result }
-      : { title, concept, value: "—", formula: "", tone: "none", label: "Not enough data", note: "The filing data didn't include the inputs for this check." };
+      : { title, concept, value: "—", formula: "", tone: "none", label: "Not enough data", note: "" };
 
   // Capex is always shown: the AI build-out is turning historically asset-light names (cloud,
   // search, social) into heavy spenders, and that shift is exactly what an owner must see.
@@ -1289,6 +1763,8 @@ export function buildScorecard(company) {
     ? { title: "How heavy is the debt, net of cash?", concept: "net-debt", value: `${cp.value}${netYears}`, formula: cp.formula, tone: cp.tone, label: cp.label, note: cp.note }
     : wrap("How heavy is the debt, net of cash?", "net-debt", lev);
 
+  const leaseRoic = roicWithLeases(company);
+
   return {
     sections: [
       {
@@ -1303,6 +1779,9 @@ export function buildScorecard(company) {
         heading: "Is it a good business?",
         checks: [
           wrap("Return on invested capital", "roic", roic(company)),
+          // Present only where leases are a tenth or more of the capital (leaseHeavy): a tile where
+          // it says something, nothing at all where it would only repeat the line above.
+          ...(leaseRoic ? [{ title: "ROIC including operating leases", concept: "roic-with-leases", ...leaseRoic }] : []),
           wrap("Owner-earnings margin", "owner-earnings", ownerCash(company)),
           wrap("Are earnings backed by cash?", "free-cash-flow", earningsQuality(company)),
         ],

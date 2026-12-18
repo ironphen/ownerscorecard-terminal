@@ -6,7 +6,7 @@
 // the leverage, and for a data-center operator the finance leases can exceed the bonds. Built from the
 // clean ASC 842 XBRL buckets and self-reconciled (lib/leases.mjs), present-never-pronounce. Shown only
 // when leases are a material share of total fixed obligations, so a token office lease never adds noise.
-import { fmtMoney } from "../lib/fundamentals.mjs";
+import { fmtMoney, debtCaveat } from "../lib/fundamentals.mjs";
 import { leaseObligations } from "../lib/leases.mjs";
 
 const { company } = Astro.props;
@@ -28,6 +28,10 @@ const yy = (y, i) => (y != null ? `'${String(y).slice(2)}` : `yr ${i + 1}`);
 const fmtDate = (s) => { try { return new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }); } catch { return s; } };
 const bothKinds = material && lo.hasOperating && lo.hasFinance;
 const leasePctFixed = material ? Math.round((liability / totalFixed) * 100) : null;
+// The debt beside the leases, said as the record has it: a figure, none on record, or (where the
+// record's debt line does not account for its interest bill) withheld, and then nothing is totalled.
+const debtCv = debtCaveat(company);
+const debtCell = debtCv ? "—" : debt == null ? "none on record" : $(debt);
 ---
 
 {material ? (
@@ -36,11 +40,6 @@ const leasePctFixed = material ? Math.round((liability / totalFixed) * 100) : nu
       <h3 class="secTitle">Lease obligations</h3>
       {company?.sourceUrl ? <a class="src" href={company.sourceUrl} target="_blank" rel="noopener">the lease note, SEC EDGAR →</a> : null}
     </div>
-    <p class="intro">
-      Debt by another name. What the business owes on the property, aircraft, stores and equipment it rents
-      rather than owns is a fixed claim due on a schedule; added back to the debt, it is the true leverage. That ladder{bothKinds ? ", operating and finance leases together" : ""}, and what it adds to the debt on the page above.
-    </p>
-
     {bothKinds ? (
       <div class="legend">
         <span><i class="sw op" />Operating leases</span>
@@ -73,32 +72,36 @@ const leasePctFixed = material ? Math.round((liability / totalFixed) * 100) : nu
       <div class="rd">
         <span class="rlab">Due in the next 12 months</span>
         <span class="rval">{$(lo.dueNextYear)}</span>
-        <span class="rnote">a fixed cash payment, owed whether or not the business has a good year</span>
       </div>
       <div class="rd">
         <span class="rlab">Total lease payments</span>
         <span class="rval">{$(lo.totalPayments)}</span>
-        <span class="rnote">every year plus the tail, undiscounted: the full cash the leases will take</span>
+        <span class="rnote">every year plus later payments, undiscounted</span>
       </div>
       {liability != null ? (
         <div class="rd">
           <span class="rlab">On the balance sheet</span>
           <span class="rval">{$(liability)}</span>
-          <span class="rnote">the present value of those payments, the recognised lease liability</span>
+          <span class="rnote">the present value of those payments</span>
         </div>
       ) : null}
     </div>
 
     <div class="cover">
-      <p class="ctitle">True leverage: debt plus leases</p>
+      <p class="ctitle">Debt plus leases</p>
       <div class="cgrid">
-        <div class="c"><span>On-balance-sheet debt</span><b>{$(debt || 0)}</b></div>
+        <div class="c"><span>On-balance-sheet debt</span><b>{debtCell}</b></div>
         <div class="c"><span>Lease obligations (present value)</span><b>{$(liability)}</b></div>
-        <div class="c tot"><span>Total fixed claims on the business</span><b>{$(totalFixed)}</b></div>
+        <div class="c tot"><span>Total fixed claims on the business</span><b>{debtCv ? "—" : $(totalFixed)}</b></div>
       </div>
       <p class="cnote">
-        Counting the leases the way Buffett does, the fixed claims on this business come to {$(totalFixed)}, of which
-        the leases are {leasePctFixed}%{leasePctFixed >= 50 ? ", more than the debt itself" : ""}. The lease wall above and the debt schedule together are the calendar of what must be paid, and when. 
+        {debtCv
+          ? (debtCv.unrecorded
+            ? `${debtCv.fact[0].toUpperCase()}${debtCv.fact.slice(1)}, so debt and leases are not totalled.`
+            : "The interest bill implies more debt than the filings tag at the consolidated level, so debt and leases are not totalled.")
+          : debt == null
+            ? `No debt is on record, so the lease liabilities are the whole of the fixed claims on record.`
+            : `Debt and lease liabilities together come to ${$(totalFixed)}, of which the leases are ${leasePctFixed}%${leasePctFixed >= 50 ? ", more than the debt itself" : ""}.`}
       </p>
     </div>
 
@@ -115,7 +118,7 @@ const leasePctFixed = material ? Math.round((liability / totalFixed) * 100) : nu
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
   .secTitle { margin: 0; }
   .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .intro { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
+  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
 
   .legend { display: flex; gap: 18px; margin: 13px 0 0; font-family: var(--sans); font-size: 11.5px; color: var(--muted); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -148,7 +151,7 @@ const leasePctFixed = material ? Math.round((liability / totalFixed) * 100) : nu
   .c b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; color: var(--ink); margin: 2px 0; }
   .cnote { font-family: var(--serif); font-size: 13px; line-height: 1.6; color: var(--ink-soft); margin: 11px 0 0; max-width: 80ch; }
 
-  .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
+  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
 
   @media (max-width: 620px) {
     .reads { grid-template-columns: 1fr 1fr; }

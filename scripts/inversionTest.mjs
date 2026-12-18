@@ -6,7 +6,9 @@
 // Crocs shape) flags even when earnings grew, while a trivial borrower cannot. (3) The dilution
 // note names "stock issued to staff" only when cumulative stock comp could plausibly have paid for
 // the added shares; otherwise it states the issuance and leaves the cause to the filing (AZZ's rise
-// was a preferred conversion, not staff pay). Run with `npm test`.
+// was a preferred conversion, not staff pay). (4) A record read after stock comp whose opening years
+// carry no stock comp line: the checks that compare the ends of the owner-earnings series read from
+// the year that series opens, never across the gap. Run with `npm test`.
 import { inversionChecks } from "../src/lib/inversion.mjs";
 
 let pass = 0, fail = 0;
@@ -73,6 +75,31 @@ check("dilution: the note sends the reader to the filing for the cause", gd && /
 const staff = co([dilYr(100e6, 300e6), dilYr(102e6, 300e6), dilYr(105e6, 300e6, 50e6, 1e6), dilYr(107e6, 300e6), dilYr(110e6, 300e6)]);
 const sd = find(inversionChecks(staff), "dilution");
 check("dilution: staff IS named when cumulative stock comp plausibly covers the added shares", sd && sd.flagged === true && /stock issued to staff outran them/.test(sd.note));
+
+// ---- 4. A record read after stock comp whose opening years carry no stock comp line. ----
+// Owner earnings are withheld for those years (ownerEarningsAbs), so the owner-earnings series opens
+// later than the record. The two checks that compare its ends must not set a later stretch against
+// the record's first year: the margin check reads the operating margin, which covers every year,
+// and the leverage check reads debt "then" at the year the series opens, and names it.
+const sbcYr = (debt, sbc) => ({
+  revenue: 1000e6, cashFromOps: 200e6, capex: 20e6, operatingIncome: 150e6, netIncome: 100e6,
+  receivables: 50e6, inventory: 50e6, totalDebt: debt, ...(sbc != null ? { stockBasedComp: sbc } : {}),
+});
+// FY2016–FY2018 carry no stock comp line; debt stepped up in FY2019 and has been level since.
+const lateOpen = co([sbcYr(100e6), sbcYr(100e6), sbcYr(100e6), sbcYr(400e6, 20e6), sbcYr(420e6, 20e6), sbcYr(430e6, 20e6), sbcYr(440e6, 20e6), sbcYr(450e6, 20e6)]);
+const lo = inversionChecks(lateOpen);
+const loM = find(lo, "margin"), loL = find(lo, "leverage");
+check("withheld opening years: the margin check reads the operating margin over the whole record", loM && /operating margin/.test(loM.note) && !/owner-earnings margin/.test(loM.note));
+check("withheld opening years: debt 'then' is read at the year the owner-earnings series opens", loL && loL.value.startsWith("$400") && /FY2019, the first year with an owner-earnings figure/.test(loL.note));
+check("withheld opening years: level debt since that year is not flagged against the record's first year", loL && loL.flagged === false);
+// One opening year withheld moves the early window by a single year: the owner-earnings margin stays.
+const oneOpen = co([sbcYr(100e6), sbcYr(100e6, 20e6), sbcYr(100e6, 20e6), sbcYr(100e6, 20e6), sbcYr(100e6, 20e6), sbcYr(100e6, 20e6), sbcYr(100e6, 20e6)]);
+const ooM = find(inversionChecks(oneOpen), "margin");
+check("one withheld opening year: the margin check still reads the owner-earnings margin", ooM && /owner-earnings margin/.test(ooM.note));
+// A record with the line in every year is untouched: debt "then" is the record's first year, unnamed.
+const fullRec = co([sbcYr(100e6, 20e6), sbcYr(100e6, 20e6), sbcYr(100e6, 20e6), sbcYr(110e6, 20e6), sbcYr(110e6, 20e6), sbcYr(110e6, 20e6)]);
+const frL = find(inversionChecks(fullRec), "leverage");
+check("a full record: debt 'then' is the first year and carries no year label", frL && frL.value.startsWith("$100") && !/first year with an owner-earnings figure/.test(frL.note));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

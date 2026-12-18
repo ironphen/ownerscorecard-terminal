@@ -36,10 +36,8 @@ const secTag = (k) => (k === "issued" ? "bonds issued" : "request or proceeding"
       </div>
     </div>
     <p class="intro">
-      For a rate-regulated utility the commission&rsquo;s pen writes the economics. Two things it wrote here, quoted
-      verbatim from the 10-K, gravest dollars first: costs the commission disallowed, and catastrophe or retirement
-      costs moved off the meter through securitization bonds. Nothing below is computed; every figure is the
-      filer&rsquo;s own sentence.
+      Quoted verbatim from the 10-K, largest dollars first: costs the commission disallowed, and catastrophe or
+      retirement costs financed through securitization bonds. Nothing below is computed.
     </p>
 
     {disallowances.length ? (
@@ -78,10 +76,9 @@ const secTag = (k) => (k === "issued" ? "bonds issued" : "request or proceeding"
     ) : null}
 
     <p class="foot">
-      Sentences from the Regulatory Matters disclosures and MD&amp;A of the latest 10-K, largest dollars first, at
-      most three to a lane. &ldquo;Commission action&rdquo; and &ldquo;bonds issued&rdquo; mark sentences that carry the
-      completed act in the filer&rsquo;s own verb; everything else renders as a recording, request, or proceeding —
-      never as a decided outcome. A filer with no qualifying sentence shows nothing here.
+      From the Regulatory Matters disclosures and MD&amp;A of the latest 10-K, at most three sentences to a group.
+      &ldquo;Commission action&rdquo; and &ldquo;bonds issued&rdquo; mark sentences that state the completed act;
+      everything else is shown as a recording, request or proceeding.
     </p>
   </section>
 ) : null}
@@ -93,7 +90,7 @@ const secTag = (k) => (k === "issued" ? "bonds issued" : "request or proceeding"
   .hmeta { display: inline-flex; align-items: baseline; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
   .asof { font-size: 11.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); flex: 0 0 auto; }
   .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .intro { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
+  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
 
   .lane { margin: 16px 0 0; }
   .lab { font-family: var(--sans); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
@@ -103,9 +100,9 @@ const secTag = (k) => (k === "issued" ? "bonds issued" : "request or proceeding"
   .chip { font-family: var(--sans); font-size: 12.5px; font-weight: 700; color: var(--ink); border: 1px solid var(--rule-strong); padding: 1px 7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tag { font-family: var(--sans); font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .tag.issued { color: var(--accent); }
-  .q { font-family: var(--serif); font-style: italic; font-size: 14px; line-height: 1.6; color: var(--ink-soft); margin: 7px 0 0; max-width: 78ch; }
+  .q { font-family: var(--sans); font-size: 14px; line-height: 1.6; color: var(--ink-soft); margin: 7px 0 0; max-width: 78ch; }
   .appeal { font-family: var(--serif); font-size: 13px; line-height: 1.6; color: var(--ink-dim); margin: 6px 0 0; max-width: 76ch; }
   .alab { font-family: var(--sans); font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
 
-  .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
+  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 78ch; }
 </style>

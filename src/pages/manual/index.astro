@@ -28,17 +28,7 @@ const VOL_SUB = {
 >
   <header class="hero">
     <h1>The Manual</h1>
-    <p class="lede">
-      Every company in the library, in one fixed format, in strict alphabetical order by ticker.
-      Three volumes, {total.toLocaleString()} entries.
-    </p>
-    <p class="sub">
-      The form is borrowed from the Moody's manuals Buffett read page by page: turn every page and
-      the obscure entry gets found, because every entry gets turned to. Each entry is the same four
-      lines — what it is, the owner-earnings record, the retained-capital arithmetic, and the
-      balance sheet and stewardship facts. Nothing is ranked and nothing is scored; the reader
-      brings the two things no entry carries, understanding of the business and a price.
-    </p>
+    <p class="lede">Three volumes, {total.toLocaleString()} entries, in ticker order.</p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
     <p class="resume" id="mResume" hidden></p>
   </header>
@@ -65,11 +55,6 @@ const VOL_SUB = {
     ))}
   </ul>
 
-  <p class="foot">
-    A reading surface, not a screen: the entries are in ticker order and nothing else, every figure
-    is read from the company's own filings the same way its page computes it, and a record that
-    could not be read renders "not read" rather than disappearing. Start at the A's, or anywhere.
-  </p>
 
   <script is:inline define:vars={{ total }}>
     // The ribbon: one line, rendered only where a place was marked. A bookmark, not a progress
@@ -100,7 +85,7 @@ const VOL_SUB = {
     .hero h1 { margin: 0 0 8px; }
     .lede { font-family: var(--serif); font-size: 18px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 10px; max-width: 68ch; }
     .sub { color: var(--ink-dim); margin: 0; max-width: 72ch; line-height: 1.6; font-size: 14.5px; }
-    .dateline { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+    .dateline { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
     .resume { font-family: var(--serif); font-size: 14.5px; color: var(--ink-soft); margin: 12px 0 0; border-left: 2px solid var(--accent); padding-left: 10px; }
 
     .vols { list-style: none; padding: 0; margin: 22px 0 0; }
@@ -116,6 +101,6 @@ const VOL_SUB = {
     .vLetters .off { color: var(--faint); }
     .vLetters .one { min-width: 0; text-align: left; padding-left: 0; }
 
-    .foot { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 24px; padding-top: 12px; max-width: 78ch; line-height: 1.6; }
+    .foot { font-family: var(--sans); font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 24px; padding-top: 12px; max-width: 78ch; line-height: 1.6; }
   </style>
 </BaseLayout>
