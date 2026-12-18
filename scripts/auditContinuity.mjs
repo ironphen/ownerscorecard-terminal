@@ -61,6 +61,9 @@ const SWING_FLOOR = 5e7;    // prior-year value must be at least this to judge a
 const SWING_MAX_GAP = 3;    // compare across a history gap up to this many years (a re-tag often IS the gap)
 const SHARE_STEP = 2.5;     // adjacent-year share ratio beyond this (or under 1/this) warns: split, or a basis seam
 const SHARE_MISTAG = 250;   // beyond this, between ADJACENT years, it is a scale mistag: error
+// The core lines a record states twice: once as its current figures, once in the row for the same
+// fiscal year. They are one figure, so they must agree (C6).
+const CURRENT_VS_RECORD = ["revenue", "operatingIncome", "netIncome", "totalDebt", "stockholdersEquity", "cashAndEquivalents"];
 
 const findings = [];
 const note = (level, code, pool, ticker, msg) => findings.push({ level, code, pool, ticker, msg });
@@ -164,6 +167,24 @@ for (const P of POOLS) {
           note("warn", "revenue-swing", P.key, t, `top line ${a > b ? "jumps" : "collapses"} ${(100 * Math.abs(a - b) / b).toFixed(0)}% FY${revs[i - 1].fy}→FY${revs[i].fy}${gap > 1 ? " (across a history gap)" : ""} (${(b / 1e9).toFixed(2)}B→${(a / 1e9).toFixed(2)}B) — re-tag, acquisition, or divestiture; verify`);
         }
       }
+    }
+
+    // C6 — the current lines against the record's own latest year. `lines` and the history row
+    // for the headline year describe one fiscal year, so a core figure that differs between them
+    // was read from another year or another vintage: the stale-current class. Williams-Sonoma's
+    // repaid 2019 term loan stood as fiscal 2026 debt and TJX's fiscal 2019 operating income as
+    // fiscal 2026's until the US fetcher was corrected (2026-12-18); 781 US records carried one or
+    // the other. Warn tier: this is the suspect list, and a pool's count falls as its records are
+    // re-extracted. A figure present on one side only counts — that is the commonest form.
+    const yearRow = c.fy != null ? hist.find((h) => Number(h.fy) === Number(c.fy))?.lines : null;
+    if (yearRow && c.lines) {
+      const off = CURRENT_VS_RECORD.filter((k) => {
+        const a = c.lines[k] ?? null, b = yearRow[k] ?? null;
+        if (a == null && b == null) return false;
+        if (a == null || b == null) return true;
+        return Math.abs(a - b) > Math.max(1, 0.005 * Math.max(Math.abs(a), Math.abs(b)));
+      });
+      if (off.length) note("warn", "current-off-record", P.key, t, `current ${off.join(", ")} ${off.length === 1 ? "is" : "are"} not the FY${c.fy} row's — read from another year or vintage`);
     }
   }
 }
