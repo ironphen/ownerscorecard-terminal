@@ -8,7 +8,7 @@
 // target: it shows the owner-earnings growth a price implies, set against the record.
 import { classify, financialKind, financialSubtype } from "../lib/archetype.mjs";
 import { moatReport } from "../lib/durability.mjs";
-import { fmtMoney, currencySymbol, netDebtOf, maintenanceCapex, maintenanceCapexFor, ownerEarningsAbs, ownerEarningsBeforeStockComp, ownerEarningsBasis, stockCompOf, debtReliable } from "../lib/fundamentals.mjs";
+import { fmtMoney, currencySymbol, netDebtOf, maintenanceCapex, maintenanceCapexFor, ownerEarningsAbs, ownerEarningsBeforeStockComp, ownerEarningsBasis, stockCompOf, debtReliable, debtCaveat } from "../lib/fundamentals.mjs";
 import { tangibleEquity } from "../lib/financials.mjs";
 
 import { earningsPower } from "../lib/normalize.mjs";
@@ -112,6 +112,12 @@ const netDebt = netDebtOf(L);
 // with an interest bill and no debt figure at all (debtUnrecorded): cash alone is not a net position,
 // so the figure is neither offered to the toggle nor quoted in the footer.
 const balanceOk = debtReliable(L, co);
+// Why it is not read, in the terms the scorecard tiles use: the filing's maturity table against the
+// debt line, or an interest bill the line does not account for.
+const balancePosture = debtCaveat(co)?.posture;
+const balanceWhy = balancePosture === "debt line short of the filing's maturity table" ? "the record's debt line is short of the filing's maturity table"
+  : balancePosture === "debt maturities filed, no debt figure on record" ? "the filing lists debt maturities and the record holds no debt figure"
+  : "the record's debt line does not account for its interest bill";
 // `runnable` is decided below, once the normalized and steady-state bases are known: the latest
 // year can be negative on total capex (a build-out) while a through-cycle or maintenance-capex
 // base is solidly positive, and that should still run the owner-earnings tool, not the loss read.
@@ -726,7 +732,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
                 : sfv.basis === "instant" ? `, the balance-sheet count at ${sfv.asOf}`
                 : ` (a weighted ${sfv.basis}, the only count this filer tags)`}`
             : `on ${(shares / 1e6).toFixed(0)}M diluted shares`)
-          : "on the share count you enter above"}; {!balanceOk ? "net debt is not read, the record's debt line does not account for its interest bill" : netDebt >= 0 ? `net debt ${$(netDebt)}` : `net cash ${$(-netDebt)}`}.{overhangPct != null ? ` The if-converted diluted count is ${(dilutedCount / 1e6).toFixed(0)}M, ${overhangPct}% above the shares outstanding: the dilution overhang (convertibles, options) a buyer inherits.` : ""}
+          : "on the share count you enter above"}; {!balanceOk ? `net debt is not read, ${balanceWhy}` : netDebt >= 0 ? `net debt ${$(netDebt)}` : `net cash ${$(-netDebt)}`}.{overhangPct != null ? ` The if-converted diluted count is ${(dilutedCount / 1e6).toFixed(0)}M, ${overhangPct}% above the shares outstanding: the dilution overhang (convertibles, options) a buyer inherits.` : ""}
         {defaultNorm ? <>The base opens on the through-cycle figure (the latest year sits {cycleRead === "above" ? "above" : "off"} the record&rsquo;s own median); clear <b>Normalize</b> to use the year as filed.</> : defaultMaint ? <>The base opens on the steady-state figure (the latest year is negative on total capex); clear <b>Steady-state</b> to use the year as filed.</> : <>The base is the latest year by default; <b>Normalize</b> values it on the through-cycle median owner-earnings margin.</>} {sbcSwitch ? <>Every base is after stock comp ({$(sbcLatest)}); <b>Add back stock comp</b> reads the base, and the delivered record beside it, before it.</> : !oeBasis.after ? <>The base is before stock comp: {oeBasis.gap}.</> : null}{offerMaint ? (<> Capex ({$(Math.abs(capex))}) runs above depreciation ({$(dep)}); <b>Steady-state</b> swaps total capex for maintenance capex (≈ depreciation), a base of about {$(ownerEarningsMaint)}.</>) : null}
       </p>
     </div>

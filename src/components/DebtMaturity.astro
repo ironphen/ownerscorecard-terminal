@@ -7,7 +7,7 @@
 // never shown wrong (scripts/debtMaturity.mjs). Present-never-pronounce: the ladder and the coverage are
 // facts; whether the wall is a danger is the reader's to judge. Withheld when no clean schedule exists.
 import language from "../data/language.json";
-import { fmtMoney, ownerEarningsAbs, ownerEarningsBasis } from "../lib/fundamentals.mjs";
+import { fmtMoney, ownerEarningsAbs, ownerEarningsBasis, debtShortOfMaturities } from "../lib/fundamentals.mjs";
 import { debtWallIsCurrent } from "../lib/debt.mjs";
 
 const { company } = Astro.props;
@@ -51,6 +51,9 @@ const fmtDate = (s) => { try { return new Date(s + "T00:00:00Z").toLocaleDateStr
 // the whole of it, so we never call it total debt — and where the balance sheet carries a debt figure
 // we show it as the anchor the ladder sits inside.
 const bsDebt = L.totalDebt ?? null;
+// Where the record's debt line falls short of this same table (debtShortOfMaturities), it is not
+// "the debt in all": Dillard's five-year schedule is $322M and its line reads $226M.
+const lineShort = debtShortOfMaturities(L);
 ---
 
 {dm ? (
@@ -97,7 +100,7 @@ const bsDebt = L.totalDebt ?? null;
         <span class="rval">{$(dm.total)}</span>
         <span class="rnote">
           {dm.fiveYearOnly
-            ? (bsDebt ? `the balance sheet carries ${$(bsDebt)} of debt in all` : "the maturities the filing lists for the coming five years")
+            ? (bsDebt ? (lineShort ? `the record's debt line reads ${$(bsDebt)}, short of this schedule` : `the balance sheet carries ${$(bsDebt)} of debt in all`) : "the maturities the filing lists for the coming five years")
             : (dm.thereafter != null ? "every listed year plus later maturities, as the footnote totals it" : "the schedule as the footnote totals it")}
         </span>
       </div>

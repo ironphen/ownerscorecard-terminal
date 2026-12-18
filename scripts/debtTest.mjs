@@ -12,8 +12,9 @@ import {
   DEBT_TAGS, DEBT_PAIR, DEBT_LEASE_PAIR, DEBT_GROSS, DEBT_LADDER, DEBT_LADDER_ROLLING, DEBT_SHORT_TERM,
   debtAt, debtByYear, trailingDebt, liabilitiesWall, debtWallIsCurrent,
 } from "../src/lib/debt.mjs";
-import { debtReliable, debtTrusted, debtCaveat, debtShortOfMaturities, cashPosition, roicValue } from "../src/lib/fundamentals.mjs";
+import { debtReliable, debtTrusted, debtCaveat, debtShortOfMaturities, cashPosition, roic, roicValue, roicOfRecord, leaseAdjustedRecord } from "../src/lib/fundamentals.mjs";
 import { entryFacts } from "../src/lib/entryBlock.mjs";
+import { capitalHistory } from "../src/lib/capital.mjs";
 import { currentPosition } from "../src/lib/currentPosition.mjs";
 
 let fails = 0;
@@ -291,6 +292,13 @@ console.log("the trailing balance date");
   r = trail({ date: { total: 14169, stb: 2424, lNonc: 10386, lCur: 3783 }, yearEnd: { total: 29046, stb: 5893, lNonc: 27141, lCur: 1546, combined: 28687, ladder: [1546, 6731, 1588, 2002, 2830, 14349] }, tied: { total: 28678, stb: 5893, lNonc: 27137, lCur: 1541, combined: 28687, ladder: [1546, 6731, 1588, 2002, 2830, 14349] }, yearOpt: { wall: 59777, ie: 1344 }, wall: 30681, ie: 1208 });
   ok(r.m === 16593, "Honeywell, 2026-09-30: the quarter's total and its commercial paper, after the spin-off (was $28,687M, the year end's combined total)", r);
 
+  r = trail({ date: { cur: 789, gross: 791 }, yearEnd: { nonc: 0, total: 1052, cur: 1052, gross: 1060 }, yearOpt: { wall: 4997, ie: 165 }, wall: 4891, ie: 117 });
+  ok(r.m === 789 && r.standIn === false && r.yearM === 1052, "Western Digital, 2026-10-02: the 10-Q's current line, and not last year's LongTermDebt beside it (a pay-down is not a shortfall)", r);
+  r = trail({ date: { cur: 0 }, yearEnd: { nonc: 0, total: 22.7, cur: 22.5, gross: 102, ladder: [22.7, null, null, null, null, null] }, yearOpt: { wall: 86, ie: 6.6 }, wall: 56.2, ie: 2 });
+  ok(r.m === 0 && r.yearM === 22.5, "Puma Biotechnology, 2026-09-30: a loan repaid reads zero", r);
+  r = trail({ date: { cur: 3 }, yearEnd: { nonc: 49.7, total: 71.9, ladder: [4.8, 5.4, 10.2, 26.5, 24.9, null] }, yearOpt: { wall: 626, ie: 62 }, wall: 646, ie: 62 });
+  ok(r.m === 71.9 && r.yearM === 71.9 && r.basis === "total", "uniQure's year, read as its LongTermDebt, behind a quarter that tags only a current line (constructed): the total still follows", r);
+
   // Equinix: the year on gross principal, the quarter tags LongTermDebt; its years settle the convention.
   const eqixYear = debtAt(bag({ cur: 1299, LongTermLoansPayable: 686, gross: 19062, ladder: [1317, 1764, 1433, 2211, 2739, 9598] }), opts({ wall: 25963, ie: 527, financial: true }));
   const eqix = trailingDebt({
@@ -309,11 +317,26 @@ console.log("the pages' rule: the debt line against the filing's own maturity ta
   const deere = co(2026, "2026-11-01", "3523", { revenue: 47704, operatingIncome: 6397, netIncome: 4860, incomeTaxExpense: 1584, stockholdersEquity: 28248, cashAndEquivalents: 7211, totalAssets: 105568, totalDebt: 15102, debtMaturities: 39359, interestExpense: 2849 });
   ok(debtShortOfMaturities(deere.lines) === true, "Deere FY2026: $15.1B on the lines, $39.4B in the first five years of its table");
   const cv = debtCaveat(deere);
-  ok(debtReliable(deere.lines, deere) === false && debtReliable(deere.lines) === false && debtTrusted(deere) === false && roicValue(deere.lines) === null, "the debt line is then not trusted on any surface");
-  ok(cv?.unrecorded === true && cv.label === "Debt line incomplete" && cv.fact === "the FY2026 debt note lists $39.4B of principal coming due and the record's debt line reads $15.1B", "and is said in the record's own figures", cv);
+  ok(debtReliable(deere.lines, deere) === false && debtTrusted(deere) === false && roicOfRecord(deere.lines, deere) === null && roic(deere).value === "—" && roic(deere).label === "Debt line short of maturities" && leaseAdjustedRecord(deere) === null, "the record's debt line is then not trusted on any surface");
+  ok(cv?.unrecorded === true && cv.label === "Debt line short of maturities" && cv.fact === "the FY2026 debt note lists $39.4B of principal coming due and the record's debt line reads $15.1B", "and is said in the record's own figures", cv);
   const cp = cashPosition(deere);
-  ok(cp.value === "—" && cp.label === "Debt line incomplete" && cp.note === "The FY2026 debt note lists $39.4B of principal coming due and the record's debt line reads $15.1B, so net cash or net debt is withheld.", "the net cash tile withholds, and says why", cp);
+  ok(cp.value === "—" && cp.label === "Debt line short of maturities" && cp.note === "The FY2026 debt note lists $39.4B of principal coming due and the record's debt line reads $15.1B, so net cash or net debt is withheld.", "the net cash tile withholds, and says why", cp);
   ok(entryFacts(deere).posture === "net position not read (debt line short of the filing's maturity table)", "and so does the entry block", entryFacts(deere).posture);
+
+  // The trailing twelve months carry no table: the latest year's stands for them. Deere's trailing
+  // lines are its fiscal year's (the same balance date), so they fail with it.
+  const deereT = { ...deere, lines: deere.lines, ttm: { asOf: "2026-11-01", isFY: true, lines: Object.fromEntries(Object.entries(deere.lines).filter(([k]) => k !== "debtMaturities")) } };
+  ok(debtReliable(deereT.ttm.lines, deereT) === false && debtReliable({ ...deereT.ttm.lines }) === true, "the trailing lines behind a year that fell short of its table are not trusted either");
+  ok(debtReliable({ ...deereT.ttm.lines, totalDebt: 39000 * M }, deereT) === true && debtReliable(Object.assign(deereT.ttm.lines, { totalDebt: 39000 * M }), deereT) === true, "unless the trailing line has since risen to that table (constructed)");
+  deereT.ttm.lines.totalDebt = deere.lines.totalDebt;
+  // Deere's debt line for FY2023 to FY2026; the cash flow lines around it are constructed.
+  const deereYears = [[2023, 8589, 1298, 17939], [2024, 9231, 1640, 13533], [2025, 7459, 1360, 13796], [2026, 7459, 1360, 15102]];
+  const deereH = { ...deereT, history: deereYears.map(([fy, cashFromOps, capex, totalDebt]) => ({ fy, lines: { cashFromOps: cashFromOps * M, capex: capex * M, totalDebt: totalDebt * M, cashAndEquivalents: 7000 * M } })) };
+  const capD = capitalHistory(deereH);
+  ok(capD != null && capD.debtChange === null && capD.debtStart === null && capD.debtEnd === null, "and the capital history tells no change in a debt line it cannot trust (the cash flow lines constructed)", capD && [capD.debtChange, capD.debtStart]);
+  const paid = co(2025, "2025-12-31", "3559", { revenue: 5000, operatingIncome: 600, netIncome: 400, incomeTaxExpense: 100, stockholdersEquity: 3000, cashAndEquivalents: 300, totalAssets: 6000, totalDebt: 1000, debtMaturities: 1000, interestExpense: 50 });
+  const paidT = { ...paid, lines: paid.lines, ttm: { asOf: "2026-09-30", lines: { ...paid.lines, totalDebt: 500 * M, debtMaturities: undefined } } };
+  ok(debtReliable(paidT.ttm.lines, paidT) === true && debtTrusted(paidT) === true, "a loan half repaid since a year end that matched its table is not short of anything (constructed)");
 
   const textron = co(2025, "2026-01-03", "3720", { revenue: 14799, operatingIncome: 1135, netIncome: 921, incomeTaxExpense: 214, cashAndEquivalents: 2025, totalAssets: 18129, totalDebt: null, debtMaturities: 1762 });
   const cvT = debtCaveat(textron);
@@ -321,9 +344,22 @@ console.log("the pages' rule: the debt line against the filing's own maturity ta
   ok(entryFacts(textron).posture === "net position not read (debt maturities filed, no debt figure on record)", "its entry block", entryFacts(textron).posture);
 
   const mho = co(2025, "2025-12-31", "1531", { revenue: 4417.8, operatingIncome: 506.6, netIncome: 402.9, incomeTaxExpense: 123.6, stockholdersEquity: 3166.2, cashAndEquivalents: 689.2, totalAssets: 4777.1, totalDebt: 52.1, debtMaturities: 976.9 });
-  ok(debtShortOfMaturities(mho.lines) === true && debtCaveat(mho)?.label === "Debt line incomplete", "M/I Homes FY2025: one $52M note beside $977M of maturities");
+  ok(debtShortOfMaturities(mho.lines) === true && debtCaveat(mho)?.label === "Debt line short of maturities", "M/I Homes FY2025: one $52M note beside $977M of maturities");
   const toll = co(2025, "2025-10-31", "1531", { revenue: 10966.7, operatingIncome: 1720.6, netIncome: 1346.5, incomeTaxExpense: 444.9, stockholdersEquity: 8270.7, cashAndEquivalents: 1259, totalAssets: 14519.9, totalDebt: 1741.5, debtMaturities: 2251.4 });
   ok(debtShortOfMaturities(toll.lines) === true, "Toll Brothers FY2025: senior notes alone on the lines, $2.25B in the table");
+
+  // The latest year only. Werner Enterprises' FY2018 and FY2019 lines sit $75M under those years'
+  // tables; its FY2025 line equals its table.
+  const wernerYear = (fy, o) => ({ fy, lines: Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x * M])) });
+  const werner = { ticker: "T", sic: "4213", fy: 2025, periodEnd: "2025-12-31", currency: "USD", history: [
+    wernerYear(2018, { revenue: 2457.9, operatingIncome: 224.2, netIncome: 168.1, incomeTaxExpense: 55.7, stockholdersEquity: 1264.8, cashAndEquivalents: 33.9, totalAssets: 2083.5, totalDebt: 50, debtMaturities: 125, interestExpense: 2.7 }),
+    wernerYear(2019, { revenue: 2463.7, operatingIncome: 225.5, netIncome: 166.9, incomeTaxExpense: 55, stockholdersEquity: 1111, cashAndEquivalents: 26.4, totalAssets: 2143.9, totalDebt: 225, debtMaturities: 300, interestExpense: 6.9 }),
+    wernerYear(2025, { revenue: 2974.4, operatingIncome: 11.7, netIncome: -14.4, incomeTaxExpense: 2.2, stockholdersEquity: 1362.9, cashAndEquivalents: 59.9, totalAssets: 2888.7, totalDebt: 752, debtMaturities: 752, interestExpense: 39.1 }),
+  ] };
+  werner.lines = werner.history[2].lines;
+  ok(debtShortOfMaturities(werner.history[0].lines) === true && debtShortOfMaturities(werner.history[1].lines) === true && debtTrusted(werner) === true && debtCaveat(werner) === null, "Werner: two earlier years short of their tables do not unseat the record");
+  const w18 = roicValue(werner.history[0].lines), w19 = roicOfRecord(werner.history[1].lines, werner);
+  ok(Math.round(w18 * 100) === 13 && Math.round(w19 * 100) === 13 && debtReliable(werner.history[0].lines, werner) === true, "and those years keep their 13% returns, on the line they have", [w18, w19]);
 
   const graco = co(2025, "2025-12-26", "3561", { revenue: 2236.6, operatingIncome: 624.8, netIncome: 521.8, incomeTaxExpense: 119.4, stockholdersEquity: 2653.9, cashAndEquivalents: 624.1, totalAssets: 3274.3, totalDebt: 1.6, debtMaturities: 24.7, interestExpense: 2.9 });
   ok(debtShortOfMaturities(graco.lines) === false && debtCaveat(graco) === null && debtTrusted(graco) === true && cashPosition(graco).value !== "—", "Graco FY2025: $25M of maturities against a $2M line and $3.3B of assets leaves its net cash in no doubt");

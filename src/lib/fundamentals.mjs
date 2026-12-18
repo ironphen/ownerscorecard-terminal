@@ -1040,10 +1040,17 @@ export function costStack(L) {
 export function debtReliable(L, company = null) {
   const ie = L?.interestExpense, td = L?.totalDebt;
   if (ie != null && ie > 1e8 && (td == null || td <= 0 || ie / td > 0.5)) return false;
-  if (debtShortOfMaturities(L)) return false;
-  // The latest year's lines are judged with what the record has seen since; any other lines
-  // (the trailing twelve months) on their own figures.
-  return L != null && L === company?.lines ? !debtUnknownAtYearEnd(company) : !debtUnrecorded(L, company);
+  // The latest year's lines are judged against the maturity table filed with them (next) and with
+  // what the record has seen since; any other lines (an earlier year's, the trailing twelve
+  // months) on their own figures.
+  if (L != null && L === company?.lines) return !debtShortOfMaturities(L) && !debtUnknownAtYearEnd(company);
+  // The trailing twelve months have no table of their own (a 10-Q files none), so where the latest
+  // year's line fell short of its table, a trailing line still short of that table is no better
+  // read: Deere's quarters tag the same lines as its year. One that has since risen to the table
+  // stands, and so does any trailing line behind a year that passed (a loan repaid since the year
+  // end sits under last year's table and is not short of anything).
+  if (L != null && L === company?.ttm?.lines && debtShortOfMaturities(company.lines) && debtShortOfMaturities({ ...L, debtMaturities: company.lines.debtMaturities })) return false;
+  return !debtUnrecorded(L, company);
 }
 
 // THE FILER'S OWN MATURITY TABLE AGAINST THE DEBT LINE (2026-12-18). A 10-K's debt note lists the
@@ -1059,6 +1066,20 @@ export function debtReliable(L, company = null) {
 // A partial table (some filers tag five steps and not the sixth) only understates the principal,
 // so the test errs toward trusting the line. The principal the lines miss must also reach 1% of
 // total assets, below which the net position is not in doubt.
+//
+// Heard for the record's latest year only (debtReliable, above), where the line and the table are
+// of one filing. On the rehearsed pool it fires there on 13 records outside finance, 11 filers,
+// and one is wrong: Nuvation Bio's table lists four yearly payments of $5.1M and $54.0M in the
+// fifth against $47.2M of long-term debt, interest set down with the principal. Sarepta's lists
+// interest too, but its $1.05B of principal does stand a quarter above the $829M carried. In an
+// earlier year it fires on 109 company-years more, and there the debt line can be the figure a
+// later filing restated beside the original filing's table: DuPont FY2018, PPL FY2020, NRG and
+// Icahn Enterprises FY2017 each carry a debt line restated down in the next 10-K and a table that
+// still counts what was restated out. A year withheld also moves the record's median return
+// further than the principal it lacks: Marcus & Millichap's fell from 24% to 13% for $9M of notes
+// in three early years, Werner's from 12% to 9% for $75M in two. So an earlier year is read on
+// the line it has, and a latest year that fails withholds the whole record's return, as
+// debtTrusted reads it.
 export const DEBT_SHORT_OF_MATURITIES = 1.25;
 export const DEBT_MATURITY_GAP_FLOOR = 0.01;
 export function debtShortOfMaturities(L) {
@@ -1143,7 +1164,7 @@ export function debtCaveat(company) {
   const fy = company?.fy != null ? `FY${company.fy} ` : "";
   if (debtShortOfMaturities(L)) {
     return L.totalDebt > 0
-      ? { unrecorded: true, label: "Debt line incomplete", posture: "debt line short of the filing's maturity table", fact: `the ${fy}debt note lists ${$(L.debtMaturities)} of principal coming due and the record's debt line reads ${$(L.totalDebt)}` }
+      ? { unrecorded: true, label: "Debt line short of maturities", posture: "debt line short of the filing's maturity table", fact: `the ${fy}debt note lists ${$(L.debtMaturities)} of principal coming due and the record's debt line reads ${$(L.totalDebt)}` }
       : { unrecorded: true, label: "Debt unknown, not none", posture: "debt maturities filed, no debt figure on record", fact: `the ${fy}debt note lists ${$(L.debtMaturities)} of principal coming due and the record holds no debt figure for the year` };
   }
   if (debtUnknownAtYearEnd(company)) {
@@ -1338,7 +1359,9 @@ export function leaseHeavy(company) {
 // latest year is withheld on capital under 6% of revenue, shows 28%, 4% and 78% before it).
 const medianOf = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export function leaseAdjustedRecord(c) {
-  if (!leaseHeavy(c)) return null;
+  // No figure where the as-filed tile above is withheld on the debt line: the capital here is that
+  // capital plus the leases.
+  if (!leaseHeavy(c) || debtCaveat(c)) return null;
   const latest = roicWithLeasesValue(c.lines || {}, c);
   const years = (Array.isArray(c.history) ? c.history : []).slice(-12)
     .map((h) => ({ fy: h.fy, adj: roicWithLeasesValue(h?.lines, c), plain: roicValue(h?.lines) }))

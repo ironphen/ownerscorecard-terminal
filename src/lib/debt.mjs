@@ -265,7 +265,7 @@ export function debtAt(v, { liabilities = null, interestExpense = null, holdsCur
   // with the last two totalled. Goodyear's FY2024 lines are $6,392M of long-term debt and finance
   // leases, $832M of it due within a year beside that, and $558M of notes payable: DebtCurrent is
   // $1,390M. Read as one current portion, LongTermDebt "held" all $1,390M and the notes payable
-  // went with it. 61 company-years at 15 filers; the lines sum to the filer's own whole-debt
+  // went with it. 61 company-years at 14 filers; the lines sum to the filer's own whole-debt
   // total wherever that total counts short-term borrowings at all.
   const nonc = num(v[DEBT_PAIR.noncurrent]), total = num(v[DEBT_PAIR.total]);
   const curAll = num(v[DEBT_PAIR.current]), stb = num(v[DEBT_SHORT_TERM]);
@@ -493,7 +493,9 @@ export function debtByYear(years, { financial = false } = {}) {
 //     and nothing else current). Elsewhere the year end's current portion still stands behind
 //     them: CenterPoint's quarter tags borrowings of zero and no current portion at all;
 //   • every other total falls back tag by tag to the year end, as each trailing balance line does,
-//     except the two whole-debt totals where the quarter tags both groups itself;
+//     except the two whole-debt totals where the quarter tags both groups itself, and the year
+//     end's LongTermDebt beside a noncurrent line, which follows only where the year was read as
+//     that total (Western Digital and Puma Biotechnology paid debt down inside the year);
 //   • the note's witnesses (gross principal, the maturity table) are heard only at the quarter's
 //     own date: a year-end principal set against a quarter's balance sheet would "repair" a
 //     pay-down back to the old figure;
@@ -528,6 +530,13 @@ export function trailingDebt({ atDate = {}, atYearEnd = {}, year = null, liabili
     }
     if (x != null) v[t] = x;
   }
+  // The year end's LongTermDebt beside a noncurrent line is the note's total, not a balance sheet
+  // line. It follows a later date only where the year's own reading was that total: the lines
+  // read short of it then and still do. Where the year's lines stood on their own, a quarter that
+  // reads below the old total has paid debt down (Western Digital: $1,052M at the year end, all
+  // current; $789M on the 10-Q's current line a quarter later, which the old total would have
+  // "repaired" back to $1,052M).
+  if (at(DEBT_PAIR.total) == null && v[DEBT_PAIR.noncurrent] != null && year?.basis !== "total") delete v[DEBT_PAIR.total];
   const q = debtAt(v, { liabilities, interestExpense, financial, holdsCurrent: holdsCurrent === true || year?.holdsCurrent === true ? true : null, shortTermBeside: year?.shortBeside === true });
   if (q.debt == null) {
     // The year's lone instrument tag, filed at zero at this date, is a line repaid: no figure, and
