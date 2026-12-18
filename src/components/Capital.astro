@@ -67,6 +67,11 @@ const fundingShow = !!cap && (materialOverspend
   || (cap.debtChange != null && Math.abs(cap.debtChange) > 0.15 * cap.cfo)
   || (cap.cashChange != null && Math.abs(cap.cashChange) > 0.2 * cap.cfo));
 
+// How the returned cash split. A side that paid nothing is not printed as a zero.
+const returnedSplit = !cap ? ""
+  : cap.div > 0 && cap.bb > 0 ? `${$(cap.div)} as dividends and ${$(cap.bb)} as buybacks`
+  : cap.div > 0 ? "all as dividends" : "all as buybacks";
+
 // The report-card facts, each a value and one plain line of context. No grade: the row
 // states what happened and stops. Rows the data can't fill drop out.
 const facts = cap
@@ -75,7 +80,9 @@ const facts = cap
         key: "returned",
         label: "Returned to owners",
         value: $(cap.returned),
-        note: `${cap.oeTotal > 0 ? `${pct(cap.returnedOfOE)} of the owner earnings the business produced over the span, ` : ""}${$(cap.div)} as dividends and ${$(cap.bb)} as buybacks.`,
+        note: cap.oeTotal > 0
+          ? `${pct(cap.returnedOfOE)} of the owner earnings the business produced over the span, ${returnedSplit}.`
+          : `${returnedSplit.charAt(0).toUpperCase()}${returnedSplit.slice(1)}.`,
         show: cap.returned > 0,
       },
       {

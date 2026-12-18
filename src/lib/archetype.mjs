@@ -488,7 +488,7 @@ function overlays(company, s) {
     const range = Math.max(...margins) - Math.min(...margins);
     if (median > 0 && troughs >= 2 && range > 0.1) {
       out.push({ key: "cyclical", label: "Cyclical",
-        reason: "margins collapse and recover repeatedly across the record; a single year, good or bad, misstates the through-cycle earning power" });
+        reason: `the operating margin fell below half its median in ${troughs} of the record's ${margins.length} years` });
     }
   }
 

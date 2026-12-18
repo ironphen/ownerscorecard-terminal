@@ -556,7 +556,7 @@ export function ownerCash(c) {
         // The headline is the through-cycle median unless the record turned; then it is this year's margin already.
         margin != null && tc && !fullTurn && !softTurn ? `${pct(margin)} of revenue this year.` : "",
         growthGap ? `Capital spending beyond maintenance was ${$(Math.abs(capex) - maint)}, leaving free cash flow of ${$(fcf)}.` : "",
-        oeSbc != null ? `After ${$(sbc)} of stock-based compensation, owner earnings were ${$(oeSbc)}.` : "",
+        oeSbc != null && sbc > 0 ? `After ${$(sbc)} of stock-based compensation, owner earnings were ${$(oeSbc)}.` : "",
       ].filter(Boolean).join(" "),
   };
 }
