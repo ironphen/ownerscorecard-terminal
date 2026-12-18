@@ -34,6 +34,7 @@ import { buildCikMap, CIK_OVERRIDE, resolveCikLive } from "./cikResolve.mjs";
 // top-level startup (a universe.json read), coupling this pipeline's launch to that file.
 import { normalizeShareScale } from "../src/lib/shareScale.mjs";
 import { parseCoverShares } from "./fetchFundamentals.mjs";
+import { composeAdrPool, adrTooStale } from "./adrPool.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "Owner Scorecard research (ryanreinsant@gmail.com)";
 const HEADERS = { "User-Agent": UA, "Accept-Encoding": "gzip, deflate" };
@@ -497,9 +498,13 @@ async function main() {
   let cikMap;
   try { cikMap = await tickerCikMap(); } catch (e) { console.error(`❌ ticker→CIK map failed: ${e.message}`); process.exit(1); }
 
-  const companies = []; const withheld = new Set();
+  // What the run asked for and what each read came to: a record that can be shown, one two annual
+  // reports behind, or one below the quality floor. Anything asked for and in none of the three
+  // got nothing back from the SEC. scripts/adrPool.mjs turns these and the pool on file into the pool.
+  const companies = []; const stale = new Set(); const belowFloor = new Set(); const asked = new Set();
   for (const [ticker, meta] of names) {
     if (only.length && !only.includes(ticker)) continue;
+    asked.add(ticker);
     let cik = CIK_OVERRIDE[ticker.toUpperCase()] || cikMap.get(ticker.replace(/-/g, "")) || cikMap.get(ticker);
     if (!cik) { await sleep(THROTTLE_MS); cik = await resolveCikLive(ticker); }
     if (!cik) { console.warn(`  ! ${ticker}: no CIK (SEC map + EDGAR lookup), skipping`); continue; }
@@ -710,51 +715,42 @@ async function main() {
       lines: latestLines,
       history, ttm, quarterly,
     };
-    // Withhold a record more than ~24 months stale: foreign filers whose revenue tag changed strand at
+    // Withhold a record two annual reports behind: foreign filers whose revenue tag changed strand at
     // an old year and then present old (often internally inconsistent) figures as the present — Total-
-    // Energies showed a recent revenue mislabeled FY2017. A current 20-F filer is always within ~24
-    // months, so beyond that the record is behind and better shown as nothing. The number is sacred.
-    const tooStale = rec.periodEnd ? (Date.now() - new Date(rec.periodEnd).getTime()) > 24 * 30.44 * 86400000 : false;
-    if (passesQualityFloor(rec) && !tooStale) { companies.push(rec); console.log(`  ✓ ${ticker} (${ccy}, ${standard}, FY${rec.fy ?? "?"})`); }
-    else { withheld.add(ticker); console.log(`  ⊘ ${ticker}: withheld (${tooStale ? `stale — latest FY${rec.fy ?? "?"}` : "below quality floor"})`); }
+    // Energies showed a recent revenue mislabeled FY2017. The line is 30 months after the fiscal year
+    // end, the pipeline's one definition of "two reports behind" (scripts/adrPool.mjs says why it is
+    // no longer 24 months to the day). Beyond it the record is better shown as nothing. The number
+    // is sacred.
+    const tooStale = adrTooStale(rec);
+    if (tooStale) { stale.add(ticker); console.log(`  ⊘ ${ticker}: withheld (stale — latest FY${rec.fy ?? "?"})`); }
+    else if (passesQualityFloor(rec)) { companies.push(rec); console.log(`  ✓ ${ticker} (${ccy}, ${standard}, FY${rec.fy ?? "?"})`); }
+    else {
+      // What this read saw, by name: a registrant with no annual record behind the ticker is a
+      // different event from a filer whose top-line tag moved, and only the registrant tells them apart.
+      const L = rec.ttm?.lines || rec.lines || {};
+      belowFloor.add(ticker);
+      console.log(`  ⊘ ${ticker}: below quality floor as read today (CIK ${cik}, ${ccy}, ${standard}, FY${rec.fy ?? "?"}, top line ${L.revenue ?? "none"}, net income ${L.netIncome ?? "none"}, operating cash ${L.cashFromOps ?? "none"})`);
+    }
   }
 
-  // Carry over the last good file. A targeted run (ONLY_ADR) fetches only a few tickers, and even a
-  // full run can drop one to a transient SEC error — either way the rest must survive. Overlay the
-  // freshly fetched records onto the prior pool and write the union, dropping only tickers no longer
-  // in the universe. Without this a targeted fetch replaced the whole pool with just what it ran,
-  // which once collapsed it from 878 companies to one.
+  // Compose the pool from what was read and what is on file (scripts/adrPool.mjs has the rule and
+  // its reasons). A targeted run (ONLY_ADR) fetches only a few tickers, and even a full run can lose
+  // one to a transient SEC error — either way the rest must survive, so the freshly fetched records
+  // are overlaid onto the pool on file. Without that a targeted fetch replaced the whole pool with
+  // just what it ran, which once collapsed it from 878 companies to one. A read that could not be
+  // shown no longer removes a sound record on file either: the record is kept, marked with the day
+  // it was first not read, and asked for again on every run.
   let prior = [];
   try { prior = JSON.parse(fs.readFileSync(path.join(dataDir, "fundamentals.adr.json"), "utf8")).companies || []; } catch { /* first run: nothing to carry */ }
-  const inUniverse = new Set([...names.keys()]);
-  // Drop a ticker withheld this run (stale or below the floor) from the carry-over too, so a record
-  // that just failed the staleness gate is removed rather than kept alive from the last good file.
-  const byTicker = new Map(prior.filter((c) => inUniverse.has(String(c.ticker).toUpperCase()) && !withheld.has(c.ticker)).map((c) => [c.ticker, c]));
-  // Field-level carry-over: keep last week's value for any secondary field (capex, depreciation, debt,
-  // a share count) that came back null on a transient tag miss, when this run re-fetched the SAME
-  // fiscal year — so a fresh record clearing the floor can't overwrite a good value with a hole.
-  // FY-guarded, so one year's figure is never carried into another; a new annual is taken as fetched.
-  const priorMap = new Map(prior.map((c) => [c.ticker, c]));
-  let fieldsCarried = 0;
-  const carryFields = (f, p) => {
-    if (!p?.lines || !f?.lines || f.fy == null || f.fy !== p.fy) return f;
-    // A bank's null revenue is deliberate — it reconstructs from net interest income + noninterest
-    // income, so carrying the prior "revenue" back would restore the gross figure the fix removes.
-    const bankRev = financialKind(f) === "bank";
-    for (const k of Object.keys(p.lines)) {
-      if (bankRev && k === "revenue") continue;
-      if (f.lines[k] == null && p.lines[k] != null) { f.lines[k] = p.lines[k]; fieldsCarried++; }
-    }
-    return f;
-  };
-  for (const c of companies) byTicker.set(c.ticker, carryFields(c, priorMap.get(c.ticker))); // a freshly fetched record supersedes its prior one
-  if (fieldsCarried) console.log(`   ${fieldsCarried} null field(s) carried over from the last good file (same fiscal year, transient tag misses)`);
-  const merged = [...byTicker.values()].sort((a, b) => a.ticker.localeCompare(b.ticker));
-  const carried = merged.length - companies.length;
+  const today = new Date().toISOString().slice(0, 10);
+  const pool = composeAdrPool({ prior, universe: names.keys(), asked, fresh: companies, stale, belowFloor, today });
+  if (pool.fieldsCarried) console.log(`   ${pool.fieldsCarried} null field(s) carried over from the last good file (same fiscal year, transient tag misses)`);
+  for (const c of pool.kept) console.log(`  ⟲ ${c.ticker}: the record on file (FY${c.fy ?? "?"}) is kept — today's read could not be shown; unread since ${c.unreadSince}`);
+  for (const c of pool.unread) console.log(`  ⟲ ${c.ticker}: nothing came back from the SEC, the record on file (FY${c.fy ?? "?"}) is carried; unread since ${c.unreadSince}`);
   fs.writeFileSync(path.join(dataDir, "fundamentals.adr.json"), compactJson({
-    asOf: new Date().toISOString().slice(0, 10), source: "SEC EDGAR companyfacts (Form 20-F/40-F; IFRS or US-GAAP)", sample: false, companies: merged,
+    asOf: today, source: "SEC EDGAR companyfacts (Form 20-F/40-F; IFRS or US-GAAP)", sample: false, companies: pool.companies,
   }));
-  console.log(`\n✅ Wrote ${merged.length} ADR companies (${companies.length} fetched/updated, ${carried} carried over, ${withheld.size} withheld)`);
+  console.log(`\n✅ Wrote ${pool.companies.length} ADR companies (${companies.length} fetched/updated, ${pool.carried} carried over, ${pool.withheld.length} withheld). Of those carried, ${pool.kept.length} had a read today that could not be shown and ${pool.unread.length} got nothing back from the SEC; each is marked unread.`);
 }
 
 export { rowsFor, detectCurrency, detectStandard, annualByYear, instantByYear, quarterSeries, latestObservation, CONCEPTS };

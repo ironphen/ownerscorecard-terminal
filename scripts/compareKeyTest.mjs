@@ -6,10 +6,11 @@
 // card used to be keyed by the bare ticker, so the first pool won and the homonym was served the
 // wrong company's record — the worst error this site can make. lib/compareKey.mjs now gives each
 // company a unique compare key (the bare ticker, or ticker.POOL for the later claimant). This gate
-// proves: (1) no two companies share a key; (2) every known homonym resolves to its own company on
-// its own card; (3) every European card is labeled its own pool, not "US".
+// proves: (1) no two companies share a key; (2) every ticker that names a company in more than one
+// pool resolves to each company on its own card; (3) every European card is labeled its own pool,
+// not "US".
 import { readFileSync } from "node:fs";
-import { allCompareEntries, compareKeyOf, poolOf } from "../src/lib/compareKey.mjs";
+import { allCompareEntries, compareKeyOf, poolOf, POOL_ORDER } from "../src/lib/compareKey.mjs";
 import { buildCompareCard } from "../src/lib/compareCard.mjs";
 
 const load = (f) => { try { return JSON.parse(readFileSync("src/data/" + f, "utf8")).companies || []; } catch { return []; } };
@@ -29,20 +30,39 @@ for (const e of entries) {
 }
 t(`every compare key is unique (${entries.length} companies → ${byKey.size} keys)`, byKey.size === entries.length);
 
-// 2. The known homonyms: each collides on the bare ticker but resolves to a distinct key, US keeping
-//    the bare ticker and the European (or ADR-vs-EU) claimant suffixed. Verified against the pools so
-//    the list can't silently rot as the universe grows.
-const HOMONYMS = ["AIR", "BA", "EL", "DG", "AI", "BC", "RR", "ORA", "UCB", "AD", "BN", "SU"];
-const byT = (pool, cos) => new Map(cos.map((c) => [String(c.ticker).toUpperCase(), c]));
-const M = { US: byT("US", us), ADR: byT("ADR", adr), JP: byT("JP", jp), EU: byT("EU", eu) };
-for (const tk of HOMONYMS) {
-  const euCo = M.EU.get(tk);
-  const firstCo = M.US.get(tk) || M.ADR.get(tk); // the pool that keeps the bare ticker
-  if (!euCo || !firstCo) { t(`homonym ${tk} still spans two pools`, false); continue; }
-  const euPool = poolOf(euCo), firstPool = poolOf(firstCo);
-  const euKey = compareKeyOf(euCo, euPool), firstKey = compareKeyOf(firstCo, firstPool);
-  t(`${tk}: ${firstPool} keeps bare "${tk}", ${euPool} suffixed → "${euKey}"`,
-    firstKey === tk && euKey === `${tk}.${euPool}` && euKey !== firstKey);
+// 2. Every ticker that names a company in more than one pool: the first pool in POOL_ORDER keeps the
+//    bare ticker, each later pool is suffixed with its own name, no two of them share a key, and each
+//    record is recognised as its own pool when a surface passes the company alone.
+//
+//    The homonyms are read from the pools, not from a list. A company can leave a pool (a delisting,
+//    a merger, a ticker the SEC no longer lists), and the day it does there is one company under that
+//    ticker and nothing left to keep apart. This gate used to carry the dozen names and fail when
+//    one of them no longer spanned two pools; it runs on fresh data before every refresh is
+//    committed, so on 2026-12-18 a fetch that lost Brookfield (BN, which Danone also trades under)
+//    from the ADR pool cost the whole refresh, filing language and all. The dozen are still named
+//    below, and one that has stopped being a homonym is reported, because the company left under
+//    that ticker inherits the bare key and its old suffixed link stops resolving.
+const byT = (cos) => new Map(cos.map((c) => [String(c.ticker).toUpperCase(), c]));
+const M = { US: byT(us), ADR: byT(adr), JP: byT(jp), EU: byT(eu) };
+const poolsOf = new Map(); // TICKER -> the pools that carry it, in POOL_ORDER
+for (const pool of POOL_ORDER) for (const tk of M[pool].keys()) { if (!tk) continue; if (!poolsOf.has(tk)) poolsOf.set(tk, []); poolsOf.get(tk).push(pool); }
+const homonyms = [...poolsOf].filter(([, pools]) => pools.length > 1);
+for (const [tk, pools] of homonyms) {
+  const recs = pools.map((p) => M[p].get(tk));
+  const keys = recs.map((c, i) => compareKeyOf(c, pools[i]));
+  const want = pools.map((p, i) => (i === 0 ? tk : `${tk}.${p}`));
+  const later = pools.slice(1).map((p, i) => `${p} suffixed → "${keys[i + 1]}"`).join(", ");
+  t(`${tk}: ${pools[0]} keeps bare "${tk}", ${later}`,
+    keys.join() === want.join() && new Set(keys).size === keys.length
+    && recs.every((c, i) => poolOf(c) === pools[i] && compareKeyOf(c) === keys[i]));
+}
+console.log(`   ${homonyms.length} ticker(s) name a company in more than one pool`);
+const NAMED = ["AIR", "BA", "EL", "DG", "AI", "BC", "RR", "ORA", "UCB", "AD", "BN", "SU"];
+for (const tk of NAMED) {
+  const pools = poolsOf.get(tk) || [];
+  if (pools.length > 1) continue;
+  const left = pools.length ? M[pools[0]].get(tk) : null;
+  console.log(`note ${tk} no longer names two companies: ${left ? `${left.name} (${pools[0]}) is the only one, keyed "${compareKeyOf(left, pools[0])}"` : "no pool carries it"}`);
 }
 
 // 3. Cross-surface proof: build BOTH cards for a homonym and confirm they are different companies —
@@ -54,7 +74,7 @@ if (airUS && airEU) {
   t("AIR (US) compare card is AAR, keyed AIR, pool US", cUS.key === "AIR" && cUS.pool === "US" && /AAR/i.test(cUS.name));
   t("AIR (EU) compare card is Airbus, keyed AIR.EU, pool EU", cEU.key === "AIR.EU" && cEU.pool === "EU" && /airbus/i.test(cEU.name));
   t("the two AIR cards are different companies", cUS.name !== cEU.name && cUS.key !== cEU.key);
-}
+} else console.log("note AIR no longer names both AAR and Airbus, so the two-card proof has nothing to build");
 
 // 4. No European card is mislabeled pool "US" (which linked it to a nonexistent /c/ page). Every EU
 //    company resolves to pool EU and, on the card, carries it.

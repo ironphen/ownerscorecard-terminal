@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readHolds, describeHold } from "./quarantine.mjs";
 import { ANCHORS } from "./bellwethers.mjs";
-import { isStranded, fiscalYearEnd, monthsBehind, latestFy } from "./recordAge.mjs";
+import { isStranded, fiscalYearEnd, monthsBehind, latestFy, STRANDED_MONTHS } from "./recordAge.mjs";
 
 const dataDir = path.join(process.cwd(), "src", "data");
 const MAX_FRESH_DAYS = Number(process.env.MAX_FRESH_DAYS || 6);
@@ -165,6 +165,55 @@ if (lang?.companies) {
     const a = ageDays(c.unreadSince);
     console.log(`  ${`EU/${c.ticker}`.padEnd(26)} unread since ${c.unreadSince}  (${a}d)  [max ${UMAX}d]`);
     if (a > UMAX) problems.push(`EU/${c.ticker} has not been read from filings.xbrl.org since ${c.unreadSince} (${a} days, > ${UMAX}) — its record is frozen at FY${c.fy ?? "?"}; the Fundamentals (Europe) run log names the download that fails`);
+  }
+}
+
+// ---- ADR records the SEC read could not replace ----
+// The ADR fetch keeps a sound record on file when today's read of that company cannot be shown: the
+// read came back below the quality floor, or the SEC returned nothing for the ticker
+// (scripts/adrPool.mjs). It marks the record with the day that began (`unreadSince`) and asks again
+// on every run. Each is listed here daily, because the pool's own stamp moves with the rest and
+// says nothing about them. One that has gone unread for more than ADR_UNREAD_MAX_DAYS (45) fails
+// the heartbeat. That is six weekly runs and one monthly rebuild of the universe. The rebuild is
+// what cures most of them: of the 19 tickers the SEC returned nothing for on 2026-12-18, ten had
+// been renamed by their company and nine had left US listing or filed to, and a rebuilt universe
+// carries neither. A record still marked after it is one the SEC does answer for, with something
+// the fetch cannot show (four that day, Brookfield among them). The run log names the registrant
+// it read, and only a person can say whether that is the company.
+{
+  const UMAX = Number(process.env.ADR_UNREAD_MAX_DAYS || 45);
+  const unreadAdr = (read("fundamentals.adr.json")?.companies || []).filter((c) => typeof c.unreadSince === "string" && /^\d{4}-\d{2}-\d{2}/.test(c.unreadSince));
+  if (unreadAdr.length) console.log("\nADR, not read from the SEC (the record on file is kept, and asked for again each run):");
+  for (const c of unreadAdr) {
+    const a = ageDays(c.unreadSince);
+    console.log(`  ${`ADR/${c.ticker}`.padEnd(26)} unread since ${c.unreadSince}  (${a}d)  [max ${UMAX}d]`);
+    if (a > UMAX) problems.push(`ADR/${c.ticker} has not been read from the SEC since ${c.unreadSince} (${a} days, > ${UMAX}) — its record is frozen at FY${c.fy ?? "?"}. The Fundamentals run log says why: "no CIK" is a ticker that was renamed or delisted, which leaves when the universe is rebuilt (the monthly run, or rebuild_universe on the Fundamentals workflow); "below quality floor as read today (CIK …)" names the registrant the SEC now lists under that ticker, and scripts/cikResolve.mjs holds the override if that is the wrong one`);
+  }
+}
+
+// ---- the ADR withhold line, seen coming ----
+// The ADR fetch withholds a record two annual reports behind (30 months after its fiscal year end,
+// scripts/adrPool.mjs) and writes the pool without it, and the coverage audit fails a refresh whose
+// ADR pool has fallen more than 8% below its high-water mark (catalog-shrink, auditCoverage.mjs).
+// One company crossing the line is a page that goes dark, which is the rule working. A cohort
+// crossing it together stops every Fundamentals refresh on the same day, with nothing about the
+// data having changed. That was two weeks off when it was found, on 2026-12-18: 116 ADR records
+// sat at fiscal 2024 because the SEC's company-facts API did not carry the 2025 reports their
+// filers had filed, the line was then 24 months, and nothing anywhere said a word. So count the
+// records that will have crossed within ADR_CLIFF_LEAD_MONTHS (2), and fail while their leaving
+// would take the pool under the audit's floor. The same cohort reaches today's line on 2027-07-01
+// if its records are still at fiscal 2024 by then, and this starts saying so on 2027-05-01.
+{
+  const LEAD = Number(process.env.ADR_CLIFF_LEAD_MONTHS || 2);
+  const SHRINK_FLOOR = 0.92, SHRINK_MIN_BASE = 200; // the catalog-shrink guard's own numbers in auditCoverage.mjs: change both together
+  const pool = read("fundamentals.adr.json")?.companies || [];
+  const base = Number(read("coverage-baseline.json")?.ADR) || 0;
+  const near = pool.filter((c) => typeof c.periodEnd === "string" && (monthsBehind({ periodEnd: c.periodEnd }) ?? -1) >= STRANDED_MONTHS - LEAD);
+  const after = pool.length - near.length;
+  if (near.length) console.log(`\nADR records within ${LEAD} months of the withhold line (${STRANDED_MONTHS} months after the fiscal year end): ${near.length} of ${pool.length}; the pool without them would be ${after}${base ? ` against a floor of ${Math.ceil(base * SHRINK_FLOOR)}` : ""}`);
+  if (near.length && base >= SHRINK_MIN_BASE && after < base * SHRINK_FLOOR) {
+    const some = near.slice(0, 8).map((c) => `${c.ticker} FY${c.fy ?? "?"}`).join(", ") + (near.length > 8 ? ", …" : "");
+    problems.push(`${near.length} of ${pool.length} ADR records will be two annual reports behind within ${LEAD} months, and the fetch withholds a record at that line (${some}). The pool would fall to ${after}, under the coverage audit's floor of ${Math.ceil(base * SHRINK_FLOOR)} (92% of its high of ${base}), and every Fundamentals refresh would then stop on catalog-shrink. Their newer annual reports are not being read: fix that read, or lower ADR in src/data/coverage-baseline.json if these companies are to go`);
   }
 }
 
