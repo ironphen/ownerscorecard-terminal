@@ -6,7 +6,7 @@
 //   4. Mid-year discounting is the end-of-year value times (1 + r)^0.5.
 //   5. Unknown debt is an error, never zero; debt comes off equity one for one.
 //   6. The expected return and every implied driver round-trip through the price.
-import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf } from "../src/lib/dcfModel.mjs";
+import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets } from "../src/lib/dcfModel.mjs";
 import { pv } from "../src/lib/reverseDcf.mjs";
 
 let pass = 0, fail = 0;
@@ -127,6 +127,43 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("a preset missing anchors is withheld, not stood in", ps.stress === null && ps.moatHolds === null);
   const loss = presets({ trend10: 0.2, marginMedian10: -0.3, incrementalReturn: 0.1 }, { inflation: 0.025 }, 0.09);
   check("a negative median margin is not carried forward", loss.recordContinues === null);
+}
+
+// ---- The book template (banks, insurers).
+{
+  const bk = (over = {}) => ({ book0: 1000, roe: 0.15, bookGrowth: 0.05, explicitYears: 10, fadeYears: 5, requiredReturn: 0.1, terminal: { growth: 0.03, roe: null }, shares: 10, ...over });
+  // 1. Earning exactly the required return on book: worth book, whatever it grows.
+  const atR = runBookCase(bk({ roe: 0.1, bookGrowth: 0.08 }));
+  check("book: ROE = r is worth book", atR.ok && near(atR.perShare, 100, 1e-9));
+  // 2. The excess-return value equals the dividend discount value (clean surplus identity).
+  {
+    const r = 0.1, c = runBookCase(bk({ terminal: { growth: 0.03, roe: 0.13 } }));
+    const last = c.rows[c.rows.length - 1];
+    let ddm = c.rows.reduce((s, row) => s + row.toOwners * row.discount, 0);
+    const dNext = 0.13 * last.bookEnd - 0.03 * last.bookEnd;
+    ddm += (dNext / (r - 0.03)) * last.discount;
+    check("book: excess-return value equals the dividend discount value", near(c.equity, ddm, 1e-9));
+  }
+  // 3. More return, more value; growth adds value only above r.
+  check("book: higher ROE is worth more", runBookCase(bk({ roe: 0.18 })).perShare > runBookCase(bk()).perShare);
+  check("book: growth adds value above r", runBookCase(bk({ bookGrowth: 0.1 })).perShare > runBookCase(bk({ bookGrowth: 0.0 })).perShare);
+  check("book: growth subtracts value below r", runBookCase(bk({ roe: 0.07, bookGrowth: 0.1 })).perShare < runBookCase(bk({ roe: 0.07, bookGrowth: 0 })).perShare);
+  // 4. Round trips through the price.
+  const inp = bk(), v = runBookCase(inp).perShare;
+  check("book: expected return at its own value is r", near(bookExpectedReturn(inp, v).r, 0.1, 1e-6));
+  check("book: implied ROE round-trips", near(bookImpliedRoe(inp, v).value, 0.15, 1e-6));
+  // 5. Guards and checks.
+  check("book: no book, no model", !runBookCase(bk({ book0: -5 })).ok);
+  const fast = bk({ roe: 0.06, bookGrowth: 0.12 }), fr = runBookCase(fast);
+  check("book: growth beyond earnings is named as owners putting capital in", bookChecks(fast, fr, {}).some((c) => c.id === "needs-capital"));
+  const keep = bk({ terminal: { growth: 0.03, roe: 0.2 } });
+  check("book: a long-run return above r is named", bookChecks(keep, runBookCase(keep), {}).some((c) => c.id === "terminal-excess"));
+  const ps = bookPresets({ roeMedian: 0.14, roeWorst: 0.05, roeTopQuartile: 0.17, bookGrowthTrend: -0.02 }, { inflation: 0.025 }, 0.1);
+  check("book: presets offered with their anchors", ps.recordContinues && ps.franchiseHolds && ps.stress && ps.revertsToMean);
+  check("book: a shrinking book trend is not projected as shrinkage", ps.recordContinues.bookGrowth === 0);
+  check("book: no franchise preset when the top quartile is not above r", bookPresets({ roeTopQuartile: 0.09, bookGrowthTrend: 0.03 }, {}, 0.1).franchiseHolds === null);
+  const cs = runBookCases({ bear: bk({ roe: 0.08 }), base: bk(), bull: bk({ roe: 0.2 }) }, 120);
+  check("book: three cases and the price", cs.range.low < cs.range.high && near(cs.place.priceToBook, 1.2, 1e-9));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

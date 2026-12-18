@@ -15,6 +15,7 @@
 import { dcfAnchors } from "../lib/dcfAnchors.mjs";
 import { chips } from "../lib/dcfModel.mjs";
 import rates from "../data/rates.json";
+import "../styles/fullModel.css";
 
 const { company, peers = [], sym = "$", priceInputId = "px" } = Astro.props;
 const fm = dcfAnchors(company, { peers });
@@ -30,7 +31,7 @@ const bondAsOf = bondAsOfRaw ? new Date(bondAsOfRaw).toLocaleDateString("en-US",
 const bondNote = !useJgb && ccy !== "USD" ? `No ${ccy} 10-year yield is on file yet; the Treasury stands in.` : null;
 const rateCtx = { bond, inflation: 0.025, nominalGdp: 0.04 };
 const chipSet = chips(fm.anchors, rateCtx);
-const run = fm.template.supported && fm.start.revenue0 > 0;
+const run = fm.template.supported && fm.template.engine === "earnings" && fm.start.revenue0 > 0;
 const payload = JSON.stringify({ anchors: fm.anchors, start: fm.start, chips: chipSet, rates: rateCtx, bondName, bondAsOf, ccy, sym, priceInputId, fy: fm.start.fy });
 const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 ---
@@ -352,60 +353,3 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     update();
   }
 </script>
-
-<style>
-  .fm { margin: 22px 0 0; border-top: 1px solid var(--rule-strong); padding-top: 10px; }
-  .fm > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  .fm > summary::-webkit-details-marker { display: none; }
-  .fm > summary::before { content: "+"; font-weight: 700; color: var(--accent); width: 1em; }
-  .fm[open] > summary::before { content: "−"; }
-  .fmTitle { font-weight: 700; font-size: 15px; color: var(--ink); }
-  .fmSub { font-size: 12.5px; color: var(--muted); }
-  .fmBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 14px 0 0; }
-  .fmStart { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--paper, #fff); border-radius: 3px; cursor: pointer; }
-  .fmPresetsLbl { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  .fmPresets { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-  .fmCases { display: inline-flex; margin: 14px 0 0; border: 1px solid var(--rule-strong); border-radius: 3px; overflow: hidden; }
-  .fmCases button { font: inherit; font-size: 13px; padding: 5px 14px; border: 0; background: transparent; color: var(--ink-dim); cursor: pointer; }
-  .fmCases button + button { border-left: 1px solid var(--rule-strong); }
-  .fmCases button[aria-selected="true"] { background: var(--accent-tint); color: var(--ink); font-weight: 700; }
-  .fmGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; }
-  .fmGroup { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
-  .fmGroup legend { font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0; }
-  .fmGroup label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 7px 0 0; font-size: 13.5px; color: var(--ink-dim); }
-  .fmGroup input[type="number"] { width: 6.5em; font: inherit; font-variant-numeric: tabular-nums; padding: 3px 6px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink); }
-  .fmGroup select { font: inherit; font-size: 13px; padding: 2px 4px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink); }
-  .fmGroup .u { font-size: 12px; color: var(--muted); }
-  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0; }
-  .fm .chip { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 12px; background: transparent; color: var(--ink-dim); cursor: pointer; font-variant-numeric: tabular-nums; }
-  .fm .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
-  .fm .chip:disabled { opacity: 0.4; cursor: not-allowed; }
-  .anc { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 0 0; max-width: 60ch; }
-  .fmShared { border-top: 1px solid var(--rule); padding-top: 10px; }
-  .fmOut { margin: 18px 0 0; padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-  .fmWait { font-size: 13.5px; color: var(--ink-dim); margin: 0; }
-  .fmVals { display: flex; flex-wrap: wrap; gap: 10px 32px; }
-  .fmVals[hidden], .fmLayers[hidden], .fmSched[hidden] { display: none; }
-  .fmVal { display: flex; flex-direction: column; }
-  .fmVal .src { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .fm .cl { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  .fm .cv { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; color: var(--ink); }
-  .fmLayers { margin: 14px 0 0; max-width: 560px; }
-  .fmLayers .bar { display: flex; height: 10px; margin: 6px 0 0; background: var(--rule); border-radius: 2px; overflow: hidden; }
-  .fmLayers .seg.epv { background: var(--ink-soft, #555); }
-  .fmLayers .seg.gro { background: var(--accent); }
-  .fmLayers .seg.gro.negGro { background: var(--warn); }
-  .fmLayers .legend { font-size: 12.5px; color: var(--ink-dim); margin: 6px 0 0; }
-  .fmLede { font-family: var(--serif); font-size: 14px; line-height: 1.55; color: var(--ink-soft); margin: 12px 0 0; max-width: 74ch; }
-  .fmChecks { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-dim); }
-  .fmChecks:empty { display: none; }
-  .fmSched { margin: 12px 0 0; }
-  .fmSched summary { cursor: pointer; font-size: 13px; color: var(--ink-dim); }
-  .tblWrap { overflow-x: auto; }
-  .fmSched table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; margin: 8px 0 0; }
-  .fmSched th, .fmSched td { padding: 3px 10px 3px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--rule); }
-  .fmSched th { font-weight: 600; color: var(--muted); font-size: 11.5px; }
-  .fmSched th:first-child, .fmSched td:first-child { text-align: left; }
-  .fmCsv { font: inherit; font-size: 12px; margin: 8px 0 0; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink-dim); cursor: pointer; }
-  .fm .foot { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 12px 0 0; max-width: 78ch; }
-</style>

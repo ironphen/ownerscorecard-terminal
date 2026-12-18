@@ -12,12 +12,13 @@
 //
 // Stock comp is a cost: the operating line already deducts it, so margins here are after it.
 
-import { financialKind, classify } from "./archetype.mjs";
+import { financialKind, financialSubtype, classify } from "./archetype.mjs";
 import {
   operatingMargin, effectiveTaxRate, debtCaveat, leaseHeavy, operatingLeaseTerms, leaseAdjustedRecord,
   oiReliable, revenueIsScale, roicValue,
 } from "./fundamentals.mjs";
 import { tangibleEquity } from "./financials.mjs";
+import { combinedRatio } from "./insurers.mjs";
 import { trendGrowth } from "./valuationInputs.mjs";
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -29,15 +30,17 @@ const quantile = (xs, q) => { const s = xs.filter(isNum).sort((a, b) => a - b); 
 // full model on those records rather than run them through the wrong engine.
 export function templateOf(company) {
   const fk = financialKind(company);
-  if (fk === "bank") return { key: "bank", supported: false, reason: "Banks are valued on tangible book and the return on it (a later phase)." };
-  if (fk === "insurer") return { key: "insurer", supported: false, reason: "Insurers are valued on book and float (a later phase)." };
+  // Banks, insurers and mortgage REITs: tangible book plus the returns earned above the required
+  // return on it (bookAnchors, runBookCase).
+  if (fk === "bank") return { key: "bank", engine: "book", supported: true, reason: null };
+  if (fk === "insurer") return { key: "insurer", engine: "book", supported: true, reason: null };
   if (fk === "reit") return { key: "reit", supported: false, reason: "REITs are valued on AFFO and net asset value (a later phase)." };
   // Fee businesses (asset managers, brokers, exchanges) and managed care run on operating profit and
   // little balance-sheet capital, so the general engine reads them as it reads any other business.
   if (fk && fk !== "fee" && fk !== "managedCare") return { key: fk, supported: false, reason: "This kind of financial company has its own template (a later phase)." };
   if (!oiReliable(company)) return { key: "affiliates", supported: false, reason: "The operating line is not this company's earning power (it earns through affiliates)." };
   const sector = classify(company)?.sector?.key ?? classify(company)?.sectorKey ?? null;
-  return { key: fk === "managedCare" ? "managedCare" : fk === "fee" ? "fee" : "general", sector, supported: true, reason: null };
+  return { key: fk === "managedCare" ? "managedCare" : fk === "fee" ? "fee" : "general", engine: "earnings", sector, supported: true, reason: null };
 }
 
 // The operating margin of one year on the model's footing: with the interest inside the rent added
@@ -182,6 +185,67 @@ export function dcfAnchors(company, { peers = [] } = {}) {
       bridge,
       debtCaveat: caveat ? caveat.label || "Debt not trusted on this record" : null,
       leasesInBridge: !!terms,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The book template's anchors (banks, insurers): what the record says beside each input of
+// runBookCase. Book is TANGIBLE common equity: equity less goodwill, intangibles and preferred, and
+// the return on it is net income over that book (the preferred dividend is not tagged reliably, so
+// it is not taken off; the label says net income).
+function tangibleCommon(L) {
+  const t = tangibleEquity(L);
+  return isNum(t) ? t - (isNum(L.preferredEquity) ? L.preferredEquity : 0) : null;
+}
+export function bookAnchors(company, { peers = [] } = {}) {
+  const template = templateOf(company);
+  const L = company?.lines || {};
+  const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines).slice(-12);
+  const roeOf = (H, prev) => {
+    const b = tangibleCommon(H), bp = prev ? tangibleCommon(prev) : null;
+    const base = isNum(bp) && bp > 0 && isNum(b) && b > 0 ? (b + bp) / 2 : b;
+    return isNum(H.netIncome) && isNum(base) && base > 0 ? H.netIncome / base : null;
+  };
+  const roes = hist.map((h, i) => ({ fy: h.fy, v: roeOf(h.lines, i > 0 && hist[i - 1].fy === h.fy - 1 ? hist[i - 1].lines : null) })).filter((x) => isNum(x.v) && x.v > -1 && x.v < 1);
+  const r10 = roes.slice(-10).map((x) => x.v);
+  const books = hist.map((h) => tangibleCommon(h.lines)).filter((v) => isNum(v) && v > 0);
+  const payouts = hist.slice(-10).map((h) => {
+    const H = h.lines;
+    if (!(isNum(H.netIncome) && H.netIncome > 0)) return null;
+    const paid = (isNum(H.dividendsPaid) ? Math.abs(H.dividendsPaid) : 0) + (isNum(H.buybacks) ? Math.abs(H.buybacks) : 0);
+    return paid / H.netIncome;
+  }).filter((v) => isNum(v) && v >= 0 && v < 3);
+  const crs = hist.slice(-10).map((h) => combinedRatio(h.lines)).filter(isNum);
+  const peerRoes = (peers || []).map((p) => {
+    const ph = (p.history || []).slice(-10);
+    return median(ph.map((h, i) => roeOf(h.lines, i > 0 ? ph[i - 1].lines : null)).filter((v) => isNum(v) && v > -1 && v < 1));
+  }).filter(isNum);
+  const book0 = tangibleCommon(L);
+  const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
+  return {
+    template,
+    anchors: {
+      roeLatest: roes.length ? roes[roes.length - 1].v : null,
+      roeMedian: r10.length >= 3 ? median(r10) : null,
+      roeBest: r10.length >= 3 ? Math.max(...r10) : null,
+      roeWorst: r10.length >= 3 ? Math.min(...r10) : null,
+      roeTopQuartile: r10.length >= 4 ? quantile(r10, 0.75) : null,
+      peerRoeMedian: peerRoes.length >= 3 ? median(peerRoes) : null,
+      bookGrowthTrend: trendGrowth(books.slice(-10)),
+      bookGrowth5: trendGrowth(books.slice(-6)),
+      payoutMedian: payouts.length >= 3 ? median(payouts) : null,
+      cet1: isNum(L.cet1Ratio) ? (L.cet1Ratio > 1 ? L.cet1Ratio / 100 : L.cet1Ratio) : null,
+      // A life insurer's benefits exceed premiums by design, so a combined ratio says nothing there.
+      combinedRatioMedian: financialSubtype(company) !== "life-insurer" && crs.length >= 3 ? median(crs) : null,
+    },
+    start: {
+      book0: isNum(book0) && book0 > 0 ? book0 : null,
+      fy: company?.fy ?? null,
+      currency: company?.currency || "USD",
+      shares,
+      goodwillAndIntangibles: (isNum(L.goodwill) ? L.goodwill : 0) + (isNum(L.intangibleAssets) ? L.intangibleAssets : 0),
+      preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0,
     },
   };
 }
