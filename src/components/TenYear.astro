@@ -1,6 +1,6 @@
 ---
 import { classify, financialKind, financialSubtype } from "../lib/archetype.mjs";
-import { fmtMoney, currencySymbol, roicValue, roicWithLeasesValue, leaseAdjustedRecord, liquidAssets, topLineRevenue, debtReliable, oiReliable, effectiveTaxRate, ownerEarningsAbs, freeCashFlowAbs, grossMargin, grossProfitAbs, corruptGrossMarginYears, gmCorrupt } from "../lib/fundamentals.mjs";
+import { fmtMoney, currencySymbol, roicValue, roicWithLeasesValue, leaseAdjustedRecord, liquidAssets, topLineRevenue, debtTrusted, oiReliable, effectiveTaxRate, ownerEarningsAbs, freeCashFlowAbs, grossMargin, grossProfitAbs, corruptGrossMarginYears, gmCorrupt } from "../lib/fundamentals.mjs";
 import { returnOnEquity, returnOnTangibleEquity, returnOnAssets, efficiencyRatio, tangibleEquity } from "../lib/financials.mjs";
 import { splitFactorsByFy } from "../lib/capital.mjs";
 import { cashPayout, debtToAssets } from "../lib/reits.mjs";
@@ -17,7 +17,7 @@ const { sector } = classify(company);
 // decide it once and apply it to the whole record. The signal (a material interest bill
 // against little tagged debt) lives in the latest annual, since history and TTM rows
 // often omit the interest tag; an under-capture in either marks the whole record unknown.
-const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {});
+const debtOk = debtTrusted(company);
 // Whether the company carries real debt anywhere in the record. A null debt line is ambiguous —
 // genuinely debt-free, or a year the tag was simply missed — so a null year only reads as net cash when
 // the company is debt-free throughout; if it shows real debt elsewhere, a null year is a gap, not zero.

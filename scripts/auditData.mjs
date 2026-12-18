@@ -120,7 +120,7 @@ for (const c of companies) {
   // show leverage as unknown, so this just tracks the names that need a fundamentals fix
   // (Ford reports its ~$150B only under segment dimensions the companyfacts API strips).
   const debtRelevant = kind == null || kind === "reit";
-  if (debtRelevant && !debtReliable(L)) {
+  if (debtRelevant && !debtReliable(L, c)) {
     const ie = L.interestExpense, td = L.totalDebt;
     WARN("debt-under-captured", t, td == null || td <= 0
       ? `pays ${fmtUSD(ie)} of interest but no debt is tagged; leverage shown as unknown`

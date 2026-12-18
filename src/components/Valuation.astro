@@ -95,8 +95,10 @@ const ownerEarnings = cfo != null && capex != null ? cfo - Math.abs(capex) : nul
 const netDebt = netDebtOf(L);
 // Whether the balance-sheet toggle may show at all: an under-captured debt line (a filer whose
 // interest bill proves debt the tags don't carry) would make "net cash" a fiction, so the
-// toggle requires the same reliability read the record table applies.
-const balanceOk = debtReliable(L);
+// toggle requires the same reliability read the record table applies. The same holds for a record
+// with an interest bill and no debt figure at all (debtUnrecorded): cash alone is not a net position,
+// so the figure is neither offered to the toggle nor quoted in the footer.
+const balanceOk = debtReliable(L, co);
 // `runnable` is decided below, once the normalized and steady-state bases are known: the latest
 // year can be negative on total capex (a build-out) while a through-cycle or maintenance-capex
 // base is solidly positive, and that should still run the owner-earnings tool, not the loss read.
@@ -501,7 +503,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
     )
   ) : !runnable ? (
     negMode ? (
-      <div id="valBoxNeg" data-rev={rev} data-shares={shares} data-netdebt={netDebt} data-name={name} data-ticker={co.ticker} data-oem={oeMarginNow ?? ""} data-profitable={profitableNeg ? "1" : "0"} data-sym={sym}>
+      <div id="valBoxNeg" data-rev={rev} data-shares={shares} data-netdebt={balanceOk ? netDebt : ""} data-name={name} data-ticker={co.ticker} data-oem={oeMarginNow ?? ""} data-profitable={profitableNeg ? "1" : "0"} data-sym={sym}>
         {/* negMode fires whenever the owner-earnings base can't anchor a reverse-DCF — which
             is TWO different states the intro must not conflate (2026-07-17 correctness sweep):
             owner earnings genuinely NEGATIVE (ownerEarnings < 0), or UNCOMPUTABLE because the
@@ -542,7 +544,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       <p class="note">Not run: a reverse-DCF needs positive owner earnings, or at least revenue, as its base.</p>
     )
   ) : (
-    <div id="valBox" data-oe={ownerEarnings} data-oe3={oeNormalized ?? ""} data-oemaint={ownerEarningsMaint ?? ""} data-oemaint3={oe3Maint ?? ""} data-sbc={sbcLatest ?? ""} data-gdeliv-total={famTotal.gCmp ?? ""} data-gdeliv-maint={famMaint.gCmp ?? ""} data-netdebt={netDebt} data-balanceok={balanceOk ? "1" : "0"} data-shares={shares} data-haveshares={haveShares ? "1" : "0"} data-name={name} data-ticker={co.ticker} data-eps3={eps3 ?? ""} data-bvps={bvps ?? ""} data-rev={rev ?? ""} data-grev={gRevRaw ?? ""} data-ni={niNow ?? ""} data-sym={sym} data-bonddefault={bondDefault ?? ""} data-bondname={bondName} data-bondasof={bondAsOf ?? ""} data-oewins-total={famTotal.wins ? JSON.stringify(famTotal.wins) : ""} data-oewins-maint={famMaint.wins ? JSON.stringify(famMaint.wins) : ""}>
+    <div id="valBox" data-oe={ownerEarnings} data-oe3={oeNormalized ?? ""} data-oemaint={ownerEarningsMaint ?? ""} data-oemaint3={oe3Maint ?? ""} data-sbc={sbcLatest ?? ""} data-gdeliv-total={famTotal.gCmp ?? ""} data-gdeliv-maint={famMaint.gCmp ?? ""} data-netdebt={balanceOk ? netDebt : ""} data-balanceok={balanceOk ? "1" : "0"} data-shares={shares} data-haveshares={haveShares ? "1" : "0"} data-name={name} data-ticker={co.ticker} data-eps3={eps3 ?? ""} data-bvps={bvps ?? ""} data-rev={rev ?? ""} data-grev={gRevRaw ?? ""} data-ni={niNow ?? ""} data-sym={sym} data-bonddefault={bondDefault ?? ""} data-bondname={bondName} data-bondasof={bondAsOf ?? ""} data-oewins-total={famTotal.wins ? JSON.stringify(famTotal.wins) : ""} data-oewins-maint={famMaint.wins ? JSON.stringify(famMaint.wins) : ""}>
 
       {/* The banner states WHY the base opens normalized, and the reason must match the record:
           a build-out (negative latest on total capex), a trough (negative latest), or a PEAK
@@ -691,7 +693,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
                 : sfv.basis === "instant" ? `, the balance-sheet count at ${sfv.asOf}`
                 : ` (a weighted ${sfv.basis}, the only count this filer tags)`}`
             : `on ${(shares / 1e6).toFixed(0)}M diluted shares`)
-          : "on the share count you enter above"}; net {netDebt >= 0 ? `debt ${$(netDebt)}` : `cash ${$(-netDebt)}`}.{overhangPct != null ? ` The if-converted diluted count is ${(dilutedCount / 1e6).toFixed(0)}M, ${overhangPct}% above the shares outstanding: the dilution overhang (convertibles, options) a buyer inherits.` : ""}
+          : "on the share count you enter above"}; {!balanceOk ? "net debt is not read, the record's debt line does not account for its interest bill" : netDebt >= 0 ? `net debt ${$(netDebt)}` : `net cash ${$(-netDebt)}`}.{overhangPct != null ? ` The if-converted diluted count is ${(dilutedCount / 1e6).toFixed(0)}M, ${overhangPct}% above the shares outstanding: the dilution overhang (convertibles, options) a buyer inherits.` : ""}
         {defaultNorm ? <>The base opens on the through-cycle figure (the latest year sits {cycleRead === "above" ? "above" : "off"} the record&rsquo;s own median); clear <b>Normalize</b> to use the year as filed.</> : defaultMaint ? <>The base opens on the steady-state figure (the latest year is negative on total capex); clear <b>Steady-state</b> to use the year as filed.</> : <>The base is the latest year by default; <b>Normalize</b> values it on the through-cycle median owner-earnings margin.</>} <b>Net of stock comp</b> deducts stock-based compensation from the base.{offerMaint ? (<> Capex ({$(Math.abs(capex))}) runs above depreciation ({$(dep)}); <b>Steady-state</b> swaps total capex for maintenance capex (≈ depreciation), a base of about {$(ownerEarningsMaint)}.</>) : null}
       </p>
     </div>

@@ -1,6 +1,6 @@
 ---
 import fundamentals from "../data/fundamentals.json";
-import { buildScorecard, TONE_COLOR, roicValue, ownerEarningsMargin, operatingMargin, earningsQuality, earningsQualityReconciliation, forensicScreen } from "../lib/fundamentals.mjs";
+import { buildScorecard, TONE_COLOR, roicOfRecord, ownerEarningsMargin, operatingMargin, earningsQuality, earningsQualityReconciliation, forensicScreen } from "../lib/fundamentals.mjs";
 import { selectPeers, peerMedian } from "../lib/peers.mjs";
 import { buildFinancialScorecard, returnOnEquity, returnOnTangibleEquity, efficiencyRatio } from "../lib/financials.mjs";
 import { buildReitScorecard, cashPayout, debtToAssets, ebitdaCoverage } from "../lib/reits.mjs";
@@ -204,7 +204,7 @@ const peerCtx = (() => {
   const pctFmt = (m) => `${(m * 100).toFixed(0)}%`;
   const add = (title, fn, fmt = pctFmt) => { const m = peerMedian(peers, fn); if (m != null) ctx[title] = `Industry peers: median ${fmt(m)}`; };
   if (!isFin) {
-    add("Return on invested capital", (L) => roicValue(L));
+    add("Return on invested capital", (L, c) => roicOfRecord(L, c));
     add("Owner-earnings margin", (L, c) => ownerEarningsMargin(L, c));
   } else if (fk === "reit") {
     // A REIT's peers are now its property subsector (net-lease beside net-lease), so the payout,

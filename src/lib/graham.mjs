@@ -3,7 +3,7 @@
 // the tests is a floor of safety, not a buy signal, and failing one is not a veto,// many fine modern businesses fail his strictest liquidity tests by design. Every
 // number is sourced and findable in the record. Modernized thresholds are flagged.
 
-import { fmtMoney, currencySymbol, debtReliable } from "./fundamentals.mjs";
+import { fmtMoney, currencySymbol, debtCaveat } from "./fundamentals.mjs";
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -68,7 +68,14 @@ export function grahamTests(company) {
 
   // 3, Conservative debt: total debt ≤ working capital (Graham's industrial test, using total debt
   // as the stricter proxy for long-term debt) — except utilities, which get his substitute test.
-  if (isUtility && L.totalDebt != null && L.stockholdersEquity > 0 && debtReliable(L)) {
+  // Not run where the record's debt line does not account for its interest bill: a figure the bill
+  // dwarfs, or (debtCaveat's `unrecorded`) a bill with no debt figure at all, where passing the test
+  // on the absence would be passing it on nothing.
+  const debtCv = debtCaveat(company);
+  const debtCvNote = debtCv?.unrecorded
+    ? `${debtCv.fact[0].toUpperCase()}${debtCv.fact.slice(1)}, so this test is not run.`
+    : "The filings tag only a fraction of the debt this company's interest bill implies (much of it sits under segment dimensions the data source strips), so this test is not run.";
+  if (isUtility && L.totalDebt != null && L.stockholdersEquity > 0 && !debtCv) {
     const eq = L.stockholdersEquity;
     add("Conservative debt", "Debt ≤ 2× equity (Graham's utility test)", `${$(L.totalDebt)} vs ${$(eq)} equity`,
       L.totalDebt <= 2 * eq ? "pass" : L.totalDebt <= 2.5 * eq ? "near" : "fail",
@@ -76,12 +83,11 @@ export function grahamTests(company) {
       { debt: L.totalDebt, equity: eq, delta: L.totalDebt <= 2 * eq ? null : L.totalDebt - 2 * eq });
   } else if (isUtility) {
     add("Conservative debt", "Debt ≤ 2× equity (Graham's utility test)", "—", "na",
-      debtReliable(L)
+      !debtCv
         ? "Equity or total debt is not readable in the structured data this year, so Graham's utility debt test is not run."
-        : "The filings tag only a fraction of the debt this company's interest bill implies (much of it sits under segment dimensions the data source strips), so this test is not run.");
-  } else if (ca != null && cl != null && !debtReliable(L)) {
-    add("Conservative debt", "Debt ≤ working capital", "—", "na",
-      "The filings tag only a fraction of the debt this company's interest bill implies (much of it sits under segment dimensions the data source strips), so this test is not run.");
+        : debtCvNote);
+  } else if (ca != null && cl != null && debtCv) {
+    add("Conservative debt", "Debt ≤ working capital", "—", "na", debtCvNote);
   } else if (ca != null && cl != null && L.totalDebt != null) {
     const wc = ca - cl;
     add("Conservative debt", "Debt ≤ working capital", `${$(L.totalDebt)} vs ${$(wc)} WC`,

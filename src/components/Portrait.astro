@@ -1,5 +1,5 @@
 ---
-import { fmtMoney, roicValue, operatingMargin, ownerEarningsMargin, freeCashFlowMargin, topLineRevenue, debtReliable, grossMargin, gmCorrupt } from "../lib/fundamentals.mjs";
+import { fmtMoney, roicValue, operatingMargin, ownerEarningsMargin, freeCashFlowMargin, topLineRevenue, debtTrusted, grossMargin, gmCorrupt } from "../lib/fundamentals.mjs";
 import { returnOnEquity, returnOnTangibleEquity, efficiencyRatio, equityToAssets, returnOnAssets } from "../lib/financials.mjs";
 import { cashPayout, debtToAssets } from "../lib/reits.mjs";
 import { combinedRatio, lossRatio } from "../lib/insurers.mjs";
@@ -14,7 +14,7 @@ import Term from "./Term.astro";
 const { company } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 // Trust the captured debt (for ROIC) only when interest does not prove it under-captured.
-const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {});
+const debtOk = debtTrusted(company);
 const fk = financialKind(company);
 // Life insurers sit inside the insurer kind but are read on the spread and book value,
 // not the combined ratio, so they get their own vital signs.

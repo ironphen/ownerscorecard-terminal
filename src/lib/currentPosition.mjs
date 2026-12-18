@@ -3,7 +3,7 @@
 // ratio here so nothing was baked into the data. Pure arithmetic; the page presents it and never
 // grades. Withheld for banks/insurers/REITs, whose balance sheets carry no current/non-current split
 // and for whom a "current ratio" is meaningless.
-import { cashConversionCycle } from "./fundamentals.mjs";
+import { cashConversionCycle, debtUnknownAtYearEnd } from "./fundamentals.mjs";
 import { classify } from "./archetype.mjs";
 
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
@@ -62,10 +62,11 @@ export function currentPosition(company) {
   // $41.5B of debt (366 pages, 2026-12-18). The trailing record's debt line stands in only when it
   // sits on this same balance date; otherwise debt is unknown, and an unknown is never summed as zero.
   // A filer whose annual record carries no debt line and almost no interest bill (under $5M) is read
-  // as debt-free, so its leases still show as its whole fixed obligation.
+  // as debt-free, so its leases still show as its whole fixed obligation. Not where even a small
+  // bill is large against the balance sheet (debtUnknownAtYearEnd): there the debt is unknown.
   const ttmSameDate = company.ttm?.asOf && company.ttm.asOf === q.asOf ? company.ttm.lines || {} : {};
   const A = company.lines || {};
-  const recordDebtFree = !(num(A.totalDebt) > 0) && !(num(A.interestExpense) >= 5e6) && !(num(ttmSameDate.interestExpense) >= 5e6);
+  const recordDebtFree = !(num(A.totalDebt) > 0) && !(num(A.interestExpense) >= 5e6) && !(num(ttmSameDate.interestExpense) >= 5e6) && !debtUnknownAtYearEnd(company);
   const totalDebt = sum(b.currentDebt, b.longTermDebt) ?? num(ttmSameDate.totalDebt) ?? (recordDebtFree ? 0 : null);
   const leases = sum(b.operatingLeaseCurrent, b.operatingLeaseNoncurrent);
   const debtPlusLeases = totalDebt != null ? totalDebt + (leases ?? 0) : null;

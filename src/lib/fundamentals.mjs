@@ -319,8 +319,8 @@ export function leverage(c) {
   // Before the null check: a heavy interest bill with little or no debt tagged is the
   // under-capture case, and showing nothing there reads as "no debt" just as wrongly as a low
   // ratio would. Name it instead.
-  if (!debtReliable(c?.lines || {}))
-    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so this figure is withheld." };
+  const withheld = debtWithheld(c, { label: "Debt under-captured — leverage unknown, not low", what: "this figure is withheld", legacy: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so this figure is withheld." });
+  if (withheld) return withheld;
   if (debt == null || oi == null) return null;
   if (!oiReliable(c))
     return { value: "—", formula: "", tone: "none", label: "Read on equity, not operating income", note: "Earnings flow mainly through equity-method affiliates rather than an operating line, so debt is not measured against operating income here." };
@@ -371,8 +371,8 @@ export function cashPosition(c) {
   const L = c?.lines || {};
   const cash = L.cashAndEquivalents, debt = L.totalDebt;
   if (cash == null && debt == null) return null;
-  if (!debtReliable(L))
-    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "The company pays far more interest than its tagged debt implies (the rest sits under segment dimensions the data source strips), so net cash or net debt is withheld: the gap is unknown, not zero." };
+  const withheld = debtWithheld(c, { label: "Debt under-captured — leverage unknown, not low", what: "net cash or net debt is withheld", legacy: "The company pays far more interest than its tagged debt implies (the rest sits under segment dimensions the data source strips), so net cash or net debt is withheld: the gap is unknown, not zero." });
+  if (withheld) return withheld;
   const st = L.shortTermInvestments || 0;
   const lt = L.longTermMarketable || 0;
   const liquid = (cash || 0) + st;
@@ -388,7 +388,9 @@ export function cashPosition(c) {
   // print beside a solid net profit) isn't misread as a loss-making borrower.
   const opLoss = oi != null && oi <= 0 && oiReliable(c);
   let tone, label;
-  if (netCash) { tone = "good"; label = gross === 0 ? "Net cash, debt-free" : "Net cash"; }
+  // "Debt-free" is the filer's word, said by a debt line filed at zero. A record with no debt line
+  // says only that none is on record.
+  if (netCash) { tone = "good"; label = gross !== 0 ? "Net cash" : debt == null ? "Net cash, no debt on record" : "Net cash, debt-free"; }
   else if (net === 0) { tone = "good"; label = "Cash equals debt"; }
   else if (years != null && years < 2) { tone = "ok"; label = "Modest net debt"; }
   else if (years != null && years < 4) { tone = "warn"; label = "Meaningful net debt"; }
@@ -398,7 +400,7 @@ export function cashPosition(c) {
 
   const value = netCash ? `+${$(-net)}` : $(net);
   const formula =
-    `Cash ${$(cash || 0)}` + (st ? ` + ST investments ${$(st)}` : "") + ` − debt ${$(gross)}`;
+    `Cash ${$(cash || 0)}` + (st ? ` + ST investments ${$(st)}` : "") + (debt == null ? ", no debt on record" : ` − debt ${$(gross)}`);
 
   // The gross multiple is context, not the headline: it earns a mention only when it differs
   // from the net multiple at display precision (a cash-light balance sheet makes them identical,
@@ -451,19 +453,16 @@ export function roic(c) {
       value: "—", formula: "", tone: "none", label: "Not the right lens here",
       note: "Return on invested capital is not computed for a bank, insurer or property trust; return on equity is shown instead.",
     };
-  if (!debtReliable(L))
-    return {
-      value: "—", formula: "", tone: "none", label: "Debt under-captured",
-      note: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so invested capital and the return on it are withheld.",
-    };
+  const withheld = debtWithheld(c, { label: "Debt under-captured", what: "invested capital and the return on it are withheld", legacy: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so invested capital and the return on it are withheld." });
+  if (withheld) return withheld;
   if (!oiReliable(c))
     return {
       value: "—", formula: "", tone: "none", label: "Operating income not meaningful here",
       note: "The business earns mostly through equity-method affiliates, so its operating line understates its earnings and no return on invested capital is computed from it.",
     };
   // A year with no debt figure reads as no debt, as roicParts reads it for every row of the record
-  // and the net-debt tile reads it beside this one: a filer without borrowings tags none, and
-  // debtReliable above has already turned away the filer whose interest bill says otherwise. Until
+  // and the net-debt tile reads it beside this one: a filer without borrowings tags none, and the
+  // guard above has already turned away the filer whose interest bill says otherwise. Until
   // 2026-12-18 a missing figure withheld this tile alone, so a company without debt showed "Not
   // enough data" above a ten-year row that printed its return for every year: Intuitive Surgical,
   // Garmin, Align, Expeditors, Ulta — 156 non-financial pool filers with a figure to show, and 213
@@ -903,12 +902,97 @@ export function costStack(L) {
 // that case its leverage is unknown, not low, and the reads that lean on it should show
 // nothing rather than an optimistic fiction. Immaterial interest (a small lease charge)
 // is left alone, so a genuinely debt-light compounder still reads as net cash.
-export function debtReliable(L) {
-  const ie = L?.interestExpense;
-  if (ie == null || ie <= 1e8) return true;
-  const td = L?.totalDebt;
-  if (td == null || td <= 0) return false;
-  return ie / td <= 0.5;
+//
+// Given the company as well, the record's own figures are heard below that $100M line
+// (debtUnrecorded and debtUnknownAtYearEnd, next).
+export function debtReliable(L, company = null) {
+  const ie = L?.interestExpense, td = L?.totalDebt;
+  if (ie != null && ie > 1e8 && (td == null || td <= 0 || ie / td > 0.5)) return false;
+  // The latest year's lines are judged with what the record has seen since; any other lines
+  // (the trailing twelve months) on their own figures.
+  return L != null && L === company?.lines ? !debtUnknownAtYearEnd(company) : !debtUnrecorded(L, company);
+}
+
+// AN INTEREST BILL WITH NO DEBT FIGURE BEHIND IT (2026-12-18). The rule above speaks only for a
+// bill over $100M. Under it, a filer whose borrowings sit outside the lines this record reads
+// showed as having none: Babcock & Wilcox ($38M of interest in FY2025, no debt figure), PureCycle
+// ($64M) and Westlake Chemical Partners ($23M) each read "Net cash, debt-free". That became the
+// common case once a current debt line could no longer be an older year's figure (PR 162): 425
+// non-financial US records hold no debt figure for their latest year, and 72 of them report $1M
+// or more of interest, 65 of those under the $100M line.
+//
+// Interest alone does not say which of those borrow. Vertex ($13M) and EMCOR ($12M) pay it on
+// finance leases and on credit lines drawn and repaid inside the year, and owe nothing at its end.
+// Set against the balance sheet it does. Interest is 5.5% of the debt on record at the median of
+// 1,273 non-financial US filers, so at 6% the bill implies a sum borrowed; where that sum reaches
+// a quarter of total assets and the lines hold no debt figure, they do not know the company's
+// debt. Measured on those 65: the quarter is reached by 14 companies (17 records). Between a tenth
+// and a quarter (7 records) the bill is as often lease interest or deposit interest as a loan
+// (Lincoln Educational, Weave, Cass against CRA, IMAX, Immunocore, Hut 8), so the line stays at a
+// quarter and those keep "no debt on record", which is all the record can say. Of the 7 over
+// $100M, 3 meet the test as well (AES, Alliance Laundry, Amrize) and are then said in these terms
+// rather than the older rule's.
+//
+// A debt line filed at zero is the filer's own statement for its balance date and stands: a loan
+// repaid in the year leaves exactly that behind (BioCryst). A debt figure the bill dwarfs is left
+// to the $100M rule above; below it the test is wrong as often as right (Hallador tags $9M of its
+// $17M bill as interest other than on its $30M of debt, Orion's loans fell from $23M to $8M inside
+// the year), and the cure is reading more of the debt the filings tag, in the pipeline.
+//
+// US filers outside finance only. A bank's interest is paid to depositors, and an IFRS filer's
+// includes its lease interest, so the bill implies no borrowings there (Moncler: €52M, all leases).
+export const TYPICAL_DEBT_RATE = 0.06;
+export const DEBT_GAP_FLOOR = 0.25;
+export function debtUnrecorded(L, company) {
+  if (!company || company.market != null || financialKind(company)) return false;
+  const ie = L?.interestExpense, ta = L?.totalAssets;
+  if (L?.totalDebt != null || !(ie >= 1e6) || !(ta > 0)) return false;
+  return ie / TYPICAL_DEBT_RATE >= DEBT_GAP_FLOOR * ta;
+}
+
+// The latest fiscal year, judged with what the record has seen since. A loan repaid in the year
+// leaves a year of interest and no debt line, and then stops costing anything: Heartflow paid $15M
+// in FY2025 on a $136M term loan that is gone by the year end, and its trailing bill is nil;
+// LifeMD's is nil as well. So where the trailing twelve months run past the year end, the year's
+// debt stays unknown only if they still show borrowings: a debt figure on the later balance sheet
+// (Babcock: $151M), or a bill that still implies them with no figure behind it (PureCycle: $61M
+// trailing; Westlake Partners $21M; the royalty financings of Liquidia, REGENXBIO and Enanta). Of
+// the 17 records the test reaches, 13 stay unknown on that evidence and 4 are read as the record
+// has them, with no debt on record: Heartflow and LifeMD on a bill that stopped, Datavault on a
+// later debt line filed at zero, Eightco on a bill its larger balance sheet no longer makes heavy.
+export function debtUnknownAtYearEnd(company) {
+  const L = company?.lines || {};
+  if (!debtUnrecorded(L, company)) return false;
+  const T = company.ttm?.lines;
+  if (!T || !(company.ttm.asOf > company.periodEnd)) return true;
+  return T.totalDebt > 0 || debtUnrecorded(T, company);
+}
+
+// The one company-level answer every surface asks before it builds on the debt line: the latest
+// year's figures and the trailing ones, each against its own interest bill.
+export function debtTrusted(company) {
+  return debtReliable(company?.lines || {}, company) && debtReliable(company?.ttm?.lines || {}, company);
+}
+
+// Why the latest year's debt line is not trusted, in the record's own figures; null when it is.
+// `unrecorded` marks the case above; the other is the $100M rule, whose wording each surface keeps.
+export function debtCaveat(company) {
+  const L = company?.lines || {};
+  if (debtUnknownAtYearEnd(company)) {
+    const fy = company?.fy != null ? `FY${company.fy} ` : "";
+    return { unrecorded: true, fact: `${fy}interest expense was ${fmtMoney(L.interestExpense, company?.currency || "USD")} and the record holds no debt figure for the year` };
+  }
+  return debtReliable(L) ? null : { unrecorded: false, fact: null };
+}
+
+// A tile that rests on the debt line, withheld. `legacy` is the tile's wording under the $100M
+// rule; `what` names what is withheld where the debt is unrecorded.
+function debtWithheld(c, { label, legacy, what }) {
+  const cv = debtCaveat(c);
+  if (!cv) return null;
+  return cv.unrecorded
+    ? { value: "—", formula: "", tone: "none", label: "Debt unknown, not none", note: `${cv.fact[0].toUpperCase()}${cv.fact.slice(1)}, so ${what}.` }
+    : { value: "—", formula: "", tone: "none", label, note: legacy };
 }
 
 // Whether the operating-income line is a meaningful read of earning power. The US pool
@@ -968,6 +1052,17 @@ export function roicValue(L) {
   // franchise (Apple, Mastercard) tops out well under this, on a base that is a real fraction of sales.
   if (r > 1.0 && (!L.revenue || p.invested < 0.06 * L.revenue)) return null;
   return r;
+}
+
+// A year's return for a read across companies (peer tables, grouping columns, the compare card):
+// withheld for every year when the record's debt line is not trusted, exactly as the company's own
+// ten-year table withholds the row, so no surface prints a return the company page refuses (Westlake
+// Chemical Partners printed 147% on its grouping row with $400M of loans unread; Textron 17%).
+// US pool only for now. Elsewhere the $100M interest floor in debtReliable is applied to the home
+// currency, so it fires on ¥210M of interest at Nintendo, and spreading that verdict to more
+// surfaces would spread the error; those pools keep the per-year reading they had.
+export function roicOfRecord(L, company) {
+  return company && company.market == null && !debtTrusted(company) ? null : roicValue(L);
 }
 
 // ---- ROIC with operating leases counted as capital ----

@@ -19,7 +19,7 @@
 // scripts/tearSheetTest.mjs holds the subset rule against TenYear's own row sets, so a row the
 // record drops for a business model cannot linger here.
 import { classify, financialKind, financialSubtype } from "./archetype.mjs";
-import { topLineRevenue, debtReliable, oiReliable, fmtMoney } from "./fundamentals.mjs";
+import { topLineRevenue, debtTrusted, oiReliable, fmtMoney } from "./fundamentals.mjs";
 import { splitFactorsByFy } from "./capital.mjs";
 
 // The record's row-set key, as TenYear.astro resolves it. The Japanese pool carries a curated
@@ -116,7 +116,7 @@ export function tearSheetRows(company, { minYears = 3 } = {}) {
   const ctx = {
     company,
     oiOk: oiReliable(company),
-    debtOk: debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {}),
+    debtOk: debtTrusted(company),
   };
 
   // The record's share basis: split factors over the same columns (fiscal years, then TTM).

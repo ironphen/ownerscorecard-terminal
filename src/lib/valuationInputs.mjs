@@ -8,7 +8,7 @@
 // page uses, so the two surfaces can never disagree on the figures behind the answer.
 
 import { classify, financialKind, financialSubtype } from "./archetype.mjs";
-import { liquidAssets, netDebtOf, maintenanceCapex, ownerEarningsAbs } from "./fundamentals.mjs";
+import { liquidAssets, netDebtOf, maintenanceCapex, ownerEarningsAbs, debtReliable } from "./fundamentals.mjs";
 import { tangibleEquity } from "./financials.mjs";
 import { ffoPerShare } from "./reits.mjs";
 import { earningsPower } from "./normalize.mjs";
@@ -65,7 +65,12 @@ export function valuationModel(company) {
   // The headline net-debt figure: cash + short-term only (netDebtOf), the one definition
   // every surface shares — never liquidAssets, which folds in long-term marketable and would
   // sign-flip a cash-rich name against the grouping table and the company page.
-  const netDebt = netDebtOf(L);
+  // Null where the record's debt line does not account for its interest bill (debtReliable): cash
+  // alone is not a net position, and the card must not print one the company page withholds (Ford
+  // read $34B of net cash here). A bank's, insurer's or REIT's line is left as it was, since its
+  // interest is not all paid on borrowings; so are the other pools, where the interest floor in
+  // debtReliable is not yet in the home currency (see roicOfRecord).
+  const netDebt = !fk && company.market == null && !debtReliable(L, company) ? null : netDebtOf(L);
 
   const niH = (company.history || []).filter((h) => h?.lines?.netIncome != null).slice(-3).map((h) => h.lines.netIncome);
   const eps3 = niH.length >= 2 && shares ? niH.reduce((a, b) => a + b, 0) / niH.length / shares : null;
