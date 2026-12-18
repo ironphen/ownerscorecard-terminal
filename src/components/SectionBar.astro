@@ -21,7 +21,7 @@ const { id = "top", label, sub = "", links = [] } = Astro.props;
 <style>
   /* Sticky company bar, ticker always in view, plus section jump-nav. */
   .cbar {
-    position: sticky; top: 0; z-index: 40; background: var(--paper);
+    position: sticky; top: var(--bar-h, 0px); z-index: 40; background: var(--paper);
     display: flex; align-items: center; gap: 12px;
     border-bottom: 1px solid var(--rule-strong); padding: 8px 0; margin: 12px 0 0;
   }
@@ -44,6 +44,10 @@ const { id = "top", label, sub = "", links = [] } = Astro.props;
   @media (max-width: 560px) {
     .cbar-nm { display: none; }
   }
+  /* At desktop width a page with the left rail (BaseLayout rail) shows that instead. */
+  @media (min-width: 1100px) {
+    :global(body.hasRail) .cbar { display: none; }
+  }
 </style>
 
 <script is:inline>
@@ -53,7 +57,43 @@ const { id = "top", label, sub = "", links = [] } = Astro.props;
     // self-pruning below saw a fully parsed page, run here it found no targets and removed
     // every tab (the live defect of 2026-07-31: the bar shipped as an empty shell). Defer the
     // whole routine to DOMContentLoaded so it sees the page the way it used to.
+    // The left rail (desktop width, company pages): every section that actually rendered, grouped
+    // by act, built from the DOM so a page that adds, drops or reorders sections needs no list
+    // kept in step here. A section names itself with data-label, else its first heading.
+    const buildRail = () => {
+      const rail = document.getElementById("railCol");
+      if (!rail || rail.children.length) return;
+      const items = [];
+      document.querySelectorAll(".actGroup").forEach((act) => {
+        const t = act.querySelector(".actTitle");
+        const secs = Array.from(act.querySelectorAll(":scope > .sec")).filter((el) => el.id && el.children.length && el.offsetHeight > 0);
+        if (!secs.length) return;
+        const a = document.createElement("a");
+        a.className = "railAct"; a.href = "#" + act.id; a.textContent = t ? t.textContent.trim() : act.id;
+        rail.appendChild(a);
+        secs.forEach((el) => {
+          const h = el.querySelector(".secTitle, h2, h3, h4");
+          const label = (el.dataset.label || (h ? h.textContent : "") || "").trim().replace(/\s+/g, " ");
+          if (!label) return;
+          const l = document.createElement("a");
+          l.className = "railSec"; l.href = "#" + el.id; l.textContent = label.length > 34 ? label.slice(0, 32).trimEnd() + "…" : label;
+          rail.appendChild(l); items.push([el, l]);
+        });
+      });
+      if (!("IntersectionObserver" in window) || !items.length) return;
+      const map = new Map(items); let on = null;
+      const spy = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (!e.isIntersecting) return;
+          const l = map.get(e.target); if (!l || l === on) return;
+          if (on) on.classList.remove("active");
+          l.classList.add("active"); on = l;
+        });
+      }, { rootMargin: "-12% 0px -78% 0px", threshold: 0 });
+      items.forEach(([el]) => spy.observe(el));
+    };
     const init = () => {
+    buildRail();
     const bar = document.querySelector(".cbar");
     if (!bar) return;
     const nav = bar.querySelector(".secnav");

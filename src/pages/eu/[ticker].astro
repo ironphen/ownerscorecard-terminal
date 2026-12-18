@@ -12,6 +12,8 @@ import OwnerEarningsBridge from "../../components/OwnerEarningsBridge.astro";
 import Scorecard from "../../components/Scorecard.astro";
 import Capital from "../../components/Capital.astro";
 import Valuation from "../../components/Valuation.astro";
+import PriceBar from "../../components/PriceBar.astro";
+import { currencySymbol as pbSymbol } from "../../lib/fundamentals.mjs";
 import CompareLink from "../../components/CompareLink.astro";
 import ActHeader from "../../components/ActHeader.astro";
 import Segments from "../../components/Segments.astro";
@@ -89,7 +91,7 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
 
 ---
 
-<BaseLayout title={`${ticker} ${name}, Owner Scorecard (Europe)`} description={pageDescription} jsonLd={pageJsonLd}>
+<BaseLayout title={`${ticker} ${name}, Owner Scorecard (Europe)`} description={pageDescription} jsonLd={pageJsonLd} wide={!!fund} rail={!!fund}>
   {/* 2026-07-26 (UX audit): the back link now opens the catalog on the pool the reader came from,
       as the US and Japanese pages do. */}
   <p class="back"><a href="/catalog#europe">← European catalog</a></p>
@@ -156,6 +158,8 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
   ) : (
     <p>Not found.</p>
   )}
+
+  {fund ? <PriceBar ticker={ticker} symbol={pbSymbol(fund.currency || "EUR")} /> : null}
 
   <style>
     .back { margin: 0 0 10px; font-size: 13px; }

@@ -1,0 +1,131 @@
+---
+// Site-wide reader conveniences, included once in the base layout:
+//  - the compare tray: companies picked with any [data-compare-add] button, kept on the reader's
+//    own device (localStorage), opening /compare with them filled in (compare's own ?c= format);
+//  - the keyboard: 1–4 acts, j/k sections, p price, c compare, ? this list.
+// No data leaves the device; with scripts off, nothing here renders and nothing is lost.
+---
+
+<div class="ctray" id="compareTray" hidden>
+  <span class="ctChips" id="ctChips"></span>
+  <a class="ctGo" id="ctGo" href="/compare">Compare</a>
+</div>
+
+<div class="keys" id="keysHelp" hidden role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="keysBack" data-keys-close></div>
+  <div class="keysBox">
+    <table>
+      <tbody>
+        <tr><td><kbd>/</kbd></td><td>Search companies, sections, commands</td></tr>
+        <tr class="coOnly"><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Jump to an act</td></tr>
+        <tr class="coOnly"><td><kbd>j</kbd> <kbd>k</kbd></td><td>Next, previous section</td></tr>
+        <tr class="coOnly"><td><kbd>p</kbd></td><td>Price</td></tr>
+        <tr class="coOnly"><td><kbd>c</kbd></td><td>Add to compare</td></tr>
+        <tr><td><kbd>t</kbd></td><td>Top of page</td></tr>
+        <tr><td><kbd>?</kbd></td><td>This list</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<style>
+  .ctray {
+    position: fixed; right: 16px; bottom: 16px; z-index: 55; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    max-width: calc(100vw - 32px); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 8px;
+    padding: 6px 8px; box-shadow: 0 8px 24px var(--shadow); font-size: 13px;
+  }
+  :global(body.hasPriceBar) .ctray { bottom: 64px; }
+  .ctChips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .ctChips :global(button) {
+    font: 600 12.5px var(--sans); color: var(--ink); background: var(--surface-2); border: 1px solid var(--rule);
+    border-radius: 4px; padding: 4px 8px; cursor: pointer; min-height: 28px;
+  }
+  .ctChips :global(button:hover) { border-color: var(--bad); color: var(--bad); }
+  .ctGo { font-weight: 600; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 4px; white-space: nowrap; }
+  .ctGo:hover { background: var(--accent-tint); text-decoration: none; }
+  .ctGo[aria-disabled="true"] { color: var(--muted); border-color: var(--rule-strong); pointer-events: none; }
+  .keys { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+  .keysBack { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); }
+  .keysBox { position: relative; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 10px; padding: 14px 18px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4); font-size: 14px; }
+  .keysBox td { padding: 5px 14px 5px 0; color: var(--ink-dim); }
+  .keysBox kbd { font: 600 12px var(--sans); border: 1px solid var(--rule-strong); border-radius: 3px; padding: 1px 6px; color: var(--ink); background: var(--paper); }
+  @media print { .ctray, .keys { display: none !important; } }
+</style>
+
+<script is:inline>
+  (function () {
+    var KEY = "osc-compare", MAX = 4;
+    var tray = document.getElementById("compareTray"), chips = document.getElementById("ctChips"), go = document.getElementById("ctGo");
+    function load() { try { var v = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(v) ? v.filter(function (x) { return x && x.k; }).slice(0, MAX) : []; } catch (e) { return []; } }
+    function save(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
+    var picks = load();
+    var onCompare = /^\/compare\/?$/.test(location.pathname);
+    function paint() {
+      if (!tray) return;
+      tray.hidden = !picks.length || onCompare;
+      chips.textContent = "";
+      picks.forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = (p.l || p.k) + " ×"; b.setAttribute("aria-label", "Remove " + (p.l || p.k) + " from compare");
+        b.addEventListener("click", function () { picks = picks.filter(function (x) { return x.k !== p.k; }); save(picks); paint(); });
+        chips.appendChild(b);
+      });
+      go.textContent = picks.length >= 2 ? "Compare " + picks.length + " →" : "Add one more";
+      go.setAttribute("aria-disabled", picks.length >= 2 ? "false" : "true");
+      go.href = "/compare?c=" + picks.map(function (p) { return encodeURIComponent(p.k); }).join(",");
+      document.querySelectorAll("[data-compare-add]").forEach(function (b) {
+        var on = picks.some(function (p) { return p.k === b.dataset.compareAdd; });
+        b.classList.toggle("is-on", on);
+        b.textContent = on ? "In compare" : "+ Compare";
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    function toggle(k, l) {
+      if (picks.some(function (p) { return p.k === k; })) picks = picks.filter(function (p) { return p.k !== k; });
+      else { if (picks.length >= MAX) picks.shift(); picks.push({ k: k, l: l }); }
+      save(picks); paint();
+    }
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-compare-add]");
+      if (b) toggle(b.dataset.compareAdd, b.dataset.compareLabel || b.dataset.compareAdd);
+    });
+    window.addEventListener("storage", function (e) { if (e.key === KEY) { picks = load(); paint(); } });
+    paint();
+
+    // ---- keyboard ----
+    var help = document.getElementById("keysHelp");
+    function typing() {
+      var a = document.activeElement, tag = ((a || {}).tagName || "").toLowerCase();
+      return tag === "input" || tag === "textarea" || tag === "select" || (a && a.isContentEditable);
+    }
+    function secs() { return Array.prototype.filter.call(document.querySelectorAll(".actGroup > .sec"), function (el) { return el.children.length && el.offsetHeight > 0; }); }
+    function step(dir) {
+      var list = secs(); if (!list.length) return;
+      var line = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-h")) || 0) + 70;
+      var cur = -1;
+      for (var i = 0; i < list.length; i++) if (list[i].getBoundingClientRect().top <= line) cur = i;
+      var next = Math.max(0, Math.min(list.length - 1, cur + dir));
+      if (dir < 0 && cur >= 0 && list[cur].getBoundingClientRect().top < line - 80) next = cur;   // k first returns to this section's top
+      list[next].scrollIntoView({ block: "start" });
+    }
+    if (help) help.addEventListener("click", function (e) { if (e.target.closest("[data-keys-close]")) help.hidden = true; });
+    document.addEventListener("keydown", function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (help && !help.hidden) { if (e.key === "Escape" || e.key === "?") { help.hidden = true; e.preventDefault(); } return; }
+      if (typing() || document.body.classList.contains("ssOpen")) return;
+      var acts = document.querySelectorAll(".actGroup");
+      if (e.key === "?") {
+        if (!help) return;
+        help.querySelectorAll(".coOnly").forEach(function (r) { r.hidden = !acts.length; });
+        help.hidden = false; e.preventDefault(); return;
+      }
+      if (e.key === "t") { window.scrollTo(0, 0); return; }
+      if (!acts.length) return;
+      if (e.key >= "1" && e.key <= "9") { var a = acts[+e.key - 1]; if (a) { a.scrollIntoView({ block: "start" }); e.preventDefault(); } return; }
+      if (e.key === "j") { step(1); return; }
+      if (e.key === "k") { step(-1); return; }
+      if (e.key === "p") { var px = document.getElementById("pbPx"); if (px && px.offsetParent !== null) { px.focus(); px.select(); e.preventDefault(); } return; }
+      if (e.key === "c") { var b = document.querySelector("[data-compare-add]"); if (b) b.click(); return; }
+    });
+  })();
+</script>

@@ -181,6 +181,9 @@ const reitRead = (() => {
 const mcMlr = fk === "managedCare"
   ? mlrTrendTie(company, language?.companies?.[company.ticker]?.mlrTrend || null)
   : null;
+// Colour marks a flag, not a verdict: a figure is tinted only when its read is a caution or
+// a miss; a favourable read stays in ink, and the read's wording is never tinted.
+const flagColor = (t) => (t === "warn" || t === "bad" ? TONE_COLOR[t] : "var(--ink)");
 const toneWord = (t) => (t === "favorable" ? "favorable" : "unfavorable");
 const ckTrim = (s) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > 260 ? s.slice(0, 260).replace(/\s+\S*$/, "") + "…" : s; };
 const graham = company.market !== "JP" && !isFin ? grahamTests(company) : null;
@@ -330,9 +333,9 @@ const enrich = (sec) => ({
           <li>
             <div class="row">
               <span class="title">{c.concept ? <Term id={c.concept}>{c.title}</Term> : c.href ? <a href={c.href}>{c.title}</a> : c.title}</span>
-              <span class="value" style={`color:${TONE_COLOR[c.tone]}`}>{c.value}</span>
+              <span class="value" style={`color:${flagColor(c.tone)}`}>{c.value}</span>
             </div>
-            <div class="label" style={`color:${TONE_COLOR[c.tone]}`}>{c.label}</div>
+            <div class="label">{c.label}</div>
             {c.formula ? <div class="formula">{c.formula}</div> : null}
             {c.peer ? <div class="peer">{c.peer}</div> : null}
             {c.lang ? <p class="langTie" style={`border-color:${TONE_COLOR[c.langTone]}`}><span class="langMark" style={`color:${TONE_COLOR[c.langTone]}`}>In the filing’s words</span> {c.lang}</p> : null}
@@ -416,7 +419,7 @@ const enrich = (sec) => ({
                 <span class="devCheck">✓ {c.dev.check === "dollar" ? (c.dev.gapPct >= 0.5 ? `the narrated ${c.dev.narrated} sits ${c.dev.gapPct.toFixed(1)}% from the filed figure` : `the narrated ${c.dev.narrated} ties the filed figure`) : "direction matches the filed record"} · the words are the company’s</span>
               </div>
             )) : null}
-            {c.note ? <details class="why"><summary>What this means</summary><p class="note">{c.note}</p></details> : null}
+            {c.note ? <details class="why"><summary>Note</summary><p class="note">{c.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -451,7 +454,7 @@ const enrich = (sec) => ({
               <span class="gbadge" style={`color:${TONE_COLOR[GTONE[t.status]]}; border-color:${TONE_COLOR[GTONE[t.status]]}`}>{GLABEL[t.status]}</span>
             </div>
             <div class="gcrit">{t.criterion} · <b>{t.value}</b></div>
-            {t.note ? <details class="why"><summary>What this means</summary><p class="factNote">{t.note}</p></details> : null}
+            {t.note ? <details class="why"><summary>Note</summary><p class="factNote">{t.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -467,10 +470,10 @@ const enrich = (sec) => ({
           <li>
             <div class="factRow">
               <span class="factLabel">{ft.label}</span>
-              <span class="factValue" style={`color:${TONE_COLOR[ft.tone]}`}>{ft.value}</span>
+              <span class="factValue" style={`color:${flagColor(ft.tone)}`}>{ft.value}</span>
             </div>
             {ft.lang ? <p class="langTie" style={`border-color:${TONE_COLOR[ft.langTone]}`}><span class="langMark" style={`color:${TONE_COLOR[ft.langTone]}`}>In the filing’s words</span> {ft.lang}</p> : null}
-            {ft.note ? <details class="why"><summary>What this means</summary><p class="factNote">{ft.note}</p></details> : null}
+            {ft.note ? <details class="why"><summary>Note</summary><p class="factNote">{ft.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -537,7 +540,7 @@ const enrich = (sec) => ({
   .why[open] > summary { margin-bottom: 3px; }
   .why > .note, .why > .factNote { margin-top: 0; }
 
-  .durNote { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 6px; }
+  .durNote { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 6px; }
   .report { list-style: none; padding: 0; margin: 0; }
   .report li { padding: 11px 0; border-bottom: 1px solid var(--rule); }
   .factRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -575,7 +578,7 @@ const enrich = (sec) => ({
   .gcrit { font-size: 13px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
   .gcrit b { color: var(--ink); font-weight: 700; }
 
-  .foot { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 11px; }
+  .foot { font-family: var(--sans); font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 11px; }
 
   /* On a phone a long descriptive value (a margin trajectory like "28% (FY2016) → 32%
      (FY2025)") can't sit beside its label without pushing the page wide, so the row wraps and

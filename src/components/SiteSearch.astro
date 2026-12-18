@@ -21,7 +21,7 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
       <input
         id="ssInput"
         type="search"
-        placeholder="Search every company by name or ticker…"
+        placeholder="Company, ticker, section or command…"
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
@@ -39,7 +39,7 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
       <p class="ssMsg" id="ssEmpty" hidden>No company matches that. Try a ticker, or part of a name.</p>
       <p class="ssMsg" id="ssLoading" hidden>Loading the index…</p>
       <p class="ssHint" id="ssHint">
-        Search all companies: <b>United States</b>, <b>Japan</b>, <b>Europe</b>, and <b>ADRs</b>.
+        <b>ko</b> company · <b>ko debt</b> section · <b>compare ko pep</b> · <b>wire</b> page
         <span class="ssKeys"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↵</kbd> open · <kbd>esc</kbd> close</span>
       </p>
     </div>
@@ -89,7 +89,7 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
   .ssResults :global(.resTicker) { font-family: var(--sans); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 11.5px; letter-spacing: 0.03em; color: var(--muted); flex: 0 0 auto; }
   .ssResults :global(.resPlace) { font-size: 10.5px; letter-spacing: 0.02em; color: var(--tag-ink); background: var(--tag-bg); border-radius: 3px; padding: 2px 7px; white-space: nowrap; flex: 0 0 auto; }
 
-  .ssMsg { font-family: var(--serif); font-style: italic; color: var(--muted); margin: 0; padding: 22px 16px; }
+  .ssMsg { font-family: var(--sans); color: var(--muted); margin: 0; padding: 22px 16px; }
   .ssHint { font-size: 12px; color: var(--muted); margin: 0; padding: 12px 16px; border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; align-items: center; }
   .ssHint b { color: var(--ink-dim); font-weight: 600; }
   .ssKeys { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); white-space: nowrap; }
@@ -206,6 +206,54 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
       return out;
     }
 
+    // ---- beyond companies: commands and sections ----
+    // Pages and settings by name; "compare KO PEP" opens the head-to-head; and a company term
+    // followed by a section word ("ko debt") offers that section of the company's page. Section
+    // anchors are the US/ADR company page's ids; a page without that section opens at its top.
+    const PAGES = [
+      ["Companies A\u2013Z", "/catalog", "catalog companies"], ["Groupings", "/groupings", "groupings industries"],
+      ["Manual", "/manual", "manual"], ["Almanac", "/almanac", "almanac"], ["Compare", "/compare", "compare"],
+      ["Wire", "/wire", "wire filings"], ["Account", "/account", "account following"], ["Principles", "/concepts", "principles concepts terms glossary"], ["My statement", "/owner", "statement holdings owner"],
+    ];
+    const SECTIONS = [
+      ["Ten-year record", "sec-record", "record ten year history revenue income"], ["Segments", "sec-mix", "segments mix"],
+      ["Business", "sec-business", "business"], ["Capital allocation", "sec-capalloc", "capital allocation buybacks dividends"],
+      ["Owner earnings", "sec-bridge", "owner earnings bridge"], ["Scorecard", "sec-scorecard", "scorecard quality roic returns"],
+      ["Current position", "sec-current", "current position liquidity working"], ["Debt maturity", "sec-debt", "debt maturity"],
+      ["Leases", "sec-leases", "leases"], ["Acquisitions", "sec-acq", "acquisitions goodwill"], ["Pay", "sec-pay", "pay compensation"],
+      ["Peers", "sec-peers", "peers"], ["Price", "sec-price", "price valuation dcf"],
+    ];
+    const cmd = (name, tag, place, href, run) => ({ name, ticker: tag, place, href, run, cmd: true });
+    function extras(term, companies) {
+      const t = term.trim().toLowerCase();
+      const out = { before: [], after: [] };
+      if (!t) return out;
+      const cm = t.match(/^(?:compare|cmp|vs)\s+(.+)$/);
+      if (cm) {
+        const tk = cm[1].split(/[\s,]+/).filter(Boolean).slice(0, 4).map((x) => x.toUpperCase());
+        if (tk.length) out.before.push(cmd("Compare " + tk.join(", "), "\u21c4", "Command", "/compare?c=" + tk.map(encodeURIComponent).join(",")));
+      }
+      if (t.length >= 2) {
+        PAGES.forEach((p) => { if (p[2].split(" ").some((w) => w.indexOf(t) === 0)) out.after.push(cmd(p[0], "\u2192", "Page", p[1])); });
+        if ("theme".indexOf(t) === 0 || "dark".indexOf(t) === 0 || "light".indexOf(t) === 0) out.after.push(cmd("Switch theme", "\u25d0", "Command", null, () => { const b = document.getElementById("themeToggle"); if (b) b.click(); }));
+        if ("compact".indexOf(t) === 0 || "density".indexOf(t) === 0) out.after.push(cmd("Switch density", "\u2261", "Command", null, () => { const b = document.getElementById("densToggle"); if (b) b.click(); }));
+      }
+      // "<company> <section word>": sections of the best company match for the leading words.
+      const parts = t.split(/\s+/);
+      if (parts.length >= 2 && !cm) {
+        const last = parts[parts.length - 1];
+        const lead = rank(parts.slice(0, -1).join(" "))[0];
+        if (lead && lead.it.pool !== 2 && lead.it.pool !== 3) {
+          SECTIONS.forEach((s) => { if (s[2].split(" ").some((w) => w.indexOf(last) === 0)) out.before.push(cmd(lead.it.name + " \u00b7 " + s[0], lead.it.ticker, "Section", lead.it.href + "#" + s[1])); });
+        }
+      }
+      // On a company page, its own sections by name.
+      if (t.length >= 2 && document.querySelector(".actGroup")) {
+        SECTIONS.forEach((s) => { if (document.getElementById(s[1]) && s[2].split(" ").some((w) => w.indexOf(t) === 0)) out.after.push(cmd(s[0], "#", "On this page", "#" + s[1])); });
+      }
+      return out;
+    }
+
     function setActive(i) {
       const items = list.children;
       if (active >= 0 && items[active]) { items[active].classList.remove("is-active"); items[active].setAttribute("aria-selected", "false"); }
@@ -222,20 +270,21 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
 
     function render(term) {
       const matches = rank(term);
-      shown = matches.slice(0, MAX).map((m) => m.it);
+      const ex = extras(term, matches);
+      shown = ex.before.concat(matches.slice(0, MAX).map((m) => m.it), ex.after);
       list.textContent = "";
       active = -1;
       input.removeAttribute("aria-activedescendant");
       if (hintEl) hintEl.hidden = true;
 
-      if (!matches.length) {
+      if (!shown.length) {
         countEl.hidden = true;
         emptyEl.hidden = loadState !== 2;   // while still loading, don't claim "no match"
         input.setAttribute("aria-expanded", String(loadState === 2));
         return;
       }
       emptyEl.hidden = true;
-      countEl.hidden = false;
+      countEl.hidden = !matches.length;
       countEl.textContent = matches.length > MAX
         ? ("Showing " + MAX + " of " + matches.length.toLocaleString() + "; keep typing to narrow")
         : (matches.length + (matches.length === 1 ? " match" : " matches"));
@@ -248,7 +297,9 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
         li.setAttribute("aria-selected", "false");
         const a = document.createElement("a");
         a.className = "resLink";
-        a.href = it.href;
+        a.href = it.href || "#";
+        if (it.run) a.addEventListener("click", (e) => { e.preventDefault(); go(it); });
+        else if (it.href && it.href.charAt(0) === "#") a.addEventListener("click", () => close());
         a.tabIndex = -1;
         const n = document.createElement("span"); n.className = "resName"; n.textContent = it.name || it.ticker;
         const t = document.createElement("span"); t.className = "resTicker"; t.textContent = it.ticker;
@@ -275,7 +326,13 @@ import { SEARCH_ALIASES } from "../lib/searchAliases.mjs";
       render(term);
     }
 
-    function go(it) { if (it && it.href) window.location.href = it.href; }
+    function go(it) {
+      if (!it) return;
+      if (it.run) { close(); it.run(); return; }
+      if (!it.href) return;
+      if (it.href.charAt(0) === "#") { close(); location.hash = it.href; return; }
+      window.location.href = it.href;
+    }
 
     function open() {
       if (!root.hidden) return;

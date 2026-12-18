@@ -463,7 +463,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <DeliveredGrowth cagr={ffoGrowthRaw} series={ffoWin} label="FFO / share, delivered" range={ffoRange} />
         </div>
         <p class="dialsNote">The justified multiple is 1 ÷ (required return − growth), a perpetuity on FFO. At an 8% required return and 3% growth, a REIT is worth about 20× FFO. </p>
-        <p class="lede" id="ledeR">Enter a price above to run it.</p>
+        <p class="lede" id="ledeR"></p>
         <div class="compare">
           <div class="cmp"><span class="cl">Price / FFO</span><span class="cv hot" id="pffo">—</span></div>
           <div class="cmp"><span class="cl">Justified by growth</span><span class="cv" id="justpffo">—</span></div>
@@ -488,7 +488,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <DeliveredGrowth cagr={tbvGrowthRaw} series={tbvWin} label="Tangible book / share, delivered" range={tbvRange} />
           <p class="dialsNote">The justified multiple is (return on tangible equity − growth) ÷ (cost of equity − growth). {isInsurer ? "An" : "A"} {finKind} earning exactly its cost of equity is worth about one times tangible book; the premium above that prices each point of durable excess return. A higher cost of equity lowers the justified multiple for {isInsurer ? "an" : "a"} {finKind}.</p>
         </div>
-        <p class="lede" id="ledeB">Enter a price above to run it.</p>
+        <p class="lede" id="ledeB"></p>
         <div class="compare">
           <div class="cmp"><span class="cl">Price / tangible book</span><span class="cv hot" id="ptbv">—</span></div>
           <div class="cmp"><span class="cl">Justified by the return</span><span class="cv" id="justptbv">—</span></div>
@@ -536,7 +536,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <DeliveredGrowth cagr={gRevRaw} series={revWin} label="Revenue, delivered" range={revRange} />
           <label>Mature owner-earnings margin <output id="mmOutN">15%</output><input id="mmN" type="range" min="3" max="40" step="1" value="15" /></label>
         </div>
-        <p class="lede" id="ledeN">Enter a price to run it.</p>
+        <p class="lede" id="ledeN"></p>
         <div class="compare">
           <div class="cmp"><span class="cl">Owner earnings it must reach</span><span class="cv hot" id="reqOE">—</span></div>
           <div class="cmp"><span class="cl">Margin the price demands</span><span class="cv hot" id="reqM">—</span></div>
@@ -550,10 +550,6 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
     )
   ) : (
     <div id="valBox" data-oe={ownerEarnings} data-oe3={oeNormalized ?? ""} data-oemaint={ownerEarningsMaint ?? ""} data-oemaint3={oe3Maint ?? ""} data-sbc={sbcLatest ?? ""} data-gdeliv-total={famTotal.gCmp ?? ""} data-gdeliv-maint={famMaint.gCmp ?? ""} data-netdebt={netDebt} data-balanceok={balanceOk ? "1" : "0"} data-shares={shares} data-haveshares={haveShares ? "1" : "0"} data-name={name} data-ticker={co.ticker} data-eps3={eps3 ?? ""} data-bvps={bvps ?? ""} data-rev={rev ?? ""} data-grev={gRevRaw ?? ""} data-ni={niNow ?? ""} data-sym={sym} data-bonddefault={bondDefault ?? ""} data-bondname={bondName} data-bondasof={bondAsOf ?? ""} data-oewins-total={famTotal.wins ? JSON.stringify(famTotal.wins) : ""} data-oewins-maint={famMaint.wins ? JSON.stringify(famMaint.wins) : ""}>
-      <p class="intro">
-        Type today's close and see the
-        owner-earnings growth you'd have to believe to justify it, beside what {name} has delivered.
-      </p>
 
       {/* The banner states WHY the base opens normalized, and the reason must match the record:
           a build-out (negative latest on total capex), a trough (negative latest), or a PEAK
@@ -625,7 +621,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
         <p class="dialsNote" id="rDecomp">{bondDefault != null ? <>{rRest.toFixed(1)}% = the {bondDefault}% {bondName}{bondAsOf ? ` (${bondAsOf})` : ""}{rRest >= bondDefault ? ` + ${(rRest - bondDefault).toFixed(2)} points of equity premium` : ` − ${(bondDefault - rRest).toFixed(2)} points below the bond`}. The rate you require is yours to set.</> : <>The required return is anchored to the long government-bond yield, plus the premium you demand for risk.</>}</p>
       </div>
 
-      <p class="lede" id="lede">Enter a price above to run it.</p>
+      <p class="lede" id="lede"></p>
       <p class="gatenote baseRates" id="baseRates" hidden></p>
       <NotebookCapture ticker={co.ticker} mode="main" bondDefault={bondDefault} bondName={bondName} bondAsOf={bondAsOf} fy={co.fy} periodEnd={co.periodEnd} form={co.form} />
 
@@ -717,8 +713,8 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
   .head h2 { margin: 0; }
   .tag { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); flex: 0 0 auto; }
 
-  .note { font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--ink-dim); margin: 12px 0 0; line-height: 1.5; max-width: 66ch; }
-  .intro { font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--muted); margin: 12px 0 0; line-height: 1.55; max-width: 68ch; }
+  .note { font-family: var(--sans); font-size: 14px; color: var(--ink-dim); margin: 12px 0 0; line-height: 1.5; max-width: 66ch; }
+  .intro { font-family: var(--sans); font-size: 14px; color: var(--muted); margin: 12px 0 0; line-height: 1.55; max-width: 68ch; }
   .basenote { font-family: var(--serif); font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); background: var(--accent-tint); border-left: 2px solid var(--accent); padding: 9px 13px; margin: 12px 0 0; max-width: 72ch; }
   /* Graham's through-cycle read, folded in from the former earnings-power section: where this year
      sits against its own median margin, set quietly above the Normalize toggle it explains. */
@@ -738,7 +734,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
   .shRow { margin-top: 10px; }
   .shRow input { width: 110px; }
   .shRow .unit { font-size: 13px; color: var(--muted); }
-  .shWhy { flex-basis: 100%; font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); line-height: 1.5; margin-top: 3px; max-width: 70ch; }
+  .shWhy { flex-basis: 100%; font-family: var(--sans); font-size: 12.5px; color: var(--muted); line-height: 1.5; margin-top: 3px; max-width: 70ch; }
 
   .lede { font-family: var(--serif); font-size: clamp(16px, 2.3vw, 18.5px); line-height: 1.5; margin: 14px 0 0; max-width: 66ch; min-height: 1.5em; }
   .lede b { font-weight: 600; }
@@ -772,7 +768,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
   .dials label { display: flex; align-items: center; gap: 10px; margin: 9px 0 0; font-size: 13.5px; color: var(--ink-dim); }
   .dials output { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 44px; color: var(--ink); }
   .dials input[type="range"] { flex: 1 1 auto; max-width: 320px; accent-color: var(--accent); }
-  .dialsNote { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 10px 0 0; line-height: 1.5; max-width: 70ch; }
+  .dialsNote { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 10px 0 0; line-height: 1.5; max-width: 70ch; }
 
   /* The operating picture behind a price: implied market cap and the multiples it is, the owner
      earnings it must reach, and — at a margin you set — the revenue that demands. */
@@ -806,13 +802,13 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
   .ladder[hidden] { display: none; }
   .sensTbl tr.marker th, .sensTbl tr.marker td { color: var(--ink); font-style: italic; border-top: 2px solid var(--rule-strong); border-bottom: 2px solid var(--rule-strong); }
   .sensLoc { font-family: var(--serif); font-size: 13px; color: var(--ink-dim); margin: 9px 0 0; line-height: 1.5; max-width: 72ch; }
-  .sensNote { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 9px 0 0; line-height: 1.5; max-width: 72ch; }
+  .sensNote { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 9px 0 0; line-height: 1.5; max-width: 72ch; }
 
-  .gatenote { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; max-width: 70ch; }
+  .gatenote { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; max-width: 70ch; }
 
   /* The price memory's dated line, under the price row: the reader's own saved price named
      with its day — staleness stated, never worn as currency. Quiet, like .gatenote/.bondAsOf. */
-  .pxMem { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; max-width: 70ch; }
+  .pxMem { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; max-width: 70ch; }
   .pxMem[hidden] { display: none; }
 
   /* Graham's bond yardstick: the owner-earnings yield against the bond the reader could hold instead. */
@@ -827,7 +823,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
   .bondLede { font-family: var(--serif); font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); margin: 8px 0 0; max-width: 78ch; }
   .bondCmp { margin-top: 12px; }
 
-  .foot { font-family: var(--serif); font-style: italic; font-size: 12.5px; color: var(--muted); margin: 14px 0 0; line-height: 1.5; max-width: 70ch; }
+  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 14px 0 0; line-height: 1.5; max-width: 70ch; }
 
   /* On a phone the price input wraps under its label rather than overflowing, and each dial's
      slider takes the full width below its label instead of being squeezed beside a long one. */
@@ -1051,7 +1047,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
 
       const price = parseFloat(px.value);
       if (!(price > 0)) {
-        lede.textContent = "Enter a price above to run it."; impG.textContent = "—"; oeY.textContent = "—";
+        lede.textContent = ""; impG.textContent = "—"; oeY.textContent = "—";
         if (ops) ops.hidden = true;
         if (cushionLine) cushionLine.hidden = true;
         if (sensLoc) sensLoc.hidden = true;
@@ -1283,7 +1279,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       // the margin the price demands against the margin the reader credits — a relationship, not
       // a published worth (see docs/valuation-doctrine-review.md).
       const price = parseFloat(px.value);
-      if (!(price > 0)) { lede.textContent = "Enter a price to run it."; reqOE.textContent = "—"; reqM.textContent = "—"; setURL(""); return; }
+      if (!(price > 0)) { lede.textContent = ""; reqOE.textContent = "—"; reqM.textContent = "—"; setURL(""); return; }
       const mc = price * SH;
       const valN = mc * Math.pow(1 + rr, N);  // equity value it must reach in year N to return rr
       const requiredOE = valN / M;
@@ -1340,7 +1336,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       const justified = justifiedBookMultiple(ROTCE, c, g);
       just.textContent = justified != null ? justified.toFixed(1) + "×" : "—";
       const price = parseFloat(px.value);
-      if (!(price > 0)) { lede.textContent = "Enter a price above to run it."; [ptbv, pbB, eyB, peB].forEach((e) => (e.textContent = "—")); const gg0 = document.getElementById("ggateBank"); if (gg0) { gg0.textContent = "—"; gg0.style.color = ""; } setURL(""); return; }
+      if (!(price > 0)) { lede.textContent = ""; [ptbv, pbB, eyB, peB].forEach((e) => (e.textContent = "—")); const gg0 = document.getElementById("ggateBank"); if (gg0) { gg0.textContent = "—"; gg0.style.color = ""; } setURL(""); return; }
       const ptb = price / TBVPS;
       ptbv.textContent = ptb.toFixed(2) + "×";
       pbB.textContent = (price / BVPS).toFixed(2) + "×";
@@ -1396,7 +1392,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       const justified = gordonMultiple(rr, gg);
       just.textContent = justified != null ? justified.toFixed(1) + "×" : "—";
       const price = parseFloat(px.value);
-      if (!(price > 0)) { lede.textContent = "Enter a price above to run it."; [pffo, dyR].forEach((e) => (e.textContent = "—")); setURL(""); return; }
+      if (!(price > 0)) { lede.textContent = ""; [pffo, dyR].forEach((e) => (e.textContent = "—")); setURL(""); return; }
       const pf = price / FFOPS;
       pffo.textContent = pf.toFixed(1) + "×";
       const dy = DPS > 0 ? DPS / price : null;

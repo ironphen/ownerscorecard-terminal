@@ -1,0 +1,48 @@
+---
+// The ten-year rows under the vital signs: the filed lines a reader checks first, as bars, with
+// the latest figure and the change across the span on file. See lib/tearSheet.mjs.
+import { tearSheetRows } from "../lib/tearSheet.mjs";
+const { company } = Astro.props;
+const { years, rows } = tearSheetRows(company);
+const pct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}%`;
+---
+
+{rows.length ? (
+  <div class="tsheet" aria-label="Ten-year lines">
+    {rows.map((r) => (
+      <div class="tsRow">
+        <span class="tsLbl">{r.label}</span>
+        <span class="tsBars" role="img" aria-label={`${r.label}, FY${years[0]} to FY${years[years.length - 1]}`}>
+          {r.bars.map((b, i) => <i class:list={[b.neg && "neg", b.none && "none"]} style={`height:${b.h}%`} title={`FY${years[i]}`}></i>)}
+        </span>
+        <span class="tsVal">{r.last}</span>
+        <span class="tsChg">{r.change != null ? `${pct(r.change)} · ${r.span}y` : ""}</span>
+      </div>
+    ))}
+    <div class="tsRow tsAxis" aria-hidden="true">
+      <span></span>
+      <span class="tsYears"><span>{years[0]}</span><span>{years[years.length - 1]}</span></span>
+      <span></span><span></span>
+    </div>
+  </div>
+) : null}
+
+<style>
+  .tsheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); column-gap: 36px; margin: 14px 0 0; border-top: 1px solid var(--rule); }
+  .tsRow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 72px 76px; gap: 10px; align-items: end; padding: 5px 0; border-bottom: 1px solid var(--rule-soft); font-size: 13px; }
+  .tsLbl { color: var(--ink-dim); line-height: 1.25; }
+  .tsBars { display: flex; align-items: flex-end; gap: 2px; height: 26px; }
+  .tsBars i { flex: 1 1 0; background: var(--viz-6); border-radius: 1px 1px 0 0; min-height: 1px; }
+  .tsBars i:last-child { background: var(--accent); }
+  .tsBars i.neg { background: var(--bad); opacity: 0.75; }
+  .tsBars i.none { background: transparent; border-bottom: 1px dotted var(--faint); }
+  .tsVal { text-align: right; font-weight: 600; color: var(--ink); }
+  .tsChg { text-align: right; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tsAxis { border-bottom: 0; padding-top: 2px; }
+  .tsYears { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
+  @media (max-width: 520px) {
+    .tsRow { grid-template-columns: 104px minmax(0, 1fr) 62px; }
+    .tsChg { display: none; }
+  }
+  @media print { .tsBars i { background: #5b616c; } }
+</style>

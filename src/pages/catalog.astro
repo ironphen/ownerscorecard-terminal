@@ -48,7 +48,6 @@ const totalLabel = (rows.length + jpCount + adrCount + euCount).toLocaleString("
       names (.ent, .toolbar, .azbar…) under their own scoped styles, and a .catalogPage ancestor
       would let this page's global rules reach in and fight them. */}
   <div class="catalogPage">
-  <p class="backRow"><a href="/" class="back">← Back to search</a></p>
 
   <div class="poolTabs" role="tablist" aria-label="Choose a market">
     <button class="poolTab" data-pool="us" role="tab" aria-selected="true" id="tab-us">United States<span class="ct">{rows.length}</span></button>
@@ -61,17 +60,9 @@ const totalLabel = (rows.length + jpCount + adrCount + euCount).toLocaleString("
     <div class="bandHead">
       <h2>The Catalog</h2>
       <span class="headLinks">
-        <a class="all" href="/manual">The Manual →</a>
-        <a class="all" href="/groupings">The groupings →</a>
-        <a class="all" href="/concepts">Principles →</a>
-        <a class="all" href="/concepts#vocabulary">What the terms mean →</a>
+        <a class="all" href="/concepts#vocabulary">Terms →</a>
       </span>
     </div>
-    <p class="method">
-      Asked how he would find ideas starting over with little money, Buffett said he would open the
-      Moody's manuals and start with the A's, reading every company, one by one. Here they all are,
-      alphabetically by name, each a door to its full Owner Scorecard.
-    </p>
 
     <div class="toolbar">
       <input id="q" type="search" placeholder="Search ticker or name…" class="search" autocomplete="off" aria-label="Search by ticker or name" />
@@ -144,10 +135,10 @@ const totalLabel = (rows.length + jpCount + adrCount + euCount).toLocaleString("
     .catalogPage .poolTab .ct { font-size: 11px; font-weight: 500; opacity: 0.7; font-variant-numeric: tabular-nums; }
     @media (max-width: 480px) { .catalogPage .poolTabs { display: flex; } .catalogPage .poolTab { flex: 1 1 0; justify-content: center; } }
 
-    .catalogPage .method { font-family: var(--serif); font-style: italic; font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 66ch; }
+    .catalogPage .method { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 66ch; }
 
     /* Search + count, sticky so they stay reachable as the index scrolls. */
-    .catalogPage .toolbar { position: sticky; top: 0; z-index: 20; background: var(--paper); display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 8px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule-strong); }
+    .catalogPage .toolbar { position: sticky; top: var(--bar-h, 0px); z-index: 20; background: var(--paper); display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 8px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule-strong); }
     .catalogPage .search { flex: 1 1 220px; min-width: 140px; padding: 9px 12px; border: 1px solid var(--rule-strong); border-radius: 3px; font-family: var(--sans); font-size: 14px; background: var(--surface); color: var(--ink); }
     .catalogPage .search::placeholder { color: var(--faint); }
     /* iOS zooms the whole page when a focused input reads under 16px; desktop keeps its size. */
@@ -173,7 +164,7 @@ const totalLabel = (rows.length + jpCount + adrCount + euCount).toLocaleString("
     .catalogPage .n { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     .catalogPage .t { font-family: var(--sans); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 11px; letter-spacing: 0.03em; color: var(--muted); flex: 0 0 auto; }
     .catalogPage .entLink:hover .t { color: var(--accent); }
-    .catalogPage .empty { font-family: var(--serif); font-style: italic; color: var(--muted); padding: 26px 2px; }
+    .catalogPage .empty { font-family: var(--sans); color: var(--muted); padding: 26px 2px; }
   </style>
 
   <script is:inline>

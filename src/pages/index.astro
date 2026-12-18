@@ -162,13 +162,9 @@ const DESCRIPTION =
     {wireFeed.length ? (
       <section class="wire">
         <div class="bandHead">
-          <h2>Fresh from the wire</h2>
+          <h2>Latest filings</h2>
           <a class="all" href="/wire">The full wire →</a>
         </div>
-        <p class="wireLede">
-          The newest filings across the
-          catalog{wire?.asOf ? `, as of ${fmtWireDate(wire.asOf)}` : ""}, the ones reporting results first.
-        </p>
         <ul class="wireList">
           {wireFeed.map((it) => (
             <li class={`wf${isEarnings(it) ? " earn" : ""}${it.grave ? " grave" : ""}`}>
@@ -252,7 +248,7 @@ const DESCRIPTION =
     .omniResults :global(.resTicker) { font-family: var(--sans); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 11.5px; letter-spacing: 0.03em; color: var(--muted); flex: 0 0 auto; }
     .omniResults :global(.res.is-active .resTicker) { color: var(--accent); }
     .omniResults :global(.resPlace) { font-size: 10.5px; letter-spacing: 0.02em; color: var(--tag-ink); background: var(--tag-bg); border-radius: 3px; padding: 2px 7px; white-space: nowrap; flex: 0 0 auto; }
-    .omniEmpty { font-family: var(--serif); font-style: italic; color: var(--muted); margin: 0; padding: 22px 14px; }
+    .omniEmpty { font-family: var(--sans); color: var(--muted); margin: 0; padding: 22px 14px; }
 
     .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 2px 0; justify-content: center; }
     .chipLbl { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -268,7 +264,7 @@ const DESCRIPTION =
 
     /* ---- fresh-from-the-wire band ---- */
     .wire { margin: 46px 0 0; }
-    .wireLede { font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--ink-dim); margin: 10px 0 0; max-width: 70ch; line-height: 1.5; }
+    .wireLede { font-family: var(--sans); font-size: 14px; color: var(--ink-dim); margin: 10px 0 0; max-width: 70ch; line-height: 1.5; }
     .wireList { list-style: none; padding: 0; margin: 12px 0 0; }
     .wf { display: flex; align-items: baseline; gap: 10px 12px; flex-wrap: wrap; padding: 9px 0 9px 12px; border-bottom: 1px solid var(--rule); border-left: 2px solid transparent; }
     .wf.earn { border-left-color: var(--accent); }
