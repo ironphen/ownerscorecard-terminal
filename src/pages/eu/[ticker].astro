@@ -121,9 +121,8 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
 
       <section class="band note">
         <p>
-          This is a quantitative scorecard. The numbers below are read from {name}&rsquo;s ESEF
-          annual report, in {fund.currency}. The narrative — what the business does, its risks,
-          what changed this year — is not machine-read here, so we do not paraphrase it.
+          Figures are read from {name}&rsquo;s ESEF annual report, in {fund.currency}. The
+          narrative is not machine-read.
           {fund.sourceUrl ? (
             <a href={fund.sourceUrl} target="_blank" rel="noopener"> The filed annual report →</a>
           ) : null}

@@ -24,17 +24,15 @@ const { ticker, mode, suffix = "", bondDefault = null, bondName = "", bondAsOf =
   data-periodend={periodEnd}
   data-form={form}
 >
-  <button class="nbToggle" type="button">Enter this in your notebook — dated, yours.</button>
+  <button class="nbToggle" type="button">Save this valuation to your notebook</button>
   <div class="nbBody" hidden>
     <p class="nbLine">
-      A dated snapshot of the price you typed, the assumptions you set, and what the page
-      showed for them. A snapshot is never edited after it is saved. Your notebook is yours
-      alone — <a href="/notebook-commitment">the commitment</a> states what is stored and what
-      we will never do.
+      Saves a dated snapshot of the price, the assumptions and the results. A snapshot is not
+      edited after it is saved. <a href="/notebook-commitment">What is stored</a>.
     </p>
     <div class="nbRow">
       <input class="nbBecause" type="text" maxlength="500" placeholder="Because… (optional)" />
-      <button class="nbSave" type="button">Save it, dated</button>
+      <button class="nbSave" type="button">Save snapshot</button>
     </div>
     <p class="nbMsg" hidden></p>
     <ul class="nbList"></ul>
@@ -233,7 +231,7 @@ const { ticker, mode, suffix = "", bondDefault = null, bondName = "", bondAsOf =
       loaded = true;
       fetch("/api/notebook?ticker=" + encodeURIComponent(ticker))
         .then((r) => {
-          if (r.status === 401) { say("Sign in to keep a notebook — one click, and it stays yours alone."); return null; }
+          if (r.status === 401) { say("Sign in to save snapshots."); return null; }
           return r.ok ? r.json() : Promise.reject();
         })
         .then((j) => {
@@ -268,7 +266,7 @@ const { ticker, mode, suffix = "", bondDefault = null, bondName = "", bondAsOf =
       if (Number.isFinite(by)) fields.bond = { yield: by, name: root.dataset.bondname, asOf: root.dataset.bondasof };
       fields.vintage = { fy: root.dataset.fy, periodEnd: root.dataset.periodend, form: root.dataset.form };
       const payload = buildSnapshotPayload(fields);
-      if (!payload) { say("Type a price first — the snapshot records what your price implies."); return; }
+      if (!payload) { say("Enter a price first."); return; }
       save.disabled = true;
       fetch("/api/notebook/snapshot", {
         method: "POST",
@@ -283,7 +281,7 @@ const { ticker, mode, suffix = "", bondDefault = null, bondName = "", bondAsOf =
           if (!j) return;
           list.prepend(row(j.snapshot));
           if (because) because.value = "";
-          say("Saved, dated " + fmtWhen(j.snapshot.taken_at) + ". A snapshot is never edited.");
+          say("Saved, dated " + fmtWhen(j.snapshot.taken_at) + ".");
         })
         .catch((e) => say(typeof e === "string" ? e : "Couldn’t save — try again."))
         .finally(() => { save.disabled = false; });

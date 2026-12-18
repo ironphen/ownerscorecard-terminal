@@ -53,10 +53,6 @@ const bsDebt = L.totalDebt ?? null;
       <h3 class="secTitle">Debt maturity</h3>
       {dm.sourceUrl ? <a class="src" href={dm.sourceUrl} target="_blank" rel="noopener">the debt note, SEC EDGAR →</a> : null}
     </div>
-    <p class="intro">
-      Not how much it owes, but when it falls due, and against what. The ladder the company files, beside cash on hand and a year's owner earnings.
-    </p>
-
     <div class="wall">
       {dm.schedule.map((s) => (
         <div class="bar">
@@ -79,18 +75,15 @@ const bsDebt = L.totalDebt ?? null;
       <div class="rd">
         <span class="rlab">Due in the next 12 months</span>
         <span class="rval">{$(dm.dueNextYear)}</span>
-        <span class="rnote">the first rung: what must be repaid or rolled over within the year</span>
       </div>
       <div class="rd">
         <span class="rlab">Within two years</span>
         <span class="rval">{$(dm.within2yr)}</span>
-        <span class="rnote">the near wall, the part most exposed to today&rsquo;s credit conditions</span>
       </div>
       {dm.peakYear != null ? (
         <div class="rd">
           <span class="rlab">Biggest single year</span>
           <span class="rval">{$(dm.peakAmount)} <i>in {dm.peakYear}</i></span>
-          <span class="rnote">the lumpiest maturity, where a refinancing, if needed, is largest</span>
         </div>
       ) : null}
       <div class="rd">
@@ -98,8 +91,8 @@ const bsDebt = L.totalDebt ?? null;
         <span class="rval">{$(dm.total)}</span>
         <span class="rnote">
           {dm.fiveYearOnly
-            ? (bsDebt ? `the near slice; the balance sheet carries ${$(bsDebt)} of debt in all` : "the maturities the filing lists for the coming five years")
-            : (dm.thereafter != null ? "every year plus what lies beyond, as the footnote totals it" : "the schedule as the footnote totals it")}
+            ? (bsDebt ? `the balance sheet carries ${$(bsDebt)} of debt in all` : "the maturities the filing lists for the coming five years")
+            : (dm.thereafter != null ? "every listed year plus later maturities, as the footnote totals it" : "the schedule as the footnote totals it")}
         </span>
       </div>
     </div>
@@ -116,7 +109,7 @@ const bsDebt = L.totalDebt ?? null;
           {hasCash ? <>Cash on hand{cashAsOf ? ` as of ${fmtDate(cashAsOf)}` : ""}{oePos > 0 ? " plus a year’s owner earnings" : ""}</> : "A year’s owner earnings"} comes to {$(coverNum)} against
           the {$(dm.dueNextYear)} due in the twelve months after {dm.asOf ? `the ${fmtDate(dm.asOf)} schedule` : "the schedule’s date"}: {coverMult >= 1
             ? `${coverMult.toFixed(coverMult >= 10 ? 0 : 1)} times it`
-            : `about ${Math.round(coverMult * 100)}% of it, so the near maturities lean on refinancing or the rest of the year’s cash`}.
+            : `about ${Math.round(coverMult * 100)}% of it`}.
 
         </p>
       </div>

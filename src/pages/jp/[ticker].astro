@@ -192,18 +192,14 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
       <section class="band note">
         {note ? (
           <p>
-            The numbers below are read directly from {name}&rsquo;s EDINET filing, in yen. The
-            Japanese-language narrative is not machine-read; the short business note that follows
-            is written and reviewed by hand, grounded in the filing and the company&rsquo;s
-            established facts.
+            Figures are read from {name}&rsquo;s EDINET filing, in yen. The Japanese-language
+            narrative is not machine-read; the business note below is written and reviewed by hand.
             <a href={fund.sourceUrl} target="_blank" rel="noopener"> Find it on EDINET (code {ticker}) →</a>
           </p>
         ) : (
           <p>
-            This is a quantitative scorecard. The numbers below are read directly from
-            {name}&rsquo;s EDINET filing, in yen. The Japanese-language narrative, what the
-            business does, its risks, what changed this year, is not machine-read here, so we
-            do not paraphrase it. 
+            Figures are read from {name}&rsquo;s EDINET filing, in yen. The Japanese-language
+            narrative is not machine-read.
             <a href={fund.sourceUrl} target="_blank" rel="noopener"> Find it on EDINET (code {ticker}) →</a>
           </p>
         )}
@@ -221,8 +217,7 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
             ) : null}
           </dl>
           <p class="briefFoot">
-            Written and reviewed by hand, grounded in the filing and the company&rsquo;s established
-            facts.
+            Written and reviewed by hand.
           </p>
         </section>
       ) : null}
@@ -251,9 +246,7 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
       </section>
 
       <p class="foot">
-        Figures from EDINET, the Financial Services Agency&rsquo;s disclosure system, the
-        same kind of filing the US pages draw from EDGAR. A separate
-        pool: these names never pass through the US industry classifier.
+        Figures from EDINET, the Financial Services Agency&rsquo;s disclosure system.
       </p>
 
       {manEntry ? (

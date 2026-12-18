@@ -82,8 +82,8 @@ const bars = rows.map((r, i) => {
     </div>
     <p class="note">
       {anyFinanced
-        ? "Each year's outlays against its operating cash: the mix, and how it drifts. The hatched cap is spending beyond that year's operating cash — financed from the balance sheet or borrowing, not operations."
-        : "Each year's operating cash, by what management did with it: the mix, and how it drifts."}
+        ? "Each year's outlays as a share of its operating cash. The hatched cap is spending beyond that year's operating cash, financed from the balance sheet or borrowing."
+        : "Each year's operating cash, by use."}
     </p>
     <svg class="chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Capital allocation mix over the record">
       {anyFinanced ? (
