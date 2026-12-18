@@ -22,7 +22,7 @@ import { pathToFileURL } from "node:url";
 import { fetch } from "undici";
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
 import { normalizeShareScale, majorityShareRef } from "../src/lib/shareScale.mjs";
-import { reconcileLeaseLadder } from "../src/lib/leases.mjs";
+import { reconcileLeaseLadder, operatingLeaseLinesByYear } from "../src/lib/leases.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 import { industryLabelOf, sectorOfIndustry } from "../src/lib/shelves.mjs";
 import { buildCikMap, CIK_OVERRIDE, resolveCikLive } from "./cikResolve.mjs";
@@ -296,6 +296,10 @@ const CONCEPTS = {
   // to the debt wall: a retailer's, airline's or restaurant's real-estate leverage, the obligation Buffett
   // adds back to debt to see the true fixed-claim schedule.
   operatingLeaseLiability: ["OperatingLeaseLiability"],
+  // The weighted-average discount rate the lease note discloses (an instant, unit "pure"): the rate
+  // the liability was discounted at, and so the interest inside a year's rent. Stored per year beside
+  // the liability so a return on capital can count the leased capital (lib/leases.mjs).
+  operatingLeaseDiscountRate: ["OperatingLeaseWeightedAverageDiscountRatePercent"],
   opLeaseY1: ["LesseeOperatingLeaseLiabilityPaymentsDueNextTwelveMonths"],
   opLeaseY2: ["LesseeOperatingLeaseLiabilityPaymentsDueYearTwo"],
   opLeaseY3: ["LesseeOperatingLeaseLiabilityPaymentsDueYearThree"],
@@ -2463,6 +2467,21 @@ async function main() {
       netPPE: collectInstant(facts, CONCEPTS.netPPE, "USD", fyEnds),
       operatingLeaseAsset: collectInstant(facts, CONCEPTS.operatingLeaseAsset, "USD", fyEnds),
     };
+    // The operating lease liability and its disclosed discount rate, year by year (lib/leases.mjs):
+    // the liability from whichever two of the note's total, the balance sheet's two parts and the
+    // maturity table's arithmetic agree, behind the scale wall; the rate only where a liability
+    // stands. The anchor year's current lines read from this same series, never a fresh pick, so
+    // the record and its latest year cannot disagree.
+    const leaseLines = operatingLeaseLinesByYear({
+      total: collectInstant(facts, CONCEPTS.operatingLeaseLiability, "USD", fyEnds),
+      current: collectInstant(facts, CONCEPTS.operatingLeaseCurrent, "USD", fyEnds),
+      noncurrent: collectInstant(facts, CONCEPTS.operatingLeaseNoncurrent, "USD", fyEnds),
+      undiscounted: collectInstant(facts, CONCEPTS.opLeaseUndiscounted, "USD", fyEnds),
+      imputed: collectInstant(facts, CONCEPTS.opLeaseImputed, "USD", fyEnds),
+      rate: collectInstant(facts, CONCEPTS.operatingLeaseDiscountRate, "pure", fyEnds),
+      totalAssets: hi.assets,
+      rouAsset: hi.operatingLeaseAsset,
+    });
     // The insurance desk's Wave A lines (scripts/insuranceLines.mjs): float components, the
     // discipline lines, and the reserve-development honesty meter, each behind its own gate.
     // Only filers carrying premiums data are touched; everyone else pays nothing here. F2: missing
@@ -2574,6 +2593,8 @@ async function main() {
           inventory: hi.inventory[fy] ?? null,
           netPPE: hi.netPPE[fy] ?? null,
           operatingLeaseAsset: hi.operatingLeaseAsset[fy] ?? null,
+          operatingLeaseLiability: leaseLines.liability[fy] ?? null,
+          operatingLeaseDiscountRate: leaseLines.rate[fy] ?? null,
           accountsPayable: hi.accountsPayable[fy] ?? null,
           currentAssets: hi.ca[fy] ?? null,
           currentLiabilities: hi.cl[fy] ?? null,
@@ -2943,6 +2964,8 @@ async function main() {
         inventory: inst(CONCEPTS.inventory),
         netPPE: inst(CONCEPTS.netPPE),
         operatingLeaseAsset: inst(CONCEPTS.operatingLeaseAsset),
+        operatingLeaseLiability: anchor?.fy != null ? (leaseLines.liability[anchor.fy] ?? null) : null,
+        operatingLeaseDiscountRate: anchor?.fy != null ? (leaseLines.rate[anchor.fy] ?? null) : null,
         accountsPayable: inst(CONCEPTS.accountsPayable),
         currentAssets: inst(CONCEPTS.currentAssets),
         currentLiabilities: inst(CONCEPTS.currentLiabilities),
@@ -2987,7 +3010,11 @@ async function main() {
           undiscounted: inst(CONCEPTS.finLeaseUndiscounted), imputed: inst(CONCEPTS.finLeaseImputed),
           liability: inst(CONCEPTS.financeLeaseLiability),
         });
-        return op || fin ? { asOf: anchor?.end ?? null, operating: op, finance: fin } : null;
+        // liabilityByYear: this record's annual lines carry the operating lease liability for every
+        // year it could be established, so a year without one was withheld above and the ladder
+        // must not stand in for it (lib/fundamentals.mjs operatingLeaseTerms). The data file strips
+        // nulls, so the withhold cannot say so itself.
+        return op || fin ? { asOf: anchor?.end ?? null, operating: op, finance: fin, liabilityByYear: true } : null;
       })(),
       history,
       ttm,

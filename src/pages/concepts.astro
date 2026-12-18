@@ -2,7 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { GROUPS, CONCEPTS, conceptById } from "../data/concepts.mjs";
 import fundamentals from "../data/fundamentals.json";
-import { roicValue, ownerEarningsMargin, liquidAssets, cashConversionCycle, debtReliable, topLineRevenue } from "../lib/fundamentals.mjs";
+import { roicValue, roicWithLeases, roicWithLeasesValue, ownerEarningsMargin, liquidAssets, cashConversionCycle, debtReliable, topLineRevenue } from "../lib/fundamentals.mjs";
 import { financialKind, classify } from "../lib/archetype.mjs";
 
 // The glossary: every measure the company pages use, defined once, with its arithmetic. The /concepts
@@ -24,8 +24,12 @@ const netCashOf = (c) => { const L = c.lines || {}; return debtReliable(L) ? (li
 const topBy = (pool, metric, n = 6, asc = false) =>
   pool.map((c) => ({ t: c.ticker, v: metric(c) })).filter((x) => x.v != null).sort((a, b) => (asc ? a.v - b.v : b.v - a.v)).slice(0, n).map((x) => x.t);
 const brandLike = ind.filter((c) => ["consumer", "assetLight"].includes(classify(c).sector.key));
+// How much of the as-filed return survives once the leased capital is counted (latest year, where the
+// company page shows the lease-adjusted tile and both figures are positive). Smallest first.
+const leaseCut = (c) => { if (!roicWithLeases(c)) return null; const a = roicValue(c.lines), b = roicWithLeasesValue(c.lines, c); return a > 0 && b > 0 ? b / a : null; };
 const EXEMPLARS = {
   roic: { label: "Returns that have held highest across the record", tickers: topBy(ind, medianRoic) },
+  "roic-with-leases": { label: "Where counting the leases cuts the return most", tickers: topBy(ind, leaseCut, 6, true) },
   "owner-earnings": { label: "Most cash reaching owners", tickers: topBy(ind, (c) => ownerEarningsMargin(c.lines, c)) },
   "gross-margin": { label: "Widest gross margins (brands and asset-light)", tickers: topBy(brandLike, grossM) },
   "net-debt": { label: "Deepest net-cash balance sheets", tickers: topBy(ind, netCashOf) },

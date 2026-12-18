@@ -176,6 +176,15 @@ export const CONCEPTS = [
     seeAlso: ["roic", "owner-earnings"],
   },
   {
+    id: "roic-with-leases",
+    term: "ROIC including operating leases",
+    group: "capital",
+    short: "Return on invested capital with leased stores, aircraft and warehouses counted as capital, and the interest inside the rent counted as profit.",
+    body: "Adds the operating lease liability to invested capital and adds back the interest inside the rent, at the discount rate the filing discloses or, where a record does not carry it yet, the rate its own payment schedule implies. Shown where leases are at least a tenth of the capital. Finance leases are left as filed.",
+    formula: "(Operating profit + operating lease liability × its discount rate), after tax ÷ (debt + equity − cash + operating lease liability)",
+    seeAlso: ["roic", "net-debt"],
+  },
+  {
     id: "return-on-equity",
     term: "Return on equity (ROE)",
     group: "capital",
