@@ -145,12 +145,12 @@ export function grahamTests(company) {
     const early = mean(ni.slice(0, 3)), late = mean(ni.slice(-3));
     if (early > 0) {
       const g = (late - early) / early;
-      add("Earnings growth", "Earnings +33% over the record", `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(0)}%`,
+      add("Earnings growth", "Earnings up ≥ 33% over the record", `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(0)}%`,
         g >= 0.33 ? "pass" : g > 0 ? "near" : "fail",
         `Net income, not per-share, averaged over three years at each end of the record: ${$(early)} early, ${$(late)} lately.`,
         { growth: g, floor: 0.33, delta: g >= 0.33 ? null : 0.33 - g });
     } else {
-      add("Earnings growth", "Earnings +33% over the record", "—", "na", `Net income averaged ${$(early)} over the first three years of the record, so no growth rate is computed.`);
+      add("Earnings growth", "Earnings up ≥ 33% over the record", "—", "na", `Net income averaged ${$(early)} over the first three years of the record, so no growth rate is computed.`);
     }
   }
 

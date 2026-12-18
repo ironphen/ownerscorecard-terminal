@@ -4,7 +4,7 @@
 // quarter while rejecting the cumulative year-to-date and the annual spans a 10-Q/10-K also carry.
 // Also covers the scorecard reads (second half): one owner-earnings basis, missing tags read as
 // unknowns rather than virtues, and the loss/turn branches. Run with `npm test`.
-import { instantMap, quarterFlowMap, quarterSeries, latestObservation } from "./fetchFundamentals.mjs";
+import { instantMap, quarterFlowMap, quarterSeries, latestObservation, quarterPayables } from "./fetchFundamentals.mjs";
 import { splitFactorsByFy, capitalHistory } from "../src/lib/capital.mjs";
 import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, freeCashFlowAbs } from "../src/lib/fundamentals.mjs";
 
@@ -241,6 +241,25 @@ const funding = capitalHistory({ history: [
 check("funding: cash delta spans cash + short-term investments; long-term portfolio surfaced",
   funding && funding.cashChange === 2 && funding.ltInvestChange === -92 && funding.debtChange === 4,
   funding && { cashChange: funding.cashChange, ltInvestChange: funding.ltInvestChange, debtChange: funding.debtChange });
+
+// quarterPayables keeps the pure trade-payables concept and the combined payables-and-accrued
+// concept apart (Coca-Cola, 2026-12-18: a 10-Q tagging only the combined concept shipped $15.6B as
+// "accounts payable" beside a $6.0B record line).
+const inst = (val, end, form = "10-Q") => ({ val, end, form, filed: end });
+const apFacts = (tags) => ({ facts: { "us-gaap": Object.fromEntries(Object.entries(tags).map(([t, rows]) => [t, { units: { USD: rows } }])) } });
+const combOnly = quarterPayables(apFacts({
+  AccountsPayableCurrent: [inst(5600, "2025-12-31", "10-K")],
+  AccountsPayableAndAccruedLiabilitiesCurrent: [inst(21000, "2025-12-31", "10-K"), inst(15600, "2026-09-30")],
+}), "2026-09-30", "2025-12-31");
+check("quarterPayables: a combined-only quarter is carried as combined, never as accounts payable",
+  combOnly.accountsPayable === null && combOnly.accountsPayableAndAccrued === 15600, combOnly);
+const pureQ = quarterPayables(apFacts({
+  AccountsPayableCurrent: [inst(6100, "2026-09-30")],
+  AccountsPayableAndAccruedLiabilitiesCurrent: [inst(15600, "2026-09-30")],
+}), "2026-09-30", "2025-12-31");
+check("quarterPayables: the pure concept stands when the quarter tags it", pureQ.accountsPayable === 6100 && pureQ.accountsPayableAndAccrued === null, pureQ);
+const noneQ = quarterPayables(apFacts({}), "2026-09-30", "2025-12-31");
+check("quarterPayables: nothing tagged, nothing invented", noneQ.accountsPayable === null && noneQ.accountsPayableAndAccrued === null, noneQ);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

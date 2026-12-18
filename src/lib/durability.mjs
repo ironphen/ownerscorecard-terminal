@@ -30,6 +30,17 @@ function invested(L) {
   return iv > 0 ? iv : null;
 }
 
+// A sentence that only lists pricing among the things that move a figure, or says what a price
+// change can or may do, attributes no result to the company's own pricing: "Factors such as
+// seasonality ... timing of price increases ... can create differences between unit case volume
+// and concentrate sales volume growth rates" tripped both the price-up and the volume-held
+// patterns, and Coca-Cola's scorecard carried it as pricing power "in its strongest form"
+// (2026-12-18). Measured on that day's language.json: it matches 32 of the 938 stored pricing
+// quotes, each read by hand, every one a list of factors or a risk-factor hypothetical. Shared
+// with the filings read (scripts/fetchFilings.mjs), which keeps such sentences out at
+// extraction; pricingReconciliation applies it too, for records extracted before that.
+export const PRICE_EXPLAIN = /\b(factors (such as|including|that)|(can|may) (create|cause|affect|impact|result in|lead to))\b/i;
+
 // Wire the filing's own words about pricing into the margin number. Pricing power is the single
 // judgment Buffett calls most important in evaluating a business, and the margin trajectory alone
 // only shows the result, never the cause. The company's language — does it set its price or take
@@ -41,7 +52,10 @@ function invested(L) {
 // its tone, or null when the filing offers no pricing signal and the number must stand alone.
 export function pricingReconciliation(marginDelta, pricing) {
   if (!pricing || marginDelta == null) return null;
-  const { power, powerStrong, pressure, costInflation, passedThrough } = pricing;
+  const { pressure, costInflation, passedThrough } = pricing;
+  const explained = !!pricing.power && PRICE_EXPLAIN.test(pricing.power);
+  const power = explained ? null : pricing.power;
+  const powerStrong = explained ? false : pricing.powerStrong;
   const dir = marginDelta > 0.02 ? "up" : marginDelta < -0.02 ? "down" : "flat";
   const contested = !!(power && pressure);
 

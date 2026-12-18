@@ -18,6 +18,7 @@ const UP = 0.05, FLAT = 0.0, DOWN = -0.05;  // operating-margin deltas, first→
 check("no pricing object → no tie", pricingReconciliation(UP, null) === null);
 check("no margin delta → no tie", pricingReconciliation(null, { power: "x" }) === null);
 check("pricing object with no signal → no tie", pricingReconciliation(UP, { power: null, pressure: null, costInflation: null }) === null);
+check("explanatory price sentence → no strongest-form claim", pricingReconciliation(0, { power: "Factors such as seasonality, timing of price increases and changes in product mix can create differences between unit case volume and concentrate sales volume growth rates.", powerStrong: true }) === null);
 
 // The strongest form — a price increase that held its volume — and whether the margin matched.
 const strong = { power: "price rose, volume held", powerStrong: true };
