@@ -1,0 +1,108 @@
+---
+// Sum of the parts (lib/dcfModel.mjs sumOfParts): each reportable segment's operating income at the
+// reader's multiple, the costs no segment carries at a multiple of their own, less the claims on the
+// whole. For a business whose parts deserve different prices (a cloud arm inside a retailer, a
+// declining unit inside a grower). Shown where the 10-K reports operating income for two or more
+// segments in the record's own year (dcfAnchors sotpParts). Same rules as the full model: empty
+// until the reader acts, one-tap multiples, reads the page's price box. State in ?fms=.
+import segmentsData from "../data/segments.json";
+import { dcfAnchors, sotpParts } from "../lib/dcfAnchors.mjs";
+import "../styles/fullModel.css";
+
+const { company, sym = "$", priceInputId = "px" } = Astro.props;
+const seg = sotpParts(company, segmentsData?.companies?.[company?.ticker]);
+const start = seg ? dcfAnchors(company).start : null;
+const run = seg && start?.shares > 0;
+const MULTS = [8, 12, 16, 20, 25];
+const M = (v) => `${v < 0 ? "−" : ""}${Math.round(Math.abs(v) / 1e6).toLocaleString("en-US")}M`;
+const pct = (v) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+const payload = run ? JSON.stringify({ parts: seg.parts, corporateOi: seg.corporateOi, bridge: start.bridge, shares: start.shares, debtCaveat: start.debtCaveat, sym, priceInputId, mults: MULTS }) : "";
+---
+{run ? (
+<details class="fm" id="fullModelSotp" data-fm={payload}>
+  <summary><span class="fmTitle">Value it by its parts</span> <span class="fmSub">each segment's operating income at your multiple</span></summary>
+  <div class="fmGrid">
+    {seg.parts.map((p, i) => (
+      <fieldset class="fmGroup">
+        <legend>{p.label}</legend>
+        <p class="anc">FY{seg.fy} revenue {M(p.revenue)}, operating income {M(p.oi)} ({pct(p.margin)} margin).</p>
+        <label>Your multiple <input data-m={i} type="number" step="0.5" min="0" max="100" inputmode="decimal" placeholder="—" /> <span class="u">×</span></label>
+        <div class="chips" data-mchips={i}></div>
+        <p class="anc">Value <b data-v={i}>—</b></p>
+      </fieldset>
+    ))}
+    <fieldset class="fmGroup">
+      <legend>Not in any segment</legend>
+      <p class="anc">Operating income {M(seg.corporateOi)}{Math.abs(seg.corporateOi) < 1e6 ? ": the segments add up to the whole" : ": corporate costs and eliminations"}.</p>
+      <label>Your multiple <input data-m="corp" type="number" step="0.5" min="0" max="100" inputmode="decimal" placeholder="—" /> <span class="u">×</span></label>
+      <div class="chips" data-mchips="corp"></div>
+      <p class="anc">Value <b data-v="corp">—</b></p>
+    </fieldset>
+  </div>
+  <p class="anc">Operating income before tax, as each segment reports it in the 10-K; "not in any segment" is the record's operating income less the segments' sum. Multiples are of enterprise value to operating income. A loss-making part times a multiple subtracts value; type 0 for a part you would close at no cost.</p>
+  <div class="fmOut" aria-live="polite">
+    <p class="fmWait" data-wait>No value yet. Tap a multiple or type one for each part.</p>
+    <div class="fmVals" data-vals hidden>
+      <div class="fmVal"><span class="cl">Sum of the parts</span><span class="cv" data-total>—</span><span class="src" data-blend></span></div>
+      <div class="fmVal"><span class="cl">Your price</span><span class="cv" data-px>—</span></div>
+    </div>
+    <p class="fmLede" data-lede></p>
+  </div>
+  <p class="foot">Value = Σ segment operating income × multiple + unallocated operating income × its multiple − debt{start.bridge.leases ? " − lease liability" : ""}{start.bridge.minority ? " − minority interests" : ""}{start.bridge.preferred ? " − preferred" : ""} + cash and investments, per share on {(start.shares / 1e6).toFixed(1)}M shares.{start.debtCaveat ? ` ${start.debtCaveat}: debt is not read on this record, so no value is given.` : ""}</p>
+</details>
+) : null}
+
+<script>
+  import { sumOfParts, impliedWholeMultiple } from "../lib/dcfModel.mjs";
+  const root = document.getElementById("fullModelSotp");
+  if (root) {
+    const D = JSON.parse(root.dataset.fm);
+    const st = { m: D.parts.map(() => null), corp: null };
+    const num = (s) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
+    const money = (v) => (v < 0 ? `−${D.sym}${(-v).toFixed(2)}` : `${D.sym}${v.toFixed(2)}`);
+    const big = (v) => `${v < 0 ? "−" : ""}${Math.round(Math.abs(v) / 1e6).toLocaleString("en-US")}M`;
+    try { const raw = new URL(location.href).searchParams.get("fms"); if (raw) { const o = JSON.parse(atob(raw)); if (Array.isArray(o.m) && o.m.length === st.m.length) Object.assign(st, o); root.open = true; } } catch { /* blank */ }
+    const save = () => { const u = new URL(location.href); u.searchParams.set("fms", btoa(JSON.stringify(st))); history.replaceState(null, "", u); };
+    const price = () => { const el = document.getElementById(D.priceInputId); const v = el ? num(el.value) : null; return v > 0 ? v : null; };
+    // The parts' own blended multiple: what "price the unallocated costs like the business" means.
+    const blendOfParts = () => { let v = 0, oi = 0; D.parts.forEach((p, i) => { if (st.m[i] != null) { v += p.oi * st.m[i]; oi += p.oi; } }); return oi > 0 && st.m.every((x) => x != null) ? v / oi : null; };
+    const inputs = () => ({ parts: D.parts.map((p, i) => ({ label: p.label, oi: p.oi, multiple: st.m[i] })), corporate: { oi: D.corporateOi, multiple: Math.abs(D.corporateOi) < 1e6 ? (st.corp ?? 0) : st.corp }, bridge: D.bridge, shares: D.shares });
+    function update() {
+      D.parts.forEach((p, i) => { root.querySelector(`[data-m='${i}']`).value = st.m[i] == null ? "" : st.m[i]; root.querySelector(`[data-v='${i}']`).textContent = st.m[i] == null ? "—" : big(p.oi * st.m[i]); });
+      root.querySelector("[data-m='corp']").value = st.corp == null ? "" : +st.corp.toFixed(2);
+      root.querySelector("[data-v='corp']").textContent = st.corp == null ? "—" : big(D.corporateOi * st.corp);
+      save();
+      const any = st.m.some((x) => x != null) || st.corp != null;
+      root.querySelector("[data-wait]").hidden = any;
+      root.querySelector("[data-vals]").hidden = !any;
+      const corpReady = st.corp != null || Math.abs(D.corporateOi) < 1e6;
+      const ready = st.m.every((x) => x != null) && corpReady;
+      const res = ready ? sumOfParts(inputs()) : null;
+      const tot = root.querySelector("[data-total]");
+      tot.textContent = !res ? "—" : res.ok ? (res.perShare <= 0 ? "nil (below zero)" : money(res.perShare)) : "not run";
+      tot.title = res && !res.ok ? res.errors.join("; ") : "";
+      root.querySelector("[data-blend]").textContent = res?.ok && res.blendedMultiple != null ? `${res.blendedMultiple.toFixed(1)}× operating income overall` : ready ? "" : "a multiple for every part";
+      const px = price();
+      root.querySelector("[data-px]").textContent = px ? money(px) : "type it above";
+      const parts = [];
+      if (res?.ok) {
+        const lead = [...res.rows].sort((a, b) => b.value - a.value)[0];
+        if (lead && lead.share != null) parts.push(`${lead.label} carries ${Math.round(lead.share * 100)}% of the parts' value.`);
+        if (px) { const im = impliedWholeMultiple(inputs(), px); if (im != null) parts.push(`At ${money(px)} the whole company is priced at ${im.toFixed(1)}× its operating income; your parts come to ${res.blendedMultiple != null ? res.blendedMultiple.toFixed(1) + "×" : "a value"}, ${res.perShare >= px ? `${Math.round((res.perShare / px - 1) * 100)}% above` : `${Math.round((1 - res.perShare / px) * 100)}% below`} the price.`); }
+      }
+      root.querySelector("[data-lede]").textContent = parts.join(" ");
+    }
+    root.querySelectorAll("[data-mchips]").forEach((host) => {
+      const key = host.dataset.mchips;
+      const list = key === "corp" ? [{ label: "Same as the parts", v: "blend" }, { label: "0×", v: 0 }] : D.mults.map((m) => ({ label: `${m}×`, v: m }));
+      host.replaceChildren(...list.map((ch) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = ch.label;
+        b.addEventListener("click", () => { if (key === "corp") st.corp = ch.v === "blend" ? blendOfParts() : ch.v; else st.m[+key] = ch.v; update(); });
+        return b;
+      }));
+    });
+    root.querySelectorAll("[data-m]").forEach((el) => el.addEventListener("change", () => { const v = num(el.value); if (el.dataset.m === "corp") st.corp = v; else st.m[+el.dataset.m] = v; update(); }));
+    document.getElementById(D.priceInputId)?.addEventListener("input", () => update());
+    update();
+  }
+</script>

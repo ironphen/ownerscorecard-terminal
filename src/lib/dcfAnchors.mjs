@@ -116,10 +116,49 @@ function incrementalReturns(hist, company, tax) {
   return out;
 }
 
+// R&D CAPITALIZED (the reader's toggle, off by default). Accounting expenses research the year it
+// is spent; an owner who reads it as an investment with a `life`-year useful life restates each
+// year: operating income + that year's R&D − the straight-line amortization of the R&D of the
+// `life` years before it, the unamortized remainder (the research asset) added to the capital the
+// business runs on, and the year's R&D counted as investment with its amortization as the matching
+// charge (so incremental returns read on the same footing). Years before the record's first R&D
+// figure are taken at that first figure, which charges a growing business more amortization than
+// it truly bears. A record with fewer than three years of R&D is returned unchanged (null).
+// Damodaran, "Research and Development Expenses: Implications for Profitability Measurement and
+// Valuation" (1999).
+export function capitalizeRd(company, life) {
+  const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines);
+  const rd = hist.map((h) => (isNum(h.lines.researchDevelopment) && h.lines.researchDevelopment >= 0 ? h.lines.researchDevelopment : null));
+  const known = rd.filter(isNum);
+  if (!(life >= 1) || known.length < 3) return null;
+  const first = rd.find(isNum);
+  const at = (i) => (i < 0 ? first : rd[i] ?? null);
+  const adjust = (L, i) => {
+    if (!isNum(rd[i])) return { ...L, operatingIncome: null };
+    let amort = 0, asset = 0, ok = true;
+    for (let k = 1; k <= life; k++) { const v = at(i - k); if (!isNum(v)) { ok = false; break; } amort += v / life; }
+    for (let k = 0; k < life; k++) { const v = at(i - k); if (!isNum(v)) { ok = false; break; } asset += (v * (life - k)) / life; }
+    if (!ok) return { ...L, operatingIncome: null };
+    const out = { ...L, operatingIncome: isNum(L.operatingIncome) ? L.operatingIncome + rd[i] - amort : null, researchAsset: asset };
+    if (isNum(L.stockholdersEquity)) out.stockholdersEquity = L.stockholdersEquity + asset;
+    if (isNum(L.capex)) out.capex = -(Math.abs(L.capex) + rd[i]);
+    if (isNum(L.depreciation)) out.depreciation = L.depreciation + amort;
+    return out;
+  };
+  const history = hist.map((h, i) => ({ ...h, lines: adjust(h.lines, i) }));
+  const lastIdx = hist.findIndex((h) => h.fy === company.fy);
+  const lines = lastIdx >= 0 ? history[lastIdx].lines : adjust(company.lines || {}, hist.length - 1);
+  return { ...company, history, lines, rdCapitalized: { life, firstFy: hist[rd.findIndex(isNum)]?.fy ?? null } };
+}
+
 // Everything the record says beside the inputs, and the starting figures the model needs (revenue,
 // tax, the bridge, shares). `peers` is the peer set the page already shows (selectPeers), optional.
-export function dcfAnchors(company, { peers = [] } = {}) {
-  const template = templateOf(company);
+export function dcfAnchors(company0, { peers: peers0 = [], rdLife = null } = {}) {
+  // With R&D capitalized, the record and its peers are both read on that footing; the start
+  // figures (revenue, bridge, shares) are the same either way.
+  const company = rdLife ? capitalizeRd(company0, rdLife) ?? company0 : company0;
+  const peers = rdLife ? (peers0 || []).map((p) => capitalizeRd(p, rdLife) ?? p) : peers0;
+  const template = templateOf(company0);
   const L = company?.lines || {};
   const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines).slice(-12);
   const withLeases = leaseHeavy(company);
@@ -370,5 +409,30 @@ export function runOffAnchors(company) {
     fy: company?.fy ?? null,
     shares,
     bridge: { debt, cash: isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0, preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0, minority: isNum(L.minorityInterest) ? L.minorityInterest : 0 },
+  };
+}
+
+// The parts for the sum-of-the-parts lens: the record's reportable segments with operating income,
+// from the same 10-K the page's segment section reads. Offered only where at least two segments
+// carry operating income, no subtotal leads, and the segment year is the record's own year (a
+// segment table a year off the bridge would mix two balance sheets). The reconciling line (costs
+// no segment carries, eliminations) is the record's operating income less the segments' sum.
+export function sotpParts(company, seg) {
+  if (!seg || !company) return null;
+  const b = seg.bySegment;
+  if (!b?.hasOperatingIncome || seg.fy !== company.fy) return null;
+  const items = (b.items || []).filter((i) => i.revenue > 0 && isNum(i.operatingIncome) && i.operatingIncome !== 0);
+  if (items.length < 2) return null;
+  if (items.some((i) => /^(OperatingSegments|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment)Member$/i.test(String(i.qname || "").split(":").pop()))) return null;
+  const L = company.lines || {};
+  const oiTotal = isNum(L.operatingIncome) ? L.operatingIncome : isNum(seg.operatingIncomeTotal) ? seg.operatingIncomeTotal : null;
+  if (!isNum(oiTotal)) return null;
+  const sum = items.reduce((s, i) => s + i.operatingIncome, 0);
+  const clean = (s) => String(s || "").replace(/&amp;/gi, "&").replace(/\s+Segments?$/i, "").replace(/ And /g, " and ").trim();
+  return {
+    fy: seg.fy,
+    parts: items.sort((a, c) => c.operatingIncome - a.operatingIncome).map((i) => ({ label: clean(i.label), revenue: i.revenue, oi: i.operatingIncome, margin: i.operatingIncome / i.revenue, oiPrior: isNum(i.operatingIncomePrior) ? i.operatingIncomePrior : null })),
+    corporateOi: oiTotal - sum,
+    oiTotal,
   };
 }

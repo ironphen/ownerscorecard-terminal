@@ -6,7 +6,7 @@
 //   4. Mid-year discounting is the end-of-year value times (1 + r)^0.5.
 //   5. Unknown debt is an error, never zero; debt comes off equity one for one.
 //   6. The expected return and every implied driver round-trip through the price.
-import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate, runOff } from "../src/lib/dcfModel.mjs";
+import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate, runOff, sumOfParts, impliedWholeMultiple } from "../src/lib/dcfModel.mjs";
 import { pv } from "../src/lib/reverseDcf.mjs";
 
 let pass = 0, fail = 0;
@@ -202,6 +202,17 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("run-off: net debt comes off, per share", near(net.perShare, (ro.pv - 100) / 2, 1e-9));
   check("run-off: unknown debt is refused", !runOff({ cash0: 100, decline: 0.1, requiredReturn: 0.1, bridge: {}, shares: 1 }).ok);
   check("run-off: a faster decline is worth less", runOff({ cash0: 100, decline: 0.3, requiredReturn: 0.1, bridge: { debt: 0 }, shares: 1 }).pv < ro.pv);
+}
+
+// ---- Sum of the parts.
+{
+  const inp = { parts: [{ label: "A", oi: 100, multiple: 20 }, { label: "B", oi: 50, multiple: 10 }], corporate: { oi: -30, multiple: 15 }, bridge: { debt: 400, cash: 100 }, shares: 10 };
+  const s = sumOfParts(inp);
+  check("sotp: Σ oi × multiple − debt + cash, per share", s.ok && near(s.perShare, (2000 + 500 - 450 - 400 + 100) / 10, 1e-12));
+  check("sotp: blended multiple is EV over total operating income", near(s.blendedMultiple, 2050 / 120, 1e-12));
+  check("sotp: implied whole multiple at the sum is the blended multiple", near(impliedWholeMultiple(inp, s.perShare), s.blendedMultiple, 1e-12));
+  check("sotp: unknown debt is refused", !sumOfParts({ ...inp, bridge: {} }).ok);
+  check("sotp: one part is not a sum", !sumOfParts({ ...inp, parts: [inp.parts[0]] }).ok);
 }
 
 // ---- REITs: distributable cash and asset value.

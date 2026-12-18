@@ -5,7 +5,7 @@
 // Treasury yields are public-domain U.S. government data, not licensed market data like stock prices —
 // so, unlike the reader-supplied price, we can carry a current value as an editable DEFAULT. Fetched on
 // the daily wire refresh, dated, and always overridable in the tool. Writes src/data/rates.json:
-//   { tenYear, asOf, source }
+//   { tenYear, asOf, source, jp10y…, bonds: { EUR|GBP|CHF|SEK|DKK: { y, asOf, source } }, fx… }
 // A fetch hiccup leaves the committed default untouched and exits 0, so it can never break the run.
 //
 //   npm run fetch:rates
@@ -73,6 +73,25 @@ async function fetchJgb() {
   throw new Error("no numeric JGB row");
 }
 
+// Europe's 10-year government yields (FRED, the OECD monthly series), for the full model's local
+// risk-free rate (lib/localBond.mjs): the German Bund for euro records, and each other European
+// filing currency's own. Each series fails softly on its own; a missing one keeps its prior value.
+const BOND_SERIES = { EUR: ["IRLTLT01DEM156N", "10-yr Bund"], GBP: ["IRLTLT01GBM156N", "10-yr gilt"], CHF: ["IRLTLT01CHM156N", "10-yr Swiss bond"], SEK: ["IRLTLT01SEM156N", "10-yr Swedish bond"], DKK: ["IRLTLT01DKM156N", "10-yr Danish bond"] };
+async function fetchBonds(prior = {}) {
+  const out = { ...prior };
+  for (const [ccy, [id, label]] of Object.entries(BOND_SERIES)) {
+    try {
+      const lines = (await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`)).trim().split(/\r?\n/);
+      for (let i = lines.length - 1; i >= 1; i--) {
+        const [date, val] = lines[i].split(",");
+        const v = Number(val);
+        if (Number.isFinite(v)) { out[ccy] = { y: +v.toFixed(2), asOf: (date || "").trim(), source: `FRED ${id} (${label}, monthly)` }; break; }
+      }
+    } catch (e) { console.warn(`  ! bond ${ccy}: ${e.message}`); }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 // Foreign-exchange reference rates, for the ADR pages only: they translate a US ADR quote (the
 // price the reader actually holds) into the filing currency the record is stated in. Reference
 // FX is central-bank-grade public data, the same standing as the Treasury yield above — not a
@@ -110,9 +129,11 @@ async function main() {
   try { fxRec = await fetchFx(); } catch (e) { console.warn(`  ! fetchFx: ${e.message}`); }
   let jgbRec = null;
   try { jgbRec = await fetchJgb(); } catch (e) { console.warn(`  ! fetchJgb: ${e.message}`); }
+  const bonds = await fetchBonds(prior.bonds || {});
   const out = {
     ...(rec || { tenYear: prior.tenYear, asOf: prior.asOf, source: prior.source }),
     ...(jgbRec || (prior.jp10y != null ? { jp10y: prior.jp10y, jp10yAsOf: prior.jp10yAsOf, jp10ySource: prior.jp10ySource } : {})),
+    ...(bonds ? { bonds } : {}),
     ...(fxRec || (prior.fx ? { fx: prior.fx, fxAsOf: prior.fxAsOf, fxSource: prior.fxSource } : {})),
   };
   if (out.tenYear == null && !out.fx) { console.error("⚠️  Nothing fetched and nothing prior; leaving file untouched."); return; }

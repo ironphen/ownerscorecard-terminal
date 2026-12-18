@@ -12,9 +12,10 @@
 //   - R&D capitalization is not offered yet; when it comes it is off by default (owner decision).
 // The arithmetic is lib/dcfModel.mjs; the record's figures are lib/dcfAnchors.mjs. Nothing here
 // leaves the reader's browser: the model's state lives in the page address (?fm=) only.
-import { dcfAnchors } from "../lib/dcfAnchors.mjs";
+import { capitalizeRd, dcfAnchors } from "../lib/dcfAnchors.mjs";
 import { chips } from "../lib/dcfModel.mjs";
 import rates from "../data/rates.json";
+import { localBond } from "../lib/localBond.mjs";
 import "../styles/fullModel.css";
 
 const { company, peers = [], sym = "$", priceInputId = "px", young = false } = Astro.props;
@@ -23,26 +24,32 @@ const ccy = fm.start.currency;
 // The local long bond. Yen records rest on the JGB; a record in dollars (including an ADR translated
 // to dollars per ADS) rests on the Treasury. No euro or other local 10-year is on file yet, so those
 // records rest on the Treasury and the label says so.
-const useJgb = ccy === "JPY" && rates?.jp10y != null;
-const bond = useJgb ? rates.jp10y / 100 : rates?.tenYear != null ? rates.tenYear / 100 : null;
-const bondName = useJgb ? "10-year JGB" : "10-year Treasury";
-const bondAsOfRaw = useJgb ? rates?.jp10yAsOf : rates?.asOf;
-const bondAsOf = bondAsOfRaw ? new Date(bondAsOfRaw).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null;
-const bondNote = !useJgb && ccy !== "USD" ? `No ${ccy} 10-year yield is on file yet; the Treasury stands in.` : null;
-const rateCtx = { bond, inflation: 0.025, nominalGdp: 0.04 };
-const chipSet = chips(fm.anchors, rateCtx);
-if (young) {
-  // A loss-maker's own margins are losses: the mature-margin chips are the peers' and the record's
-  // best year, positive ones only, plus the chance-of-failure chips.
-  chipSet.margin = [
-    { label: "Mature peers' median", value: fm.anchors.maturePeerMargin, source: "peers" },
-    { label: "Mature peers' top quartile", value: fm.anchors.maturePeerTop, source: "peers" },
-    { label: "Break-even", value: 0, source: "fixed" },
-  ].filter((ch) => typeof ch.value === "number");
-  chipSet.failure = [0, 0.1, 0.25, 0.5].map((v) => ({ label: `${Math.round(v * 100)}%`, value: v, source: "fixed" }));
+const LB = localBond(ccy, rates);
+const bond = LB.bond, bondName = LB.name, bondAsOf = LB.asOf, bondNote = LB.note;
+const rateCtx = { bond, bondShort: LB.short, inflation: 0.025, nominalGdp: 0.04 };
+function chipSetFor(anchors) {
+  const cs = chips(anchors, rateCtx);
+  if (young) {
+    // A loss-maker's own margins are losses: the mature-margin chips are the peers' and the record's
+    // best year, positive ones only, plus the chance-of-failure chips.
+    cs.margin = [
+      { label: "Mature peers' median", value: anchors.maturePeerMargin, source: "peers" },
+      { label: "Mature peers' top quartile", value: anchors.maturePeerTop, source: "peers" },
+      { label: "Break-even", value: 0, source: "fixed" },
+    ].filter((ch) => typeof ch.value === "number");
+    cs.failure = [0, 0.1, 0.25, 0.5].map((v) => ({ label: `${Math.round(v * 100)}%`, value: v, source: "fixed" }));
+  }
+  return cs;
 }
+const chipSet = chipSetFor(fm.anchors);
+// R&D capitalized (the reader's toggle, off by default): the record and its peers restated with
+// research as an investment amortized over 3, 5 or 10 years (dcfAnchors capitalizeRd). Offered only
+// where the record carries at least three years of R&D.
+const RD_LIVES = [3, 5, 10];
+const rdSets = capitalizeRd(company, 3) ? Object.fromEntries(RD_LIVES.map((n) => { const a = dcfAnchors(company, { peers, rdLife: n }).anchors; return [n, { anchors: a, chips: chipSetFor(a) }]; })) : null;
+const rdLatest = company?.lines?.researchDevelopment;
 const run = fm.template.supported && fm.template.engine === "earnings" && fm.start.revenue0 > 0;
-const payload = JSON.stringify({ young, anchors: fm.anchors, start: fm.start, chips: chipSet, rates: rateCtx, bondName, bondAsOf, ccy, sym, priceInputId, fy: fm.start.fy });
+const payload = JSON.stringify({ young, rdSets, anchors: fm.anchors, start: fm.start, chips: chipSet, rates: rateCtx, bondName, bondAsOf, ccy, sym, priceInputId, fy: fm.start.fy });
 const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 ---
 {run ? (
@@ -130,6 +137,20 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     <p class="anc">{bond != null ? `The ${bondName} yielded ${pct(bond, 2)}${bondAsOf ? ` (${bondAsOf})` : ""}.` : ""}{bondNote ? ` ${bondNote}` : ""}</p>
     <label>Long-run growth <input data-s="terminalGrowth" type="number" step="0.25" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
     <div class="chips" data-chips="terminalGrowth"></div>
+    {rdSets ? (
+      <div class="fmRd">
+        <label>Research and development
+          <select data-s="rdLife">
+            <option value="">expensed, as filed</option>
+            <option value="3">capitalized, 3-year life</option>
+            <option value="5">capitalized, 5-year life</option>
+            <option value="10">capitalized, 10-year life</option>
+          </select>
+        </label>
+        <p class="anc">FY{fm.start.fy} R&amp;D {typeof rdLatest === "number" ? `${Math.round(rdLatest / 1e6).toLocaleString("en-US")}M (${pct(rdLatest / fm.start.revenue0)} of revenue)` : "not on file for the latest year"}. Capitalized, each year's R&amp;D is an investment amortized over its life: margins rise by the R&amp;D less the amortization, and the research asset joins the capital, so returns on capital fall. The chips, presets and checks then read on that footing; values you typed stay as typed. Software is often read at 3 years, hardware at 5, drug research at 10.</p>
+        <p class="anc" data-rdnote hidden></p>
+      </div>
+    ) : null}
     <label>Tax rate <input data-s="taxRate" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
     <p class="anc">Record: five-year median effective rate {pct(fm.anchors.taxRate)}.</p>
     <label>Debt <input data-s="debt" type="number" step="any" inputmode="decimal" placeholder={fm.start.bridge.debt == null ? "required" : ""} /> <span class="u">{ccy} millions</span></label>
@@ -167,13 +188,15 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
   const root = document.getElementById("fullModel");
   if (root) {
     const D = JSON.parse(root.dataset.fm);
-    const A = D.anchors, S = D.start;
+    const S = D.start;
+    let A = D.anchors;
+    const CHIPS0 = D.chips;
     const CASES = ["bear", "base", "bull"];
     const blank = () => ({ growth: null, explicitYears: null, margin: null, reMode: D.young ? "salesToCapital" : "roiic", reValue: null, fadeYears: null, ronicMode: "r", ronicValue: null, touched: false, src: null, failChance: null, failValue: null });
     const state = {
       sel: "base",
       cases: { bear: blank(), base: blank(), bull: blank() },
-      shared: { requiredReturn: null, terminalGrowth: null, taxRate: null, debt: S.bridge.debt != null ? S.bridge.debt / 1e6 : null },
+      shared: { requiredReturn: null, terminalGrowth: null, taxRate: null, debt: S.bridge.debt != null ? S.bridge.debt / 1e6 : null, rdLife: null },
     };
     const P = (v) => (v == null || !isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
     const money = (v) => (v == null || !isFinite(v) ? "—" : v < 0 ? `−${D.sym}${(-v).toFixed(2)}` : `${D.sym}${v.toFixed(2)}`);
@@ -263,7 +286,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       root.querySelector("[data-ronicunit]").hidden = c.ronicMode !== "value";
       root.querySelector("[data-relabel]").textContent = c.reMode === "roiic" ? "Return on new capital" : "Revenue per dollar of new capital";
       root.querySelector("[data-reunit]").textContent = c.reMode === "roiic" ? "%" : "×";
-      root.querySelectorAll("[data-s]").forEach((el) => { const k = el.dataset.s, v = state.shared[k]; el.value = v == null ? "" : k === "debt" ? +v.toFixed(0) : +(v * 100).toFixed(2); });
+      root.querySelectorAll("[data-s]").forEach((el) => { const k = el.dataset.s, v = state.shared[k]; el.value = v == null ? "" : k === "rdLife" ? String(v) : k === "debt" ? +v.toFixed(0) : +(v * 100).toFixed(2); });
       // A ramp from a preset: the field shows where it lands, the note says where it starts.
       root.querySelectorAll("[data-ramp]").forEach((n) => { const v = c[n.dataset.ramp]; const isRamp = v && typeof v === "object"; n.hidden = !isRamp; n.textContent = isRamp ? `Ramps from ${P(v.from)} to ${P(v.to)} over ${v.years} years; type a figure to hold it flat.` : ""; });
       root.querySelectorAll("[data-k='growth'],[data-k='margin']").forEach((el) => { const v = c[el.dataset.k]; el.title = v && typeof v === "object" ? `Ramps from ${P(v.from)} to ${P(v.to)} over ${v.years} years` : ""; });
@@ -389,9 +412,23 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     }));
     root.querySelectorAll("[data-s]").forEach((el) => el.addEventListener("change", () => {
       const k = el.dataset.s, v = num(el.value);
+      if (k === "rdLife") { state.shared.rdLife = v; applyRd(); return; }
       state.shared[k] = v == null ? null : k === "debt" ? v : v / 100;
       update();
     }));
+    // R&D toggle: swap the record's anchors and chips for the restated set and say what moved.
+    function applyRd() {
+      const set = state.shared.rdLife && D.rdSets ? D.rdSets[state.shared.rdLife] : null;
+      A = set ? set.anchors : D.anchors;
+      D.chips = set ? set.chips : CHIPS0;
+      const note = root.querySelector("[data-rdnote]");
+      if (note) {
+        note.hidden = !set;
+        note.textContent = set ? `Restated over ${state.shared.rdLife} years: margin latest ${P(A.marginLatest)} (as filed ${P(D.anchors.marginLatest)}), 10-yr median ${P(A.marginMedian10)} (${P(D.anchors.marginMedian10)}); sales-to-capital ${A.salesToCapital != null ? A.salesToCapital.toFixed(2) + "×" : "—"} (${D.anchors.salesToCapital != null ? D.anchors.salesToCapital.toFixed(2) + "×" : "—"}); median return on capital ${P(A.roicMedian)} (${P(D.anchors.roicMedian)}).` : "";
+      }
+      paintChips();
+      update();
+    }
     root.querySelectorAll("#fmCases [data-case]").forEach((b) => b.addEventListener("click", () => { state.sel = b.dataset.case; update(); }));
     root.querySelector("#fmStart").addEventListener("click", () => {
       ensureShared();
@@ -402,7 +439,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     });
     const pxEl = document.getElementById(D.priceInputId);
     if (pxEl) pxEl.addEventListener("input", () => update());
-    paintChips();
+    if (state.shared.rdLife) applyRd(); else paintChips();
     update();
   }
 </script>

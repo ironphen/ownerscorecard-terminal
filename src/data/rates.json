@@ -5,6 +5,33 @@
   "jp10y": 2.64,
   "jp10yAsOf": "2026-11-01",
   "jp10ySource": "FRED IRLTLT01JPM156N (10-yr JGB, monthly)",
+  "bonds": {
+    "EUR": {
+      "y": 3.3,
+      "asOf": "2026-11-01",
+      "source": "FRED IRLTLT01DEM156N (10-yr Bund, monthly)"
+    },
+    "GBP": {
+      "y": 5.2,
+      "asOf": "2026-11-01",
+      "source": "FRED IRLTLT01GBM156N (10-yr gilt, monthly)"
+    },
+    "CHF": {
+      "y": 0.58,
+      "asOf": "2026-11-01",
+      "source": "FRED IRLTLT01CHM156N (10-yr Swiss bond, monthly)"
+    },
+    "SEK": {
+      "y": 3.03,
+      "asOf": "2026-11-01",
+      "source": "FRED IRLTLT01SEM156N (10-yr Swedish bond, monthly)"
+    },
+    "DKK": {
+      "y": 3.23,
+      "asOf": "2026-10-01",
+      "source": "FRED IRLTLT01DKM156N (10-yr Danish bond, monthly)"
+    }
+  },
   "fx": {
     "ARS": 0.000618,
     "AUD": 0.643701,

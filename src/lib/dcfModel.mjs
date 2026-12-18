@@ -273,7 +273,7 @@ export function checks(inp, res, anchors = {}) {
 export function chips(a = {}, rates = {}) {
   const c = (label, value, source) => (isNum(value) ? { label, value, source } : null);
   const keep = (xs) => xs.filter(Boolean);
-  const bond = rates.bond;
+  const bond = rates.bond, B = rates.bondShort || "Treasury";
   return {
     growth: keep([
       c("Record 10-yr trend", a.trend10, "record"), c("Record 5-yr trend", a.trend5, "record"),
@@ -292,9 +292,10 @@ export function chips(a = {}, rates = {}) {
       c("Record incremental return", a.incrementalReturn, "record"), c("Lease-adjusted ROIC", a.leaseAdjustedRoic, "record"),
       c("Record sales-to-capital", a.salesToCapital, "record"), c("Peer median sales-to-capital", a.peerSalesToCapital, "peers"),
     ].filter((x) => !x || x.value > 0)),
+    // `rates.bondShort` names the record's local bond (JGB, Bund, ...); the Treasury otherwise.
     requiredReturn: isNum(bond) ? keep([
-      c("Treasury + 3", bond + 0.03, "rates"), c("Treasury + 4.5", bond + 0.045, "rates"),
-      c("9% rest", 0.09, "fixed"), c("Treasury + 6", bond + 0.06, "rates"), c("Graham's 2× the bond", bond * 2, "rates"),
+      c(`${B} + 3`, bond + 0.03, "rates"), c(`${B} + 4.5`, bond + 0.045, "rates"),
+      c("9% rest", 0.09, "fixed"), c(`${B} + 6`, bond + 0.06, "rates"), c("Graham's 2× the bond", bond * 2, "rates"),
     ]) : [c("9% rest", 0.09, "fixed")],
     terminalGrowth: keep([
       c("0%", 0, "fixed"), c("Inflation", isNum(rates.inflation) && isNum(bond) ? Math.min(rates.inflation, bond) : rates.inflation, "rates"),
@@ -622,4 +623,45 @@ export function runOff(inp = {}) {
   for (let t = 1; t <= N; t++) { cum += cash0 * Math.pow(1 - d, t); if (half == null && cum >= total / 2) half = t; }
   const equity = pv - b.debt - (b.preferred || 0) - (b.minority || 0) + (b.cash || 0);
   return { ok: true, pv, undiscounted: total, halfSpentYear: half, equity, perShare: equity / inp.shares };
+}
+
+// ---------------------------------------------------------------------------------------------
+// SUM OF THE PARTS: each reportable segment's operating income at the reader's multiple, the
+// costs no segment carries (corporate, the reconciling line) at a multiple of their own, less the
+// claims on the whole, per share. Pre-tax operating income, so the multiples are enterprise value
+// to operating income; a segment that loses money is valued at its loss times the multiple (a
+// reader who would close it types 0). Inputs: { parts: [{ label, oi, multiple }], corporate:
+// { oi, multiple }, bridge: { debt (required), leases?, preferred?, minority?, cash?, investments? },
+// shares }.
+export function sumOfParts(inp = {}) {
+  const errors = [];
+  const parts = Array.isArray(inp.parts) ? inp.parts : [];
+  if (parts.length < 2) errors.push("at least two parts are needed");
+  for (const p of parts) if (!isNum(p.oi) || !(isNum(p.multiple) && p.multiple >= 0 && p.multiple <= 100)) errors.push(`${p.label || "a part"}: operating income and a multiple of 0 to 100 are needed`);
+  const corp = inp.corporate || { oi: 0, multiple: 0 };
+  if (!isNum(corp.oi) || !(isNum(corp.multiple) && corp.multiple >= 0 && corp.multiple <= 100)) errors.push("corporate: a multiple of 0 to 100 is needed");
+  const b = inp.bridge || {};
+  if (!isNum(b.debt)) errors.push("bridge.debt is required (unknown debt is not zero)");
+  if (!(isNum(inp.shares) && inp.shares > 0)) errors.push("shares must be a positive number");
+  if (errors.length) return { ok: false, errors };
+  const rows = parts.map((p) => ({ label: p.label, oi: p.oi, multiple: p.multiple, value: p.oi * p.multiple }));
+  const corpValue = corp.oi * corp.multiple;
+  const ev = rows.reduce((s, r) => s + r.value, 0) + corpValue;
+  const n = (k) => (isNum(b[k]) ? b[k] : 0);
+  const claims = n("debt") + n("leases") + n("preferred") + n("minority");
+  const extras = n("cash") + n("investments");
+  const equity = ev - claims + extras;
+  const oiTotal = rows.reduce((s, r) => s + r.oi, 0) + corp.oi;
+  for (const r of rows) r.share = ev > 0 ? r.value / ev : null;
+  return { ok: true, rows, corporate: { oi: corp.oi, multiple: corp.multiple, value: corpValue }, ev, claims, extras, equity, perShare: equity / inp.shares, blendedMultiple: oiTotal > 0 ? ev / oiTotal : null };
+}
+// The multiple of the whole company's operating income that the reader's price pays:
+// (price × shares + claims − cash and investments) ÷ total operating income. Null when not positive.
+export function impliedWholeMultiple(inp = {}, price) {
+  const b = inp.bridge || {};
+  if (!(price > 0) || !isNum(b.debt) || !(inp.shares > 0)) return null;
+  const n = (k) => (isNum(b[k]) ? b[k] : 0);
+  const oiTotal = (inp.parts || []).reduce((s, p) => s + (isNum(p.oi) ? p.oi : 0), 0) + (isNum(inp.corporate?.oi) ? inp.corporate.oi : 0);
+  const ev = price * inp.shares + n("debt") + n("leases") + n("preferred") + n("minority") - n("cash") - n("investments");
+  return oiTotal > 0 && ev > 0 ? ev / oiTotal : null;
 }
