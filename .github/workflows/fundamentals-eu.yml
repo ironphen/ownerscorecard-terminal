@@ -41,7 +41,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,6 +58,11 @@ jobs:
       # times as a belt-and-braces (it is idempotent — it rebuilds and carries the prior file over).
       - name: Fetch European fundamentals
         run: |
+          # The fetch asks the source for nothing more 150 minutes from here, whichever attempt it is
+          # on, and keeps the record on file for what it did not read: a slow source then costs some
+          # freshness, never the whole run to this job's time limit. (A healthy source takes seven
+          # minutes; in December 2026 it took connections so rarely that a run needed ninety.)
+          export EU_FETCH_STOP_AT=$(( $(date +%s) + 150 * 60 ))
           for i in 1 2 3; do
             npm run fetch:fundamentals:eu && exit 0
             echo "fetch:fundamentals:eu attempt $i failed; retrying…"

@@ -6,8 +6,8 @@
 // What it pins: the rule has no New Year cliff (a December year-end record a year behind is not
 // "stranded" on January 1); a refresh that REPLACES a bellwether with a stranded record is an
 // error; one that merely aged in place does not block a refresh and fails the heartbeat instead;
-// and the heartbeat ages a quarantined record and a quarantined filing-language entry on their own
-// clocks.
+// the heartbeat ages a quarantined record and a quarantined filing-language entry on their own
+// clocks; and it fails on a European record the source has not been readable for in three weeks.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -174,6 +174,20 @@ build(data);
 }
 r = heartbeat();
 check("an old entry that is not held still fails the monthly leg", r.status === 1 && /oldest language entry was extracted \d+ days ago/.test(r.stderr), r.stderr);
+
+// ---- the heartbeat's Europe leg: a record the source could not be read for ----
+// The Europe fetch keeps such a record and marks it with the day that began (`unreadSince`,
+// scripts/fetchEuFundamentals.mjs). Three weekly runs is the line.
+const unreadSince = (since) => { build(data, (pool, companies) => { if (pool === "EU") companies.find((c) => c.ticker === "RMS").unreadSince = since; }); return heartbeat(); };
+r = unreadSince(day(8));
+check("a European record unread for 8 days is listed but does not fail the heartbeat", r.status === 0 && /EU\/RMS\s+unread since \d{4}-\d{2}-\d{2}\s+\(8d\)\s+\[max 21d\]/.test(r.stdout), r.stdout + r.stderr);
+r = unreadSince(day(21));
+check("…nor on the day of the third weekly run", r.status === 0, r.stdout + r.stderr);
+r = unreadSince(day(22));
+check("one unread for longer than three weeks fails it, by name", r.status === 1 && /EU\/RMS has not been read from filings\.xbrl\.org since \d{4}-\d{2}-\d{2} \(22 days, > 21\)/.test(r.stderr), r.stderr);
+build(data);
+r = heartbeat();
+check("with no record marked the heartbeat says nothing about it", r.status === 0 && !/unread since/.test(r.stdout), r.stdout);
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`\nrecordAgeTest: ${pass} passed, ${fail} failed`);
