@@ -37,7 +37,6 @@ const VINTAGES = [
   { name: "Segments (segments.json)", asOf: vintageOf("segments.json"), cadence: "monthly" },
   { name: "Market rates (rates.json)", asOf: vintageOf("rates.json"), cadence: "with the record refreshes; each rate carries its own date where it renders" },
   { name: "Executive pay (proxyComp.json)", asOf: vintageOf("proxyComp.json"), cadence: "proxy season; refreshed as proxies file" },
-  { name: "Meeting votes (voteResults.json)", asOf: vintageOf("voteResults.json"), cadence: "meeting season; refreshed as results file" },
   { name: "ADS ratios (adrRatios.json)", asOf: vintageOf("adrRatios.json"), cadence: "on depositary-program changes" },
   { name: "The wire (wire.json)", asOf: vintageOf("wire.json"), cadence: "daily" },
 ];
@@ -195,7 +194,7 @@ const pageDescription =
     </p>
     <p>
       Attribution is requested, never required:
-      <em>"{ATTRIBUTION}"</em>. Company records and Notes carry a suggested citation on the page
+      <em>"{ATTRIBUTION}"</em>. Company records carry a suggested citation on the page
       and in the JSON; use it where a fuller cite fits.
     </p>
     <p>
@@ -384,18 +383,6 @@ const pageDescription =
     </article>
 
     <article class="ep">
-      <h3><code>/ledger.json</code> — the Ledger, checkable by machine</h3>
-      <p>
-        Every dated conclusion the publication has reached, verbatim, oldest first, with its date
-        and the note that reached it — the same record <a href="/ledger">the Ledger</a> renders.
-        Entries are never edited, never removed, and never graded by the publication itself. The
-        endpoint exists so the record can be audited programmatically by anyone, including the
-        assistant a reader asks. The same honesty runs the other way too: companies whose data
-        cannot support a truthful page are <a href="/withheld">withheld and named</a>.
-      </p>
-    </article>
-
-    <article class="ep">
       <h3><code>/wire-lite.json</code> — the day's filings</h3>
       <p>
         The <a href="/wire">Filing Wire</a> reduced to its public facts, one tuple per filing:
@@ -445,9 +432,8 @@ const pageDescription =
         clock. Every entry carries the plain-English label, the computed year-over-year figures
         where the filing supplied them, and links to both the company's record page and the EDGAR
         source; entries are tagged with the ticker and form so a reader's rules can filter per
-        company or per form. The Notes are published separately at
-        <a href="/rss.xml">/rss.xml</a>. Both feeds are discoverable from every page's
-        <code>&lt;link rel="alternate"&gt;</code> tags.
+        company or per form. The feed is discoverable from every page's
+        <code>&lt;link rel="alternate"&gt;</code> tag.
       </p>
     </article>
   </section>

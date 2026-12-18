@@ -116,7 +116,7 @@ export function apiHandler(fn) {
 export function safeNext(raw, origin, fallback = "/account") {
   if (typeof raw !== "string" || !raw) return fallback;
   // Reject backslashes (browsers fold them to "/") and ASCII control chars; ordinary path
-  // characters — letters, digits, hyphens, dots — must pass so "/notes/the-melting-arr" survives.
+  // characters — letters, digits, hyphens, dots — must pass so "/c/BRK-B" and "/c/ADBE.json" survive.
   for (let i = 0; i < raw.length; i++) {
     const c = raw.charCodeAt(i);
     if (c < 0x20 || c === 0x7f || c === 0x5c) return fallback;  // control chars + backslash (0x5c)

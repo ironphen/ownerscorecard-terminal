@@ -63,7 +63,6 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     {jsonLdBlocks.map((block) => (
       <script type="application/ld+json" is:inline set:html={JSON.stringify(block)} />
     ))}
-    <link rel="alternate" type="application/rss+xml" title="Owner Scorecard — Research Notes" href="/rss.xml" />
     <link rel="alternate" type="application/atom+xml" title="Owner Scorecard — The Filing Wire" href="/wire.xml" />
 
     <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -243,10 +242,9 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         color: var(--muted); font-weight: 500;
       }
 
-      /* The masthead nav reads as SECTIONS of a publication, not a list of links: clusters —
-         the records (catalog/groupings/almanac/compare), the publication (wire/notes/principles),
-         the owners' area, and the reader's own pages — divided by hairline rules, the way a
-         newspaper's section bar divides its departments. New areas join as new clusters. */
+      /* The masthead nav reads as SECTIONS, not a list of links: clusters — the records
+         (catalog/manual/groupings/almanac/compare), the wire and the principles, and the reader's
+         own pages — divided by hairline rules. New areas join as new clusters. */
       .nav {
         display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
         padding: 9px 0;
@@ -385,7 +383,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         cookieless, PII-free count — no cross-site identifier, no consent banner, nothing sold —
         which is the only kind of measurement a publication that refuses to sell its readers can
         run at all. It exists to answer one question the venture plan cannot be decided without:
-        which records and which notes are actually read (the phase-2 gate names a number of
+        which records are actually read (the phase-2 gate names a number of
         engaged readers, and a number nobody counts is not a gate).
 
         The token is public by construction — it ships in the page source of every site using it —
@@ -428,13 +426,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         <span class="navSep" aria-hidden="true"></span>
         <span class="navGroup">
           <a href="/wire">Wire</a>
-          <a href="/notes">Notes</a>
-          <a href="/ledger">Ledger</a>
           <a href="/concepts">Principles</a>
-        </span>
-        <span class="navSep" aria-hidden="true"></span>
-        <span class="navGroup">
-          <a href="/owners">Meetings</a>
         </span>
         <span class="navSep" aria-hidden="true"></span>
         <span class="navGroup">
@@ -456,7 +448,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     <SiteSearch />
 
     <footer>
-      <p class="colophon">Owner Scorecard · Ryan Reinsant, founder · <a href="/about">About this publication</a> · <a href="/terms">Terms of Use</a> · <a href="/docs/data">Data endpoints</a> · <a href="/rss.xml">RSS</a></p>
+      <p class="colophon">Owner Scorecard · Ryan Reinsant, founder · <a href="/about">About this publication</a> · <a href="/terms">Terms of Use</a> · <a href="/docs/data">Data endpoints</a> · <a href="/wire.xml">Wire feed</a></p>
       <small>
         Owner Scorecard is an independent publisher of financial research and is not registered as an investment adviser or broker-dealer.
         This material is for informational and educational purposes only and does not constitute investment, tax, or legal advice, or a recommendation to buy or sell any security.

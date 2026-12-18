@@ -1,7 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import fundamentals from "../data/fundamentals.json";
-import { getCollection } from "astro:content";
 import jpData from "../data/fundamentals.jp.json";
 import adrData from "../data/fundamentals.adr.json";
 import euData from "../data/fundamentals.eu.json";
@@ -25,14 +24,6 @@ const usTickers = (fundamentals.companies || []).map((c) => String(c.ticker || "
 
 const totalCount = usTickers.length + jpCount + adrCount + euCount;
 const totalLabel = totalCount.toLocaleString("en-US");
-
-const articles = (
-  await getCollection("articles", ({ data }) => (import.meta.env.PROD ? !data.draft : true))
-)
-  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
-  .slice(0, 3);
-
-const fmtDate = (d) => d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 
 // Starter examples — names (not tickers) so they resolve regardless of ticker form, and a deliberate
 // spread: a tech compounder, a classic brand, a conglomerate, a retailer, a foreign great.
@@ -194,24 +185,6 @@ const DESCRIPTION =
         </ul>
       </section>
     ) : null}
-
-    {articles.length ? (
-      <section class="writing">
-        <div class="bandHead">
-          <h2>Latest notes</h2>
-          <a class="all" href="/notes">All notes →</a>
-        </div>
-        <ul class="cards">
-          {articles.map((a) => (
-            <li>
-              <a class="cardTitle" href={`/notes/${a.id}`}>{a.data.title}</a>
-              <p class="dek">{a.data.description}</p>
-              <div class="cardMeta"><span class="sec">{a.data.section}</span> {fmtDate(a.data.date)}</div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    ) : null}
   </section>
 
   <noscript>
@@ -293,16 +266,6 @@ const DESCRIPTION =
     /* The browse door: one quiet line under the chips, the same weight as the chip label. */
     .browseDoor { max-width: 640px; margin: 14px auto 0; text-align: center; font-size: 13px; color: var(--muted); }
 
-    /* ---- writing band ---- */
-    .writing { margin: 46px 0 0; }
-    .cards { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-    .cards li { border-left: 2px solid var(--rule); padding: 2px 0 2px 14px; }
-    .cardTitle { font-family: var(--serif); font-weight: 600; font-size: 17px; line-height: 1.25; display: block; color: var(--ink); }
-    .cardTitle:hover { color: var(--accent); }
-    .dek { font-size: 13.5px; color: var(--ink-dim); margin: 6px 0 8px; line-height: 1.45; }
-    .cardMeta { font-size: 11.5px; color: var(--muted); letter-spacing: 0.02em; }
-    .cardMeta .sec { text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid var(--rule); padding: 1px 5px; margin-right: 6px; font-size: 10px; }
-
     /* ---- fresh-from-the-wire band ---- */
     .wire { margin: 46px 0 0; }
     .wireLede { font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--ink-dim); margin: 10px 0 0; max-width: 70ch; line-height: 1.5; }
@@ -323,14 +286,12 @@ const DESCRIPTION =
     .wf.grave { border-left-color: var(--bad); }
     .wf.grave .wfTkr, .wf.grave .wfWhat { color: var(--bad); }
 
-    /* Shared band header (the wire + notes bands). */
+    /* The wire band's header. */
     .bandHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
     .bandHead h2 { margin: 0; }
     .all { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; flex: 0 0 auto; }
 
     @media (max-width: 640px) {
-      .cards { grid-template-columns: 1fr; gap: 14px; }
-      .cards li { border-left: 0; border-top: 1px solid var(--rule); padding: 10px 0 0; }
       .wfCo { flex-basis: 100%; }
     }
   </style>

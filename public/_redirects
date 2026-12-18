@@ -1,12 +1,26 @@
-# Articles was renamed to Notes (2026-07-01). Preserve old links + citation equity.
-# The bare path needs its own rule: the splat pattern only matches paths beneath it.
-/articles    /notes         301
-/articles/*  /notes/:splat  301
+# Notes, the Ledger and the Meetings pages were removed (2026-12-18). Old links land on a real
+# page instead of a 404: a company's meeting page goes to that company's record, and the essays
+# (including their older /articles addresses), the ledger and the corrections log go to the front
+# page. The Notes feed points at the one feed that remains. A bare path needs its own rule: the
+# splat pattern only matches paths beneath it. Exact paths are listed first; the three splats
+# count toward the 100-dynamic-rule cap described in src/middleware.js.
+/owners          /catalog       301
+/owners/         /catalog       301
+/notes           /              301
+/articles        /              301
+/ledger          /              301
+/ledger/         /              301
+/corrections     /              301
+/corrections/    /              301
+/rss.xml         /wire.xml      301
+/owners/*        /c/:splat      301
+/notes/*         /              301
+/articles/*      /              301
 
 # The coined archetypes retired (2026-07-10): a flatteringly-named category the publication
 # awards is a verdict by arrangement. The groupings are the browse now; Graham's two named
 # tests (his published procedures, cited) keep their name at /tests; the red-flags list's
-# successor is the /flags registers. Permanent — a considered restructuring, like /articles
+# successor is the /flags registers. Permanent — a considered restructuring, like the removals
 # above. These live HERE and not in astro.config redirects: a config redirect becomes a worker
 # route that imports its destination page module, and these destinations import the data pools
 # (~45MB), which would sink them into the worker past scripts/verifyStatic.mjs's ceiling.

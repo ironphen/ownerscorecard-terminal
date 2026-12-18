@@ -1,20 +1,15 @@
 // /llms.txt — the machine-readable site guide (llmstxt.org convention: an H1, a summary
-// blockquote, then H2 sections of links with one-line descriptions). Generated from the content
-// collection and the curated shelf/grouping files at build time so nothing here can go stale;
+// blockquote, then H2 sections of links with one-line descriptions). Generated from the curated
+// shelf/grouping files at build time so nothing here can go stale;
 // never from the company pools, so the file stays a few KB. Static like every other public page.
 // The expanded index (every grouping and industry chapter URL) lives at /llms-full.txt; the
 // endpoint documentation, written for programmers and agents alike, at /docs/data.
-import { getCollection } from "astro:content";
 import { SITE_URL, DEFAULT_DESCRIPTION } from "../lib/seo.mjs";
 import { dataAsOf, dataAsOfLatest } from "../lib/freshness.mjs";
 import { GROUPINGS, SECTORS } from "../lib/groupingColumns.mjs";
 import { SHELVES } from "../lib/shelves.mjs";
 
 export async function GET() {
-  const articles = (await getCollection("articles", ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
-  );
-
   const chapterCount = SHELVES.reduce((n, s) => n + (s.industries || []).length, 0);
   const vintage = dataAsOf
     ? ` Data vintage: the pipeline's own as-of stamps, never the build clock; currently ${dataAsOf}${
@@ -29,12 +24,7 @@ export async function GET() {
     "",
     `Company scorecards live at ${SITE_URL}/c/{TICKER} for US filers and ADRs (for example ${SITE_URL}/c/ADBE); the Japan catalog lives at ${SITE_URL}/jp/{CODE} by securities code (for example ${SITE_URL}/jp/4502). Each page carries roughly a decade of revenue, margins, returns on capital, owner earnings, buybacks, share count, and debt, every figure traced to the company's own filings. Each has a JSON twin: the full record at /c/{TICKER}.json (US and ADR pools) and the slim comparison card at /compare/{TICKER}.json (all pools, Japan included).${vintage}`,
     "",
-    `Citing this site: every scorecard and Note ends with a Cite block, and the JSON record carries the same line under suggestedCitation. The format is: Owner Scorecard, "Company Name (TICKER), the owner's record," ${SITE_URL}/c/TICKER, data as of YYYY-MM-DD. For a short credit, "Owner Scorecard (ownerscorecard.com), data from SEC filings" is requested, never required. The publication carries no ratings, price targets, or estimates, so no page or endpoint contains a judgment to quote; figures and their sources only.`,
-    "",
-    "## Notes",
-    ...(articles.length
-      ? articles.map((a) => `- [${a.data.title}](${SITE_URL}/notes/${a.id}): ${a.data.description}`)
-      : [`- [The Notes index](${SITE_URL}/notes): the publication's research Notes; each returns here as its final draft is published`]),
+    `Citing this site: every scorecard ends with a Cite block, and the JSON record carries the same line under suggestedCitation. The format is: Owner Scorecard, "Company Name (TICKER), the owner's record," ${SITE_URL}/c/TICKER, data as of YYYY-MM-DD. For a short credit, "Owner Scorecard (ownerscorecard.com), data from SEC filings" is requested, never required. The publication carries no ratings, price targets, or estimates, so no page or endpoint contains a judgment to quote; figures and their sources only.`,
     "",
     "## Core",
     `- [Catalog](${SITE_URL}/catalog): search and browse every scorecard`,
@@ -43,7 +33,6 @@ export async function GET() {
     `- [Compare](${SITE_URL}/compare): two to four businesses side by side, on the record and on what a price would have to assume`,
     `- [Principles](${SITE_URL}/concepts): how to read a filing, and every measure used, defined`,
     `- [About](${SITE_URL}/about): what this publication is and is not`,
-    `- [Corrections](${SITE_URL}/corrections): the public log of published errors and their fixes`,
     `- [Terms of Use](${SITE_URL}/terms): the terms and disclaimer — informational only, not investment advice, data provided without warranty`,
     "",
     "## Browse",
@@ -67,7 +56,6 @@ export async function GET() {
     "",
     "## Feeds",
     `- [The Filing Wire (Atom)](${SITE_URL}/wire.xml): the day's SEC filings, newest first, one entry per filing keyed by its accession number, each linking the filer's record page — the site's daily-changing stream, machine-subscribable`,
-    `- [Research Notes (RSS)](${SITE_URL}/rss.xml): the publication's Notes as they are published`,
     `- [Sitemap](${SITE_URL}/sitemap-index.xml)`,
   ];
 

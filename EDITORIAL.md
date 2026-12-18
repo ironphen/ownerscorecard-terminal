@@ -126,7 +126,8 @@ evidentiary standards, pointed long, taught in public.**
 
 ## Essay slate
 
-Draft stubs live in `src/content/articles/` (all `draft: true`; outlines only —
+The Notes section was removed from the site in December 2026. The essay files,
+published and draft, are kept unbuilt in `archive/notes/` (stubs are outlines only —
 the voice gets written by the author, not assembled from notes):
 
 | Stub | Section | One-line thesis |
@@ -268,5 +269,4 @@ not a leak.
 
 ## Process
 
-See `PUBLISHING.md` for workflows (articles, reports, monthly record import).
-Drafts render in dev only. The frontmatter schema is enforced at build.
+See `README.md` for workflows (data refresh, local record import).

@@ -1,14 +1,14 @@
 // The publication's identity for machines: one Organization object used as author and
-// publisher everywhere structured data appears. Notes carry the publication's name, not a
-// personal byline, by choice. Keep this the single source; pages import rather than restate.
+// publisher everywhere structured data appears. Keep this the single source; pages import
+// rather than restate.
 export const SITE_URL = "https://ownerscorecard.com";
 export const SITE_NAME = "Owner Scorecard";
 
 export const DEFAULT_DESCRIPTION =
   "Owner Scorecard is an independent research publication: the ten-year owner's record for thousands of listed companies, every figure traced to the company's own SEC filings. No ratings, no price targets, no estimates.";
 
-// The Organization node, enriched with the transparency properties (from the Trust Project set
-// that Google and Bing read as credibility signals) — each pointing at a page that ALREADY
+// The Organization node, enriched with the one transparency property (from the Trust Project
+// set that Google and Bing read as credibility signals) that points at a page that ALREADY
 // exists and states the policy in prose, so the markup only surfaces what the site already
 // stands behind. No founder Person node by design: the masthead is the byline (see the
 // authorship doctrine), so a personal identity is deliberately absent, not merely omitted.
@@ -24,10 +24,7 @@ export const ORG = {
     width: 180,
     height: 180,
   },
-  // The founding letter is the statement of editorial standards; /corrections is the live,
-  // dated public error log; /about states ownership and how the work is funded (reader-only).
-  publishingPrinciples: `${SITE_URL}/notes/the-founding-letter`,
-  correctionsPolicy: `${SITE_URL}/corrections`,
+  // /about states ownership and how the work is funded (reader-only).
   ownershipFundingInfo: `${SITE_URL}/about`,
 };
 

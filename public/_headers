@@ -20,8 +20,6 @@
   Access-Control-Allow-Origin: *
 /wire.xml
   Access-Control-Allow-Origin: *
-/rss.xml
-  Access-Control-Allow-Origin: *
 
 # Link-preview cards (scripts/buildOgImages.mjs) redraw only when a company's record changes,
 # so scrapers and browsers may hold them briefly; a deploy still propagates within the hour.

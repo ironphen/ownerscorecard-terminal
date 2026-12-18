@@ -5,13 +5,13 @@
 // an impersonal, general-circulation financial publication that informs and never advises. The
 // running footer disclaimer on every page is the short form; this is the long form it points to.
 //
-// Plain register, consistent with /about and the founding letter. Effective date is a fixed
+// Plain register, consistent with /about. Effective date is a fixed
 // constant, updated by hand only when the terms themselves change (a legal document's date must
 // not move with every deploy).
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { ORG } from "../lib/seo.mjs";
 
-const EFFECTIVE = "July 13, 2026";
+const EFFECTIVE = "December 18, 2026";
 const CONTACT = "hello@ownerscorecard.com";
 const pageDescription =
   "Terms of Use and disclaimer for Owner Scorecard: an independent financial publication for informational purposes only, not investment advice, with no warranty on the data.";
@@ -79,9 +79,8 @@ const pageDescription =
       without warranty of any kind, whether express or implied, including but not limited to any
       implied warranties of accuracy, completeness, merchantability, fitness for a particular
       purpose, or non-infringement. Filings can contain errors, data can be transcribed or
-      computed wrongly, and figures can be out of date. Where an error is found, it is corrected
-      in the open and logged in the public <a href="/corrections">corrections record</a>, but no
-      promise is made that the Site is free of error. You should verify any figure against the
+      computed wrongly, and figures can be out of date. Where an error is found, it is corrected,
+      but no promise is made that the Site is free of error. You should verify any figure against the
       company's original filing before relying on it. The primary sources are linked throughout
       the Site for that purpose.
     </p>
@@ -123,9 +122,8 @@ const pageDescription =
       and no position is ever announced, not when it is opened and not when it is closed. Around
       any company the publication writes research on, personal trading stops five days before
       publication and does not resume until ten days after it, and a dated log of every personal
-      trade is kept. The reasoning behind these rules is set out in
-      <a href="/notes/the-founding-letter">The Founding Letter</a>. Nothing on the Site is written
-      to move a price, and the publication earns nothing when you trade.
+      trade is kept. Nothing on the Site is written to move a price, and the publication earns
+      nothing when you trade.
     </p>
 
     <h2>8. Use of the Site and its content</h2>
@@ -169,9 +167,8 @@ const pageDescription =
 
     <h2>13. Contact</h2>
     <p>
-      Questions about these terms can be sent to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. To
-      report a factual error in the data, the <a href="/corrections">corrections record</a>
-      describes how errors are handled and fixed.
+      Questions about these terms, and reports of a factual error in the data, can be sent to
+      <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
     </p>
 
     <p class="fine">

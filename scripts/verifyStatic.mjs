@@ -32,7 +32,7 @@ import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join, sep } from "node:path";
 
 const DIST = "dist";
-const HTML_FLOOR = 3000; // ~3,500 pages today; anything below this means the corpus flipped
+const HTML_FLOOR = 3000; // ~4,300 pages today; anything below this means the corpus flipped
 const WORKER_CEILING_BYTES = 5 * 1024 * 1024; // any big-JSON leak lands 20MB+ past this
 // Cloudflare Workers static-assets ceiling: 20,000 files per deployment on the free plan (100,000
 // on Workers Paid). Each covered company costs ~3 files (page + two JSON twins), so a large
@@ -111,8 +111,7 @@ const MOJIBAKE = ["�", "â€", "â‚¬", "Ã©", "Ã¨", "Ã¤", "Ã¶", "Ã
 // $1.3T, and the 1–10T band cannot be policed page-wide because $3–4T market caps are real; that
 // band is auditBelievability B7's job at the DATA level, where the wall ties to balance-sheet
 // debt. Dollar, euro and sterling only (¥10T is an ordinary yen figure), and the symbol must not
-// follow a letter: NT$/HK$-scale currencies reach 10T legitimately. Company pages only: Notes
-// prose may discuss trillion-dollar aggregates.
+// follow a letter: NT$/HK$-scale currencies reach 10T legitimately. Company pages only.
 const ABSURD_MONEY = /(?<![A-Za-z])[$€£]\s?(\d{2,}(?:[.,]\d+)?)\s?(?:T\b|\s?trillion)/i;
 // Verbatim company language legitimately names huge figures (BNY custodies $59T; Clearwater
 // platforms $10T; a filer may quote a $24T world-trade statistic). It renders in KNOWN prose

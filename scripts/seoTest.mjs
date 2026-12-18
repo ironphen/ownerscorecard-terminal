@@ -14,8 +14,7 @@ const ok = (cond, name) => { if (cond) console.log(`  ✓ ${name}`); else { cons
 const eq = (got, exp, name) => ok(JSON.stringify(got) === JSON.stringify(exp), `${name}${JSON.stringify(got) === JSON.stringify(exp) ? "" : ` (got ${JSON.stringify(got)})`}`);
 
 console.log("Organization trust graph:");
-ok(ORG.publishingPrinciples === `${SITE_URL}/notes/the-founding-letter`, "publishingPrinciples → the founding letter");
-ok(ORG.correctionsPolicy === `${SITE_URL}/corrections`, "correctionsPolicy → the public error log");
+ok(!("publishingPrinciples" in ORG) && !("correctionsPolicy" in ORG), "no pointers at the retired founding letter or corrections page");
 ok(ORG.ownershipFundingInfo === `${SITE_URL}/about`, "ownershipFundingInfo → about");
 ok(ORG.logo && ORG.logo["@type"] === "ImageObject", "logo is an ImageObject, not a bare string");
 ok(!("founder" in ORG) && !("author" in ORG), "no founder/author Person node (masthead is the byline, by doctrine)");
