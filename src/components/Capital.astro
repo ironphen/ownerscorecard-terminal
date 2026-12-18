@@ -175,7 +175,7 @@ const facts = cap
             <span class="flabel">{f.label}</span>
             <span class={`fvalue ${f.cls || ""}`}>{f.value}</span>
           </div>
-          <p class="fnote">{f.note}</p>
+          {f.note ? <p class="fnote">{f.note}</p> : null}
         </li>
       ))}
     </ul>

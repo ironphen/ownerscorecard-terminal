@@ -138,33 +138,20 @@ const description = `${sector.name}: all ${rows.length.toLocaleString()} compani
     <span class="kicker">A sector · a comparative table</span>
     <h1>{sector.name}</h1>
     <p class="range">
-      Every company the library holds in this sector, {rows.length.toLocaleString()} of them across
-      {sector.industries.length} industries and the library&rsquo;s three pools, one row each.
-      The columns are the lines this sector&rsquo;s members can all answer, so a bank and an exchange,
-      or a chipmaker and a software company, can be read down the same column without either being
-      flattered.
+      {rows.length.toLocaleString()} companies across {sector.industries.length} industries, on the
+      columns every member of the sector reports.
       {specialistIndustries.length ? (
         <>
-          {" "}Some kinds of business are read on instruments this table cannot carry, and those appear
-          when you narrow to them: {specialistIndustries.map((n, i) => (
+          {" "}Industry tables with columns of their own: {specialistIndustries.map((n, i) => (
             <>{i > 0 ? (i === specialistIndustries.length - 1 ? " and " : ", ") : ""}<a href={`/groupings/${n.slug}`}>{n.noun}</a></>
-          ))}. Pick one in the second control above, or follow any Industry cell in the table.
-          Elsewhere in this sector the industry table shows these same columns over fewer companies.
+          ))}.
         </>
-      ) : (
-        <> The industry tables in this sector show these same columns over fewer companies: narrowing
-        changes the company list rather than the instrument.</>
-      )}
+      ) : null}
     </p>
     <p class="range">
-      Rows open largest first by latest-year revenue, and every column sorts both ways; a sorted view
-      keeps its order in the address bar. Sorting by Industry gathers the sector into contiguous
-      blocks, one industry at a time, if that is how you want to read it. Margins and returns are
-      medians over each company&rsquo;s readable record, the through-cycle level rather than one
-      year&rsquo;s print. A dash is a figure that could not be read; n/a is one that does not apply to
-      that member, which is a refusal rather than a gap, and whole industries here will read n/a where
-      a sector column is a category error for the way they earn. Both sit at the back of a sorted
-      column.
+      Largest first by latest-year revenue. Margins and returns are medians over each
+      company&rsquo;s readable record. A dash is a figure that could not be read; n/a is one that
+      does not apply.
     </p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
   </header>
@@ -193,7 +180,7 @@ const description = `${sector.name}: all ${rows.length.toLocaleString()} compani
               industry's own table. */}
           <th class="txt ind" data-t="s" data-key="industry" scope="col">
             <button type="button">Industry <span class="tri"></span></button>
-            <span class="basis">sort to band the sector; each cell opens that industry&rsquo;s table</span>
+            <span class="basis">each cell opens that industry&rsquo;s table</span>
           </th>
           {columns.map((col, i) => (
             <th class="num" data-t="n" data-key={col.key} scope="col" aria-sort={i === revenueColIdx ? "descending" : undefined}>
@@ -220,16 +207,13 @@ const description = `${sector.name}: all ${rows.length.toLocaleString()} compani
   </div>
 
   <p class="foot">
-    Every figure is recomputed from the company&rsquo;s own SEC or EDINET filings, the same way as on
-    its page; the columns name facts, weigh nothing, and form no rank. The three pools this surface
-    reads are the US, ADR and Japanese ones, so a count here will not match the European records the
-    catalog also holds.
+    Figures are computed from each company&rsquo;s own SEC or EDINET filings. Covers the US, ADR and
+    Japanese pools; European records are not included.
     {hasForeign ? (
       <span>
-        {" "}Foreign filers are stated in US dollars at the dated reference rate ({rates.fxAsOf ? `as of ${rates.fxAsOf}` : "dated"})
-        so each money column sorts on one basis; their own pages keep the records as filed. A
-        foreign filer whose conversion terms are missing shows its money as filed and sorts to the
-        back of the column, never a guessed conversion. Ratios and margins are currency-free.
+        {" "}Foreign filers are stated in US dollars at the reference rate ({rates.fxAsOf ? `as of ${rates.fxAsOf}` : "dated"});
+        one whose conversion terms are missing shows its money as filed and sorts last. Ratios and
+        margins are currency-free.
       </span>
     ) : null}
   </p>

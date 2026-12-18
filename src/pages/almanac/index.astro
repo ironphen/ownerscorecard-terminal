@@ -135,16 +135,11 @@ const pageJsonLd = [
   <header class="hero">
     <h1>The Almanac</h1>
     <p class="lede">
-      A census of the catalog: what the record of every company the library holds looks like, taken
-      together. This is the universe Owner Scorecard covers, and it is a large but not complete,
-      United-States-centered slice of the world's public companies, not the whole of it:
       {n(a.universe.us)} US filers, {n(a.universe.adr)} foreign companies with US-listed ADRs,
-      {n(jpN)} large Japanese companies, and {n(euN)} European {euN === 1 ? "company" : "companies"}.
-      Read the figures below as "of the companies here," never as "of all companies everywhere." A
-      company listed both as an ADR and in its home market is counted once. Returns and margins are
-      read through the cycle, the median over each company's own record, so one peak or trough year
-      never sets a level. A company appears in a figure only where its record could be read; it is
-      never counted as a zero.
+      {n(jpN)} Japanese companies and {n(euN)} European {euN === 1 ? "company" : "companies"}; a
+      company listed both as an ADR and at home is counted once. Returns and margins are each
+      company's median over its own record. A company is counted in a figure only where its record
+      could be read.
     </p>
   </header>
 
@@ -159,11 +154,9 @@ const pageJsonLd = [
   <section class="band">
     <h2>Return on capital, over a decade</h2>
     <p class="note">
-      Return on invested capital, the through-cycle median for each company, then the distribution
-      across the catalog. Not computed for banks, insurers, and property trusts, whose capital is
-      not deployed the same way. The <em>durability</em> lines count the companies that cleared the
-      bar not just at the median but in their <em>worst</em> readable year — Buffett's line between a
-      franchise and a single good year.
+      Each company's median return on invested capital over its record. Not computed for banks,
+      insurers and property trusts. The <em>durable</em> lines count companies that cleared the bar
+      in every readable year.
     </p>
     <table class="stat">
       <tbody>
@@ -181,11 +174,6 @@ const pageJsonLd = [
 
   <section class="band">
     <h2>Return on equity</h2>
-    <p class="note">
-      A high return on equity is the figure Buffett calls the primary test of managerial performance.
-      Read it beside the debt below: equity returns can be lifted by borrowing, so a high return is
-      worth most where it is earned without much debt.
-    </p>
     <table class="stat">
       <tbody>
         <tr><th>Median return on equity <span class="sub">(through the cycle)</span></th><td data-stat="d.roe.median" set:html={C["d.roe.median"]} /></tr>
@@ -212,9 +200,8 @@ const pageJsonLd = [
   <section class="band">
     <h2>The balance sheet, and what management did with the shares</h2>
     <p class="note">
-      The current ratio (current assets over current liabilities) and interest coverage (operating
-      profit over interest) are Graham's and Buffett's tests of financial strength — the cushion a
-      business carries into a bad year.
+      Current ratio is current assets over current liabilities. Interest coverage is operating
+      profit over interest.
     </p>
     <table class="stat">
       <tbody>
@@ -232,10 +219,9 @@ const pageJsonLd = [
   <section class="band">
     <h2>Graham's defensive tests</h2>
     <p class="note">
-      How many of the applicable <a href="/tests/defensive">defensive-investor tests</a> each company
-      clears (adequate size, strong liquidity, conservative debt, an unbroken earnings record, a
-      dividend record, earnings growth), and the base rate for each test on its own. The price tests
-      are left to the reader and are not counted here.
+      The six <a href="/tests/defensive">defensive-investor tests</a>: adequate size, strong
+      liquidity, conservative debt, an unbroken earnings record, a dividend record and earnings
+      growth. The two price tests are not counted.
     </p>
     <table class="stat hist">
       <thead><tr><th>Tests passed</th><th>Companies</th><th>Share</th></tr></thead>
@@ -251,9 +237,8 @@ const pageJsonLd = [
     </table>
     <p class="note">
       Passed every applicable defensive test: <strong data-stat="br.passedAll" set:html={C["br.passedAll"]} />.
-      The full worksheet, company by company, is the <a href="/tests/defensive">defensive workbook</a>.
-      The other cross-sectional registers sit beside it: <a href="/tests/net-nets">Graham's net-nets</a>,
-      and <a href="/flags">the flag registers</a>, where each flagged filing is named.
+      Company by company: the <a href="/tests/defensive">defensive workbook</a>,
+      <a href="/tests/net-nets">Graham's net-nets</a> and <a href="/flags">the flag registers</a>.
     </p>
     <h3 class="sub-h">Each test on its own</h3>
     <table class="stat">
@@ -265,12 +250,6 @@ const pageJsonLd = [
     </table>
   </section>
 
-  <p class="foot">
-    The Almanac refreshes as the companies file. It counts and it distributes; it does not rank, and
-    it names no company as better than another. Reading it across a business type slices the same
-    census by our <a href="/groupings">groupings</a> — never a ranking of the groups against one
-    another. To read any single company's record, use the <a href="/catalog">catalog</a>.
-  </p>
 
   <Cite citation={`Owner Scorecard, "The Almanac,"${asOf ? ` data as of ${asOf},` : ""} ${pageUrl}.`} />
 

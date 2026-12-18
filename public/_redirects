@@ -1,9 +1,9 @@
-# Notes, the Ledger and the Meetings pages were removed (2026-12-18). Old links land on a real
-# page instead of a 404: a company's meeting page goes to that company's record, and the essays
-# (including their older /articles addresses), the ledger and the corrections log go to the front
-# page. The Notes feed points at the one feed that remains. A bare path needs its own rule: the
-# splat pattern only matches paths beneath it. Exact paths are listed first; the three splats
-# count toward the 100-dynamic-rule cap described in src/middleware.js.
+# Notes, the Ledger, the Meetings pages and the About page were removed (2026-12-18). Old links
+# land on a real page instead of a 404: a company's meeting page goes to that company's record,
+# and the essays (including their older /articles addresses), the ledger, the corrections log and
+# the About page go to the front page. The Notes feed points at the one feed that remains. A bare
+# path needs its own rule: the splat pattern only matches paths beneath it. Exact paths are listed
+# first; the three splats count toward the 100-dynamic-rule cap described in src/middleware.js.
 /owners          /catalog       301
 /owners/         /catalog       301
 /notes           /              301
@@ -12,6 +12,8 @@
 /ledger/         /              301
 /corrections     /              301
 /corrections/    /              301
+/about           /              301
+/about/          /              301
 /rss.xml         /wire.xml      301
 /owners/*        /c/:splat      301
 /notes/*         /              301

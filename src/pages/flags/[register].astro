@@ -29,7 +29,7 @@ const capped = allRows.length > CAP;
 // The threshold, stated factually — the same line the shared read in flags.mjs draws, in words.
 const THRESHOLD = {
   "restated-or-weakness":
-    "The trigger is the filing's own concession: prior financials restated, or a material weakness in controls over reporting admitted in so many words. No numeric threshold; the words are the fact. Ordered by what was conceded — both together first, then a restatement, then a weakness — alphabetical within each.",
+    "Fires on the filing's own statement: prior financials restated, or a material weakness in controls over reporting. No numeric threshold. Ordered by what was stated: both first, then a restatement, then a weakness; alphabetical within each.",
   "serial-diluters":
     "Fires when the split-adjusted diluted share count at least doubled across the record, an increase of 100% or more. Above a fifty-fold increase the count changed basis (an IPO restructuring, a share-class conversion) and is withheld rather than listed. Ordered by the size of the increase.",
   "earnings-ahead-of-cash":
@@ -69,11 +69,7 @@ const refreshed = fmtAsOf(dataAsOf);
     ))}
   </ul>
 
-  <p class="foot">
-    From the company's SEC filings and its MD&amp;A, computed the same way as on its page. A fired
-    flag is a fact about the filing, stated with its figure; what it means for the business is
-    read on the company page, where the full panel sits.
-  </p>
+  <p class="foot">From each company's SEC filings and MD&amp;A.</p>
 
   <style>
     .back { margin: 0 0 10px; font-size: 13px; }

@@ -168,11 +168,10 @@ const pageDescription =
   ]}
 >
   <header class="hero">
-    <h1>The data, documented</h1>
+    <h1>Data endpoints</h1>
     <p class="lede">
-      Every figure this publication renders is also served as static JSON. This page documents
-      each public endpoint: its URL, its exact shape, one real example, its freshness, and the
-      terms. It is written for a programmer and for an AI agent alike.
+      Every figure on the site is also served as static JSON. Each public endpoint is documented
+      below with its URL, its shape, one real example and its freshness.
     </p>
     <p class="sub">
       Coverage today: {counts.us.toLocaleString("en-US")} US filers, {counts.adr.toLocaleString("en-US")} ADRs
@@ -202,11 +201,7 @@ const pageDescription =
       computations are defined on the <a href="/concepts">Principles</a> page, and each JSON
       record names its source under <code>provenance</code>.
     </p>
-    <p>
-      The files carry no ratings, no estimates, and no price data, by design: the publication
-      presents the record and leaves the judgment to the reader, and a judgment quoted bare by a
-      machine reads as a rating.
-    </p>
+    <p>The files carry no ratings, no estimates and no price data.</p>
     <p class="methodNote">
       Method change, dated: on July 31, 2026 the trailing-twelve-month accounts-payable figure
       gained a pair guard. Many filers tag the pure trade-payables concept on the annual balance
@@ -321,8 +316,9 @@ const pageDescription =
   <section class="band">
     <h2>Stability</h2>
     <p>
-      URLs are permanent. Nothing that has been linked is allowed to 404; renamed surfaces leave
-      301 redirects behind (as <code>/articles</code> and <code>/archetypes</code> did).
+      URLs are stable. A renamed or removed page leaves a 301 redirect behind (as
+      <code>/articles</code> and <code>/archetypes</code> did). One endpoint has been retired:
+      <code>/ledger.json</code>, removed with the Ledger on December 18, 2026, returns 404.
     </p>
     <p>
       The tuple-shaped files (<code>company-index</code>, <code>wire-lite</code>,

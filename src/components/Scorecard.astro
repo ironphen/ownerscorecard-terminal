@@ -416,7 +416,7 @@ const enrich = (sec) => ({
                 <span class="devCheck">✓ {c.dev.check === "dollar" ? (c.dev.gapPct >= 0.5 ? `the narrated ${c.dev.narrated} sits ${c.dev.gapPct.toFixed(1)}% from the filed figure` : `the narrated ${c.dev.narrated} ties the filed figure`) : "direction matches the filed record"} · the words are the company’s</span>
               </div>
             )) : null}
-            <details class="why"><summary>What this means</summary><p class="note">{c.note}</p></details>
+            {c.note ? <details class="why"><summary>What this means</summary><p class="note">{c.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -451,7 +451,7 @@ const enrich = (sec) => ({
               <span class="gbadge" style={`color:${TONE_COLOR[GTONE[t.status]]}; border-color:${TONE_COLOR[GTONE[t.status]]}`}>{GLABEL[t.status]}</span>
             </div>
             <div class="gcrit">{t.criterion} · <b>{t.value}</b></div>
-            <details class="why"><summary>What this means</summary><p class="factNote">{t.note}</p></details>
+            {t.note ? <details class="why"><summary>What this means</summary><p class="factNote">{t.note}</p></details> : null}
           </li>
         ))}
       </ul>
@@ -470,7 +470,7 @@ const enrich = (sec) => ({
               <span class="factValue" style={`color:${TONE_COLOR[ft.tone]}`}>{ft.value}</span>
             </div>
             {ft.lang ? <p class="langTie" style={`border-color:${TONE_COLOR[ft.langTone]}`}><span class="langMark" style={`color:${TONE_COLOR[ft.langTone]}`}>In the filing’s words</span> {ft.lang}</p> : null}
-            <details class="why"><summary>What this means</summary><p class="factNote">{ft.note}</p></details>
+            {ft.note ? <details class="why"><summary>What this means</summary><p class="factNote">{ft.note}</p></details> : null}
           </li>
         ))}
       </ul>

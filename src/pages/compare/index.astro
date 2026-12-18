@@ -24,19 +24,11 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
 // URL, so a comparison is shareable and nothing is stored.
 ---
 
-<BaseLayout title="Weigh one business against another, Owner Scorecard" description="Weigh two to four businesses side by side, on the record and on what a price would have to assume: revenue, margins, returns on capital, owner earnings, share count, and debt.">
+<BaseLayout title="Compare businesses, Owner Scorecard" description="Two to four businesses side by side, on the filed record and on what a price would have to assume: revenue, margins, returns on capital, owner earnings, share count, and debt.">
   <div id="cmpAliases" hidden data-aliases={JSON.stringify(SEARCH_ALIASES)}></div>
 
   <header class="hero">
-    <h1>Weigh one business against another</h1>
-    <p class="lede">
-      Munger&rsquo;s first question about anything you might own is <em>compared to what?</em> Put the
-      businesses you&rsquo;re weighing side by side: the filed record, and what each one&rsquo;s
-      price would have to assume to make sense.
-    </p>
-    <p class="frame">
-     
-    </p>
+    <h1>Compare businesses</h1>
   </header>
 
   <section class="picker" aria-label="Choose businesses to compare">
@@ -48,7 +40,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
     </div>
     <ul class="pResults" id="cmpResults" role="listbox" aria-label="Matching businesses" hidden></ul>
     <div class="chips" id="cmpChips" aria-live="polite"></div>
-    <p class="pHint" id="cmpHint">Add two to four businesses you already have in mind.</p>
+    <p class="pHint" id="cmpHint">Add two to four businesses.</p>
   </section>
 
   <section class="controls" id="cmpControls" hidden>
@@ -67,27 +59,23 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
       <button class="copyLink" id="cmpCopy" type="button" title="The whole comparison lives in the URL">Copy link</button>
     </div>
     <p class="ctlNote">
-      One required return, applied to every column: the opportunity-cost hurdle,
-      held equal across the businesses. {bondDefault != null ? <>For reference, the 10-year Treasury is {bondDefault}%{bondAsOf ? ` as of ${bondAsOf}` : ""}; the gap above it is the equity premium you price. </> : null}Owner-earnings columns grow for ten years and 2.5%
-      thereafter; a bank is read on its return on tangible book, a REIT on its FFO. The base toggles
-      make the owner-earnings figure honest and apply where they fit.
+      One required return applies to every column. {bondDefault != null ? <>The 10-year Treasury is {bondDefault}%{bondAsOf ? ` as of ${bondAsOf}` : ""}. </> : null}Owner-earnings columns grow for ten years, then 2.5%;
+      a bank is read on its return on tangible book, a REIT on its FFO.
     </p>
   </section>
 
   <div id="cmpTable" class="tableWrap" aria-live="polite"></div>
 
   <section class="empty" id="cmpEmpty">
-    <p>Nothing to compare yet. Add a business above; for example, weigh <button class="exLink" data-ex="KO,PEP">Coca-Cola against PepsiCo</button>, or <button class="exLink" data-ex="V,MA">Visa against Mastercard</button>.</p>
+    <p>Examples: <button class="exLink" data-ex="KO,PEP">Coca-Cola and PepsiCo</button>, <button class="exLink" data-ex="V,MA">Visa and Mastercard</button>.</p>
   </section>
 
   <p class="foot">
-    Every figure is recomputed from the company&rsquo;s own SEC or EDINET filings, the same record behind
-    each Owner&rsquo;s Scorecard. The reverse-DCF says what a price would have to <em>assume</em>, never what a
-    business is worth. An ADR column with a known ADS ratio
-    is stated in US dollars per ADS (the ratio from the filer&rsquo;s own 20-F cover, translated at the dated
-    reference rate shown), so the price you type is the quote you hold; other absolute figures remain in each
-    company&rsquo;s own reporting currency and are never differenced across columns; ratios and per-share
-    growth are what compare cleanly. A 5-year record (much of the Japanese pool) is not a 10-year one; the span is on every column.
+    Figures are computed from each company&rsquo;s own SEC or EDINET filings. The reverse DCF states what
+    a price would have to assume, not what a business is worth. An ADR with a known ADS ratio is stated in
+    US dollars per ADS, at the dated reference rate shown; other absolute figures stay in each
+    company&rsquo;s reporting currency. Record spans differ (much of the Japanese pool is five years) and are
+    shown on every column.
   </p>
 
   <style>
@@ -399,7 +387,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
 
         // ---- the price band: the only interactive rows ----
         h += `<tr class="bandRow"><th colspan="${cs.length + 1}">The price: what you&rsquo;d have to believe</th></tr>`;
-        h += `<tr><th class="rl">Today&rsquo;s price<span class="rsub">you bring it</span></th>`;
+        h += `<tr><th class="rl">Today&rsquo;s price<span class="rsub">enter it</span></th>`;
         for (let i = 0; i < cs.length; i++) {
           const c = cs[i];
           if (priceable(c)) {
@@ -428,7 +416,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
         // Mixed-archetype caution: when the columns aren't the same kind of business, the rows that
         // dash out aren't gaps in the data — they're metrics that don't apply. Name it, don't hide it.
         const kinds = new Set(cs.map((c) => c.price.mode === "bank" || c.price.mode === "reit" ? c.price.mode : c.archetype.financialKind ? "financial" : "operating"));
-        if (kinds.size > 1) h += `<p class="mixWarn">These aren&rsquo;t all the same kind of business, so some rows apply to one column and not another (a bank has no owner-earnings margin; a property trust is read on the cash its buildings produce). A dash there means the metric doesn&rsquo;t apply, not that it&rsquo;s missing.</p>`;
+        if (kinds.size > 1) h += `<p class="mixWarn">These are different kinds of business. A dash means the metric does not apply to that column.</p>`;
 
         tableEl.innerHTML = h;
         // This component's CSS is scoped: Astro tags template elements with a data-astro-cid-* attribute
@@ -477,7 +465,7 @@ const bondAsOf = rates?.asOf ? new Date(rates.asOf).toLocaleDateString("en-US", 
           chip.appendChild(x);
           chipsEl.appendChild(chip);
         });
-        hintEl.textContent = cols.length >= MAX ? "Four businesses is the most a head-to-head reads cleanly. Remove one to add another." : "Add two to four businesses you already have in mind.";
+        hintEl.textContent = cols.length >= MAX ? "Four at most. Remove one to add another." : "Add two to four businesses.";
       }
 
       // ---- load a card on demand ----

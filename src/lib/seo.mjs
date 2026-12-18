@@ -5,13 +5,10 @@ export const SITE_URL = "https://ownerscorecard.com";
 export const SITE_NAME = "Owner Scorecard";
 
 export const DEFAULT_DESCRIPTION =
-  "Owner Scorecard is an independent research publication: the ten-year owner's record for thousands of listed companies, every figure traced to the company's own SEC filings. No ratings, no price targets, no estimates.";
+  "The ten-year owner's record for thousands of listed companies, every figure traced to the company's own filings. No ratings, no price targets, no estimates.";
 
-// The Organization node, enriched with the one transparency property (from the Trust Project
-// set that Google and Bing read as credibility signals) that points at a page that ALREADY
-// exists and states the policy in prose, so the markup only surfaces what the site already
-// stands behind. No founder Person node by design: the masthead is the byline (see the
-// authorship doctrine), so a personal identity is deliberately absent, not merely omitted.
+// The Organization node. No founder Person node by design: the masthead is the byline, so a
+// personal identity is deliberately absent, not merely omitted.
 export const ORG = {
   "@type": "Organization",
   "@id": `${SITE_URL}/#organization`,
@@ -24,8 +21,6 @@ export const ORG = {
     width: 180,
     height: 180,
   },
-  // /about states ownership and how the work is funded (reader-only).
-  ownershipFundingInfo: `${SITE_URL}/about`,
 };
 
 // The primary source an equity record resolves to: the SEC's EDGAR filing history for the CIK.

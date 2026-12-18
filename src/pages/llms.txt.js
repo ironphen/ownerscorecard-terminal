@@ -20,7 +20,7 @@ export async function GET() {
   const lines = [
     "# Owner Scorecard",
     "",
-    `> ${DEFAULT_DESCRIPTION} The doctrine is to present, never pronounce: the record is laid out plain and the judgment is left to the reader.`,
+    `> ${DEFAULT_DESCRIPTION}`,
     "",
     `Company scorecards live at ${SITE_URL}/c/{TICKER} for US filers and ADRs (for example ${SITE_URL}/c/ADBE); the Japan catalog lives at ${SITE_URL}/jp/{CODE} by securities code (for example ${SITE_URL}/jp/4502). Each page carries roughly a decade of revenue, margins, returns on capital, owner earnings, buybacks, share count, and debt, every figure traced to the company's own filings. Each has a JSON twin: the full record at /c/{TICKER}.json (US and ADR pools) and the slim comparison card at /compare/{TICKER}.json (all pools, Japan included).${vintage}`,
     "",
@@ -31,8 +31,7 @@ export async function GET() {
     `- [The Filing Wire](${SITE_URL}/wire): the latest SEC filings as they arrive, with each filer's own figures`,
     `- [The Almanac](${SITE_URL}/almanac): a census of the whole catalog — base rates from primary filings, e.g. what fraction of companies earned 15% on capital over a decade, how many carry net cash, how many clear Graham's defensive tests; distributions and counts only, never a ranking`,
     `- [Compare](${SITE_URL}/compare): two to four businesses side by side, on the record and on what a price would have to assume`,
-    `- [Principles](${SITE_URL}/concepts): how to read a filing, and every measure used, defined`,
-    `- [About](${SITE_URL}/about): what this publication is and is not`,
+    `- [Principles](${SITE_URL}/concepts): every measure used, defined, with its arithmetic`,
     `- [Terms of Use](${SITE_URL}/terms): the terms and disclaimer — informational only, not investment advice, data provided without warranty`,
     "",
     "## Browse",
