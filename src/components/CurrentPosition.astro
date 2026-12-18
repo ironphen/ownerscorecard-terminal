@@ -5,14 +5,15 @@
 // and the teaching that makes a sub-1 ratio honest. Derivation lives in lib/currentPosition.mjs; this
 // presents and never grades. Withheld for financials (no current/non-current split).
 import { currentPosition } from "../lib/currentPosition.mjs";
-import { fmtMoney, debtTrusted } from "../lib/fundamentals.mjs";
+import { fmtMoney, debtStillShort } from "../lib/fundamentals.mjs";
 import { leaseObligations } from "../lib/leases.mjs";
 
 const { company } = Astro.props;
 const cp = currentPosition(company);
-// The debt total is shown only where the record's debt line is trusted: a line short of the filing's
-// own maturity table, or an interest bill with no debt figure behind it, is not a total to add to.
-const debtOk = debtTrusted(company);
+// The debt total is withheld where the quarter's debt figure is still short of the latest year's own
+// maturity table (debtStillShort): Dillard's quarter read $146M of debt beside a table of $322M, and
+// the tile printed "Debt incl. operating leases $179M".
+const debtOk = !debtStillShort(company, cp?.totalDebt);
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 
 // Two lease-inclusive totals can appear on one page: this section's figure reads the QUARTERLY

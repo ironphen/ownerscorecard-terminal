@@ -12,7 +12,7 @@ import {
   DEBT_TAGS, DEBT_PAIR, DEBT_LEASE_PAIR, DEBT_GROSS, DEBT_LADDER, DEBT_LADDER_ROLLING, DEBT_SHORT_TERM,
   debtAt, debtByYear, trailingDebt, liabilitiesWall, debtWallIsCurrent,
 } from "../src/lib/debt.mjs";
-import { debtReliable, debtTrusted, debtCaveat, debtShortOfMaturities, cashPosition, roic, roicValue, roicOfRecord, leaseAdjustedRecord } from "../src/lib/fundamentals.mjs";
+import { debtReliable, debtTrusted, debtCaveat, debtShortOfMaturities, debtStillShort, cashPosition, roic, roicValue, roicOfRecord, leaseAdjustedRecord } from "../src/lib/fundamentals.mjs";
 import { entryFacts } from "../src/lib/entryBlock.mjs";
 import { capitalHistory } from "../src/lib/capital.mjs";
 import { currentPosition } from "../src/lib/currentPosition.mjs";
@@ -337,6 +337,25 @@ console.log("the pages' rule: the debt line against the filing's own maturity ta
   const paid = co(2025, "2025-12-31", "3559", { revenue: 5000, operatingIncome: 600, netIncome: 400, incomeTaxExpense: 100, stockholdersEquity: 3000, cashAndEquivalents: 300, totalAssets: 6000, totalDebt: 1000, debtMaturities: 1000, interestExpense: 50 });
   const paidT = { ...paid, lines: paid.lines, ttm: { asOf: "2026-09-30", lines: { ...paid.lines, totalDebt: 500 * M, debtMaturities: undefined } } };
   ok(debtReliable(paidT.ttm.lines, paidT) === true && debtTrusted(paidT) === true, "a loan half repaid since a year end that matched its table is not short of anything (constructed)");
+
+  // The surfaces that print a later debt figure on its own withhold it on the table alone. Dillard's
+  // year to 2026-01-31: $225.7M on the lines, $321.8M in its table; its quarter to 2026-10-31 reads
+  // $145.7M, and the current position printed "Debt incl. operating leases $179M".
+  const dds = co(2026, "2026-01-31", "5311", { totalAssets: 3505.023, totalDebt: 225.674, debtMaturities: 321.8, interestExpense: 40.982 });
+  ok(debtStillShort(dds, 145.742 * M) === true && debtStillShort(dds, 321.8 * M) === false && debtStillShort(paid, 500 * M) === false, "Dillard's quarter is still short of its year's table; a figure risen to it (constructed), or any figure behind a year that matched its table, is not");
+  // The $100M interest rule rejects GE Aerospace's and Vistance Networks' trailing lines ($12.5B of
+  // trailing interest beside $19.3B of debt; $686.9M beside debt repaid to nil), and their changes in
+  // debt still stand: neither year is short of a table. Debt lines and trailing interest are the
+  // records' (GE's first and last years, Vistance's all ten); the cash flow lines are constructed.
+  const histOf = (debts) => debts.map(([fy, totalDebt]) => ({ fy, lines: { cashFromOps: 5000 * M, capex: 1000 * M, totalDebt: totalDebt * M, cashAndEquivalents: 3000 * M } }));
+  const ge = { ticker: "T", sic: "3600", fy: 2025, periodEnd: "2025-12-31", currency: "USD", history: histOf([[2016, 136210], [2017, 134591], [2023, 20862], [2024, 19273], [2025, 20494]]), ttm: { asOf: "2026-09-30", lines: { totalDebt: 19326 * M, interestExpense: 12508 * M, cashAndEquivalents: 3000 * M } } };
+  ge.lines = ge.history.at(-1).lines;
+  const capG = capitalHistory(ge);
+  ok(debtTrusted(ge) === false && capG?.debtChange === (19326 - 136210) * M && capG.debtEnd === 19326 * M, "GE Aerospace: debt fell $116.9B over the record, told although the trailing interest bill fails the $100M rule", capG && [capG.debtChange, capG.debtEnd]);
+  const visn = { ticker: "T", sic: "3663", fy: 2025, periodEnd: "2025-12-31", currency: "USD", history: histOf([[2016, 4549.51], [2019, 9832.4], [2024, 9238.4], [2025, 7260.2]]), ttm: { asOf: "2026-09-30", lines: { totalDebt: 0, interestExpense: 686.9 * M, cashAndEquivalents: 683.1 * M } } };
+  visn.lines = visn.history.at(-1).lines;
+  const capV = capitalHistory(visn);
+  ok(debtTrusted(visn) === false && capV?.debtEnd === 0 && Math.round(capV.debtChange / M) === -4550, "Vistance Networks: debt repaid to nil, told the same way", capV && [capV.debtChange, capV.debtEnd]);
 
   const textron = co(2025, "2026-01-03", "3720", { revenue: 14799, operatingIncome: 1135, netIncome: 921, incomeTaxExpense: 214, cashAndEquivalents: 2025, totalAssets: 18129, totalDebt: null, debtMaturities: 1762 });
   const cvT = debtCaveat(textron);

@@ -1044,13 +1044,23 @@ export function debtReliable(L, company = null) {
   // what the record has seen since; any other lines (an earlier year's, the trailing twelve
   // months) on their own figures.
   if (L != null && L === company?.lines) return !debtShortOfMaturities(L) && !debtUnknownAtYearEnd(company);
-  // The trailing twelve months have no table of their own (a 10-Q files none), so where the latest
-  // year's line fell short of its table, a trailing line still short of that table is no better
-  // read: Deere's quarters tag the same lines as its year. One that has since risen to the table
-  // stands, and so does any trailing line behind a year that passed (a loan repaid since the year
-  // end sits under last year's table and is not short of anything).
-  if (L != null && L === company?.ttm?.lines && debtShortOfMaturities(company.lines) && debtShortOfMaturities({ ...L, debtMaturities: company.lines.debtMaturities })) return false;
+  if (L != null && L === company?.ttm?.lines && debtStillShort(company, L.totalDebt)) return false;
   return !debtUnrecorded(L, company);
+}
+
+// Whether a debt figure read after the latest year end (the trailing lines, the latest quarter's
+// balance) is still short of that year's maturity table, where the year's own line was short of
+// it. A 10-Q files no table, and Deere's quarters tag the same lines as its year, so a later figure
+// still short of the table is no better read. One that has since risen to the table stands, and so
+// does any figure behind a year that passed (a loan repaid since the year end sits under last
+// year's table and is short of nothing). The surfaces that print a later debt figure on its own
+// (the capital history's change in debt, the current position's debt total) withhold it on this
+// and on nothing else: the $100M interest rule misreads a repaid loan and a stale trailing bill
+// (Vistance: $687M of trailing interest beside debt repaid to nil; GE Aerospace: $12.5B beside
+// $19.3B), and those figures stand on their own.
+export function debtStillShort(company, debt) {
+  const Y = company?.lines;
+  return !!Y && debtShortOfMaturities(Y) && debtShortOfMaturities({ ...Y, totalDebt: debt });
 }
 
 // THE FILER'S OWN MATURITY TABLE AGAINST THE DEBT LINE (2026-12-18). A 10-K's debt note lists the
