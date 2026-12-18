@@ -6,7 +6,11 @@
 // unknowns rather than virtues, and the loss/turn branches. Run with `npm test`.
 import { instantMap, quarterFlowMap, quarterSeries, latestObservation, quarterPayables } from "./fetchFundamentals.mjs";
 import { splitFactorsByFy, capitalHistory } from "../src/lib/capital.mjs";
-import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, freeCashFlowAbs } from "../src/lib/fundamentals.mjs";
+import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, freeCashFlowAbs, leverage, roic, roicValue, roicOfRecord, debtReliable, debtUnrecorded, debtUnknownAtYearEnd, debtTrusted, debtCaveat } from "../src/lib/fundamentals.mjs";
+import { grahamTests } from "../src/lib/graham.mjs";
+import { valuationModel } from "../src/lib/valuationInputs.mjs";
+import { currentPosition } from "../src/lib/currentPosition.mjs";
+import { entryFacts } from "../src/lib/entryBlock.mjs";
 
 // SEC shape: facts["us-gaap"][Tag].units.USD = [ {val,end,form,filed[,start]} ]. Instants omit start.
 const facts = {
@@ -142,6 +146,88 @@ check("quarterSeries: year-ago Q2 present for momentum", qs.some((q) => q.end ==
   const noOi = { lines: { cashAndEquivalents: 100, totalDebt: 1100 } };
   check("cashPosition: net debt with NO operating-income line stays the plain warn read",
     cashPosition(noOi).tone === "warn" && cashPosition(noOi).label === "Net debt", cashPosition(noOi));
+}
+
+// An interest bill with no debt figure behind it (debtUnrecorded). The $100M rule heard nothing below
+// its line, so Babcock & Wilcox read "Net cash, debt-free" on $38M of interest. The bill at 6% against
+// a quarter of total assets decides; a US filer outside finance only.
+{
+  const M = 1e6;
+  const base = { cashAndEquivalents: 90 * M, totalAssets: 660 * M, currentAssets: 400 * M, currentLiabilities: 300 * M, operatingIncome: 20 * M, stockholdersEquity: 300 * M, netIncome: 5 * M, incomeTaxExpense: 1 * M, revenue: 700 * M, cashFromOps: 30 * M, capex: -10 * M };
+  const co = (lines, extra = {}) => ({ ticker: "T", name: "T", fy: 2025, periodEnd: "2025-12-31", sic: 3443, lines, history: [{ fy: 2025, lines }], ...extra });
+  const bw = co({ ...base, interestExpense: 38 * M });
+  check("debtUnrecorded: $38M of interest on $660M of assets with no debt figure", debtUnrecorded(bw.lines, bw) === true && debtReliable(bw.lines, bw) === false && debtReliable(bw.lines) === true, debtCaveat(bw));
+  const cp = cashPosition(bw);
+  check("cashPosition withholds it in the record's own figures",
+    cp.value === "—" && cp.tone === "none" && cp.label === "Debt unknown, not none"
+      && cp.note === "FY2025 interest expense was $38M and the record holds no debt figure for the year, so net cash or net debt is withheld.", cp);
+  check("leverage and ROIC withhold with it", leverage(bw).label === "Debt unknown, not none" && roic(bw).label === "Debt unknown, not none" && /invested capital and the return on it are withheld\.$/.test(roic(bw).note), [leverage(bw), roic(bw)]);
+  check("the company-level gate turns it away, and with it every year's return on cross-company surfaces",
+    debtTrusted(bw) === false && roicOfRecord(bw.lines, bw) === null && roicValue(bw.lines) != null, [debtTrusted(bw), roicOfRecord(bw.lines, bw), roicValue(bw.lines)]);
+  const g = grahamTests(bw).tests.find((t) => t.name === "Conservative debt");
+  check("Graham's debt test is not run on an absent figure, and says why",
+    g && g.status === "na" && g.note === "FY2025 interest expense was $38M and the record holds no debt figure for the year, so this test is not run.", g);
+  check("the valuation card carries no net debt for it", valuationModel(bw).netDebt === null, valuationModel(bw).netDebt);
+  check("the entry block does not call it net cash", entryFacts(bw).posture === "net position not read (interest paid, no debt figure on record)", entryFacts(bw).posture);
+
+  // The same bill against a large balance sheet is a lease or commitment fee, not a loan.
+  const vx = co({ ...base, totalAssets: 20000 * M, interestExpense: 13 * M });
+  const cv = cashPosition(vx);
+  check("a small bill against a large balance sheet stays a figure, labelled for what the record says",
+    debtUnrecorded(vx.lines, vx) === false && debtTrusted(vx) === true && cv.value === "+$90M" && cv.label === "Net cash, no debt on record" && cv.formula === "Cash $90M, no debt on record", cv);
+  check("and its return is read as before", roicOfRecord(vx.lines, vx) === roicValue(vx.lines) && roicValue(vx.lines) != null, roicValue(vx.lines));
+  check("just under the quarter: not withheld", debtUnrecorded({ ...base, interestExpense: 9.89 * M }, bw) === false && debtUnrecorded({ ...base, interestExpense: 9.9 * M }, bw) === true);
+  check("under $1M of interest says nothing", debtUnrecorded({ ...base, totalAssets: 10 * M, interestExpense: 0.99 * M }, bw) === false);
+  check("no total assets on record: nothing to set the bill against", debtUnrecorded({ ...base, totalAssets: null, interestExpense: 38 * M }, bw) === false);
+
+  // What the filer states stands.
+  const zero = co({ ...base, interestExpense: 38 * M, totalDebt: 0 });
+  check("a debt line filed at zero is the filer's statement: 'debt-free' is kept for it alone",
+    debtUnrecorded(zero.lines, zero) === false && cashPosition(zero).label === "Net cash, debt-free" && cashPosition(zero).formula === "Cash $90M − debt $0", cashPosition(zero));
+  const some = co({ ...base, interestExpense: 38 * M, totalDebt: 30 * M });
+  check("a debt figure on record is left to the $100M rule", debtUnrecorded(some.lines, some) === false && debtTrusted(some) === true && cashPosition(some).value === "+$60M", cashPosition(some));
+
+  // Outside the US pool and inside finance the bill is not evidence of borrowings.
+  const adr = co({ ...base, interestExpense: 38 * M }, { market: "ADR", accountingStandard: "IFRS" });
+  const bank = co({ ...base, interestExpense: 38 * M }, { sic: 6022 });
+  check("an IFRS filer's bill includes lease interest: not heard", debtUnrecorded(adr.lines, adr) === false && cashPosition(adr).label === "Net cash, no debt on record", cashPosition(adr));
+  check("a bank's bill is paid to depositors: not heard", debtUnrecorded(bank.lines, bank) === false);
+  check("without the company the rule is the $100M rule alone", debtReliable(bw.lines) === true && debtReliable({ ...base, interestExpense: 200 * M }) === false);
+
+  // The trailing twelve months are heard the same way.
+  const ttm = co({ ...base, totalDebt: 0 }, { ttm: { asOf: "2026-09-30", lines: { ...base, interestExpense: 40 * M } } });
+  check("a trailing bill with no trailing debt figure withholds the record's debt rows", debtTrusted(ttm) === false && valuationModel(ttm).netDebt === null, [debtTrusted(ttm), valuationModel(ttm).netDebt]);
+
+  // A repaid loan stops costing interest. Where the trailing twelve months run past the year end,
+  // the year's debt stays unknown only if they still show borrowings.
+  const later = (lines) => co({ ...base, interestExpense: 38 * M }, { ttm: { asOf: "2026-09-30", lines } });
+  const repaid = later({ ...base, interestExpense: 0 });
+  check("the bill has stopped and no debt is on the later balance sheet: read as the record has it",
+    debtUnknownAtYearEnd(repaid) === false && debtTrusted(repaid) === true && cashPosition(repaid).label === "Net cash, no debt on record" && debtCaveat(repaid) === null, cashPosition(repaid));
+  check("a debt figure on the later balance sheet keeps the year unknown", debtUnknownAtYearEnd(later({ ...base, interestExpense: 20 * M, totalDebt: 151 * M })) === true);
+  check("so does a trailing bill that still implies borrowings with no figure behind it", debtUnknownAtYearEnd(later({ ...base, interestExpense: 36 * M })) === true && cashPosition(later({ ...base, interestExpense: 36 * M })).label === "Debt unknown, not none");
+  check("a later debt line filed at zero releases it", debtUnknownAtYearEnd(later({ ...base, interestExpense: 5 * M, totalDebt: 0 })) === false);
+  const sameDate = co({ ...base, interestExpense: 38 * M }, { ttm: { asOf: "2025-12-31", lines: { ...base, interestExpense: 0 } } });
+  check("trailing figures on the year-end date are not later evidence", debtUnknownAtYearEnd(sameDate) === true);
+  check("only the latest year's lines are judged with later evidence: the same figures as trailing lines stand on their own",
+    debtReliable(repaid.lines, repaid) === true && debtReliable({ ...repaid.lines }, repaid) === false);
+
+  // The $100M rule keeps its own wording, and where both speak the record's figures win.
+  const ford = co({ ...base, totalAssets: 280000 * M, interestExpense: 1200 * M, totalDebt: 400 * M });
+  check("over $100M against a debt figure it dwarfs: the under-captured wording stands",
+    debtCaveat(ford)?.unrecorded === false && cashPosition(ford).label === "Debt under-captured — leverage unknown, not low" && entryFacts(ford).posture === "net position not read (debt under-captured)", cashPosition(ford));
+  const aes = co({ ...base, totalAssets: 50000 * M, interestExpense: 1400 * M });
+  check("over $100M with no debt figure at all: said in the record's figures",
+    cashPosition(aes).label === "Debt unknown, not none" && /^FY2025 interest expense was \$1\.4B and the record holds no debt figure/.test(cashPosition(aes).note), cashPosition(aes));
+  check("the cross-company gate is the US pool's: another pool keeps its per-year reading",
+    roicOfRecord(base, { market: "JP", lines: { ...base, interestExpense: 200 * M }, history: [] }) === roicValue(base));
+
+  // The current position must not read a small bill as debt-free where the guard says unknown.
+  const quarterly = { asOf: "2026-03-31", balance: { cash: 5 * M, currentAssets: 30 * M, currentLiabilities: 20 * M } };
+  const small = co({ ...base, totalAssets: 60 * M, interestExpense: 1.4 * M }, { quarterly });
+  const quiet = co({ ...base, totalAssets: 6000 * M, interestExpense: 1.4 * M }, { quarterly });
+  check("current position: debt stays unknown under a $1.4M bill on $60M of assets, and reads as none on $6B",
+    currentPosition(small)?.totalDebt === null && currentPosition(quiet)?.totalDebt === 0, [currentPosition(small)?.totalDebt, currentPosition(quiet)?.totalDebt]);
 }
 
 // ownerCash: the "recently turned positive, after an earlier loss stretch" narrative requires an

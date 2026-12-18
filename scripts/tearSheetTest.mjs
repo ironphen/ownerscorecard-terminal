@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { TEAR_ROWS, TEAR_SETS, recordSetKey, resolveSetKey, tearSheetRows, fmtCount } from "../src/lib/tearSheet.mjs";
 import { classify, financialKind, financialSubtype } from "../src/lib/archetype.mjs";
-import { topLineRevenue, debtReliable, oiReliable, fmtMoney } from "../src/lib/fundamentals.mjs";
+import { topLineRevenue, debtTrusted, oiReliable, fmtMoney } from "../src/lib/fundamentals.mjs";
 import { splitFactorsByFy } from "../src/lib/capital.mjs";
 
 let failed = 0;
@@ -62,7 +62,7 @@ for (const key of Object.keys(TEAR_ROWS)) {
 // comparison below is no longer comparing against the record: update both, deliberately.
 const FRAME = [
   ["years: history rows that carry revenue", "const hist = (company.history || []).filter((h) => h?.lines?.revenue != null);"],
-  ["debt guard", "const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {});"],
+  ["debt guard", "const debtOk = debtTrusted(company);"],
   ["operating-line guard", "const oiOk = oiReliable(company);"],
   ["currency", 'const ccy = company.currency || "USD";'],
   ["money cell", 'const money = (v) => (v == null ? "—" : fmtMoney(v, ccy));'],
@@ -127,7 +127,7 @@ for (const [pool, list] of Object.entries(pools)) {
     const ccy = company.currency || "USD";
     const money = (v) => (v == null ? "—" : fmtMoney(v, ccy));
     const oiOk = oiReliable(company);
-    const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {});
+    const debtOk = debtTrusted(company);
     const cols = hist.map((h) => ({ lines: h.lines }));
     if (company.ttm?.lines) cols.push({ lines: company.ttm.lines });
     const pts = cols.map((c, i) => ({ fy: i, shares: c.lines?.sharesDiluted > 0 ? c.lines.sharesDiluted : null, revenue: c.lines?.revenue, dividendsPaid: c.lines?.dividendsPaid, totalAssets: c.lines?.totalAssets }));

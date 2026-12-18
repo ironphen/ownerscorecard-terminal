@@ -10,7 +10,7 @@
 
 import { classify, financialKind } from "./archetype.mjs";
 import {
-  throughCycle, roicValue, operatingMargin, grossMargin, ownerEarningsMargin,
+  throughCycle, roicOfRecord, operatingMargin, grossMargin, ownerEarningsMargin,
   ownerEarningsAbs, topLineRevenue, debtReliable, currencySymbol, oiReliable,
 } from "./fundamentals.mjs";
 import { returnOnEquity } from "./financials.mjs";
@@ -93,7 +93,7 @@ function survival(company, vm) {
   const L = company.ttm?.lines || company.lines || {};
   const oi = L.operatingIncome, debt = L.totalDebt, ie = L.interestExpense;
   const ca = L.currentAssets, cl = L.currentLiabilities;
-  const leverageYears = debtReliable(L) && debt != null && oi != null && oi > 0 ? rate(debt / oi) : null;
+  const leverageYears = debtReliable(L, company) && debt != null && oi != null && oi > 0 ? rate(debt / oi) : null;
   // Interest coverage and Graham's defensive tests are non-financial reads: a bank's interest
   // expense is a cost of goods, not leverage, and the defensive workbook / company page exclude
   // financials from the Graham tests by category. Withholding them here (matching quality()'s
@@ -153,7 +153,7 @@ function quality(company, vm) {
   // showing a −1% ROIC where every other surface refused it. (2026-07-17 correctness sweep.)
   const oiOk = oiReliable(company);
   return {
-    roicThroughCycle: fin || !oiOk ? null : tc(throughCycle(company, roicValue)),
+    roicThroughCycle: fin || !oiOk ? null : tc(throughCycle(company, (L) => roicOfRecord(L, company))),
     roeThroughCycle: tc(throughCycle(company, returnOnEquity)),
     // Return on tangible equity is the bank/insurer return read; for a non-financial it is an artifact
     // of a near-zero tangible book (Apple's 100%+), so it's carried only where it means something.

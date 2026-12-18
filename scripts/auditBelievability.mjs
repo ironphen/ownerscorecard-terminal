@@ -24,7 +24,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   topLineRevenue, grossMargin, operatingMargin, ownerEarningsMargin, freeCashFlowAbs,
-  liquidAssets, debtReliable, fmtMoney, corruptGrossMarginYears,
+  liquidAssets, debtTrusted, fmtMoney, corruptGrossMarginYears,
 } from "../src/lib/fundamentals.mjs";
 import { earningsPower } from "../src/lib/normalize.mjs";
 import { financialProfile } from "../src/lib/archetype.mjs";
@@ -121,7 +121,7 @@ for (const c of companies) {
   // year is a gap, and showing it as net cash invents a clean balance sheet (the 8001/8031/DOW bug).
   // The row already guards this with everHadDebt — so this is the regression alarm that keeps it dead.
   {
-    const debtOk = debtReliable(L) && debtReliable(c.ttm?.lines || {});
+    const debtOk = debtTrusted(c);
     const everHadDebt = [...histYears(c).map((h) => h.lines), L, ttmL].some((x) => x && x.totalDebt > 0);
     if (debtOk && everHadDebt) {
       for (const h of histYears(c)) {

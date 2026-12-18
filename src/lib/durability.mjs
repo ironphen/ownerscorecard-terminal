@@ -5,7 +5,7 @@
 // the capital the business plowed back, which separates a compounding moat from
 // one that's merely being milked.
 
-import { debtReliable, ownerEarningsAbs, normalizedTrend, fmtMoney } from "./fundamentals.mjs";
+import { debtTrusted, ownerEarningsAbs, normalizedTrend, fmtMoney } from "./fundamentals.mjs";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const firstN = (arr, n) => arr.filter((x) => x != null).slice(0, n);
@@ -136,7 +136,7 @@ export function moatReport(company, opts = {}) {
   const span = years[years.length - 1] - years[0];
   // Skip the invested-capital facts when the debt is under-captured (Ford), or invested
   // capital and the return on it would read off a fraction of the real borrowings.
-  const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {});
+  const debtOk = debtTrusted(company);
   const facts = [];
   const add = (label, value, tone, note) => facts.push({ label, value, tone, note });
   const $ = (v) => fmtMoney(v, company?.currency || "USD");

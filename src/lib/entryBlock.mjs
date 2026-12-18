@@ -11,7 +11,7 @@
 // renders ~3,530 of these in one build, and later surfaces (chapters, the punch card) will render
 // the same companies again.
 import { capitalHistory } from "./capital.mjs";
-import { cashPosition, fmtMoney, currencySymbol, ownerEarningsAbs } from "./fundamentals.mjs";
+import { cashPosition, fmtMoney, currencySymbol, ownerEarningsAbs, debtCaveat } from "./fundamentals.mjs";
 import { businessPhrase, weakLede, approvedLede } from "./business.mjs";
 import { compositionSentence } from "./segments.mjs";
 import { classify } from "./archetype.mjs";
@@ -107,7 +107,7 @@ export function entryFacts(company, extras = {}) {
   let posture = null;
   if (!isFin) {
     const cp = safe(cashPosition, company);
-    if (cp && cp.tone === "none") posture = "net position not read (debt under-captured)";
+    if (cp && cp.tone === "none") posture = debtCaveat(company)?.unrecorded ? "net position not read (interest paid, no debt figure on record)" : "net position not read (debt under-captured)";
     else if (cp) posture = `${cp.label}, ${cp.value}`;
   }
 

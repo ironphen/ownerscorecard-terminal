@@ -2,7 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { GROUPS, CONCEPTS, conceptById } from "../data/concepts.mjs";
 import fundamentals from "../data/fundamentals.json";
-import { roicValue, roicWithLeases, roicWithLeasesValue, ownerEarningsMargin, liquidAssets, cashConversionCycle, debtReliable, topLineRevenue } from "../lib/fundamentals.mjs";
+import { roicValue, roicOfRecord, roicWithLeases, roicWithLeasesValue, ownerEarningsMargin, liquidAssets, cashConversionCycle, debtReliable, topLineRevenue } from "../lib/fundamentals.mjs";
 import { financialKind, classify } from "../lib/archetype.mjs";
 
 // The glossary: every measure the company pages use, defined once, with its arithmetic. The /concepts
@@ -18,9 +18,9 @@ const byGroup = (key) => CONCEPTS.filter((c) => c.group === key);
 const big = (fundamentals.companies || []).filter((c) => (topLineRevenue(c.lines, c) || 0) > 3e9);
 const ind = big.filter((c) => !financialKind(c));
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
-const medianRoic = (c) => { const v = (c.history || []).map((h) => roicValue(h.lines)).filter((x) => x != null); return v.length >= 4 ? median(v) : null; };
+const medianRoic = (c) => { const v = (c.history || []).map((h) => roicOfRecord(h.lines, c)).filter((x) => x != null); return v.length >= 4 ? median(v) : null; };
 const grossM = (c) => { const L = c.lines || {}; return L.revenue && L.costOfRevenue != null ? 1 - L.costOfRevenue / L.revenue : null; };
-const netCashOf = (c) => { const L = c.lines || {}; return debtReliable(L) ? (liquidAssets(L) || 0) - (L.totalDebt || 0) : null; };
+const netCashOf = (c) => { const L = c.lines || {}; return debtReliable(L, c) ? (liquidAssets(L) || 0) - (L.totalDebt || 0) : null; };
 const topBy = (pool, metric, n = 6, asc = false) =>
   pool.map((c) => ({ t: c.ticker, v: metric(c) })).filter((x) => x.v != null).sort((a, b) => (asc ? a.v - b.v : b.v - a.v)).slice(0, n).map((x) => x.t);
 const brandLike = ind.filter((c) => ["consumer", "assetLight"].includes(classify(c).sector.key));

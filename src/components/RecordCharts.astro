@@ -12,14 +12,14 @@
 // doing the work of the whole margin pile), and GROSS MARGIN (pricing power, upstream of ROIC).
 // The relational feature charts — capital allocation, and owner earnings vs. net income — are
 // built separately, where the SVG is a stack and a two-line gap rather than a single sparkline.
-import { fmtMoney, topLineRevenue, roicValue, grossMargin, gmCorrupt, debtReliable, ownerEarningsAbs } from "../lib/fundamentals.mjs";
+import { fmtMoney, topLineRevenue, roicValue, grossMargin, gmCorrupt, debtReliable, debtTrusted, ownerEarningsAbs } from "../lib/fundamentals.mjs";
 import { financialKind } from "../lib/archetype.mjs";
 import { splitFactorsByFy } from "../lib/capital.mjs";
 
 const { company } = Astro.props;
 const hist = company.history || [];
 const fk = financialKind(company);
-const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.lines || {});
+const debtOk = debtTrusted(company);
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 const num = (v) => {
   if (v == null) return "—";

@@ -19,7 +19,7 @@ import {
   grossMargin,
   gmCorrupt,
   operatingMargin,
-  roicValue,
+  roicOfRecord,
   ownerEarningsAbs,
   debtReliable,
   netDebtOf,
@@ -499,7 +499,7 @@ export function groupingCells(company, familyKey, terms, columns = null) {
       case "roic":
         if (fk) return NA;
         if (!oiReliable(company)) return NA;
-        return pctRec(rec(company, roicValue));
+        return pctRec(rec(company, roicOfRecord));
       case "netDebt": {
         // Leverage is exactly how a property trust is judged, so a REIT keeps this read; for a bank
         // or an insurer it is a category error, because deposits and float are not debt.
@@ -510,7 +510,7 @@ export function groupingCells(company, familyKey, terms, columns = null) {
         // moment a sector table mixed families, since a sector is not a family. Same answer on every
         // table that exists today; correct on the ones about to.
         if (fk && fk !== "reit") return NA;
-        if (!debtReliable(L)) return DASH;
+        if (!debtReliable(L, company)) return DASH;
         const net = netDebtOf(L); // the one shared definition (cash + short-term), every surface identical
         if (net == null) return DASH;
         const m = money(net);
