@@ -29,7 +29,8 @@ import { fetch } from "undici";
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
 import { financialKind } from "../src/lib/archetype.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
-import { buildCikMap, CIK_OVERRIDE, resolveCikLive } from "./cikResolve.mjs";
+import { buildCikMap, CIK_OVERRIDE, PREDECESSOR_CIK, resolveCikLive } from "./cikResolve.mjs";
+import { freshFilingMerge } from "./filingFacts.mjs";
 // From the shared lib, NOT from fetchFundamentals.mjs — importing another fetcher executes its
 // top-level startup (a universe.json read), coupling this pipeline's launch to that file.
 import { normalizeShareScale } from "../src/lib/shareScale.mjs";
@@ -508,6 +509,19 @@ async function main() {
     let cik = CIK_OVERRIDE[ticker.toUpperCase()] || cikMap.get(ticker.replace(/-/g, "")) || cikMap.get(ticker);
     if (!cik) { await sleep(THROTTLE_MS); cik = await resolveCikLive(ticker); }
     if (!cik) { console.warn(`  ! ${ticker}: no CIK (SEC map + EDGAR lookup), skipping`); continue; }
+    // A company reorganized into a new registrant that has filed no annual report yet is read
+    // through its predecessor (scripts/cikResolve.mjs PREDECESSOR_CIK says which and why).
+    const pred = PREDECESSOR_CIK[ticker];
+    if (pred && String(cik).padStart(10, "0") === pred.successor) {
+      await sleep(THROTTLE_MS);
+      let succ = null;
+      try { succ = await getJSON(`https://data.sec.gov/submissions/CIK${pred.successor}.json`); } catch { /* unknown: read the successor as listed */ }
+      const succAnnual = (succ?.filings?.recent?.form || []).some((f) => /^(20-F|40-F|10-K)/.test(f || ""));
+      if (succ && !succAnnual) {
+        console.log(`  ↳ ${ticker}: the listed registrant (CIK ${pred.successor}) has filed no annual report yet; reading its predecessor (CIK ${pred.predecessor})`);
+        cik = pred.predecessor;
+      }
+    }
     await sleep(THROTTLE_MS);
     let facts;
     try { facts = await getJSON(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`); }
@@ -522,6 +536,15 @@ async function main() {
     await sleep(THROTTLE_MS);
     try { sub = await getJSON(`https://data.sec.gov/submissions/CIK${cik}.json`); }
     catch (e) { console.warn(`  ! ${ticker}: submissions ${e.message} (SIC unresolved)`); }
+
+    // The annual reports the feed has missed, read from the filings themselves. Since April 2026 the
+    // company-facts feed has carried no IFRS statement facts at all (scripts/filingFacts.mjs has the
+    // record); each missing 20-F/40-F is fetched from EDGAR, must agree with the feed on its own
+    // prior-year comparatives, and only then adds its new years beside the feed's rows.
+    if (sub) {
+      const read = await freshFilingMerge(facts, sub, cik, { headers: HEADERS, foreign: true, warn: (m) => console.warn(`  ! ${ticker}: ${m}`) });
+      for (const r of read || []) console.log(`  ⇣ ${ticker}: ${r.form} filed ${r.filed} (period ${r.reportDate || "?"}) read from the filing: ${r.merged} facts added, ${r.overlaps} comparatives agree${r.held ? `; ${r.held}` : ""}`);
+    }
 
     const ccy = detectCurrency(facts);
     const standard = detectStandard(facts);
