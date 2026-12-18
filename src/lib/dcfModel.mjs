@@ -486,3 +486,106 @@ export function youngPresets(a = {}, rates = {}, r) {
     ? { growth: rates.inflation, margin: ramp(0, 10), reinvestment: { mode: "salesToCapital", value: s2c }, fadeYears: 5, terminal: { ronic: r } } : null;
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// PROPERTY TEMPLATE: equity REITs. Two lenses, both on the reader's figures.
+//
+// 1. Distributable cash. A trust's owners are paid from operating cash (after interest) less the
+//    capital that keeps the buildings let ("recurring capex"; no filer tags it, so the reader sets
+//    it as a share of operating cash). Growth is paid for by cash kept back, invested at the
+//    reader's return on new buildings: cash to owners = distributable cash × (1 − g / that return),
+//    the same value-driver rule as the general engine. It is an equity flow, so it is discounted
+//    at the equity's required return with nothing in the bridge. New shares issued to fund growth
+//    enter as dilution. Run through the general engine (runCase) with margin 1 and no tax, so every
+//    identity the general engine passes holds here too.
+// 2. Asset value. Net operating income ÷ the reader's cap rate, less debt, preferred and minority
+//    interests, plus cash, per share; and the cap rate the reader's price implies.
+//
+// Inputs: { cash0 (distributable cash, total), growth, explicitYears, fadeYears, investReturn,
+//   requiredReturn, terminal: { growth, investReturn|null, growthCap? }, dilution?, shares, midYear? }
+export function propertyToGeneral(inp = {}) {
+  const yr = inp.investReturn;
+  return {
+    revenue0: inp.cash0, growth: inp.growth, margin: 1, taxRate: 0,
+    explicitYears: inp.explicitYears, fadeYears: inp.fadeYears,
+    reinvestment: { mode: "roiic", value: yr },
+    requiredReturn: inp.requiredReturn,
+    terminal: { growth: inp.terminal?.growth, ronic: inp.terminal?.investReturn ?? inp.requiredReturn, growthCap: inp.terminal?.growthCap },
+    dilution: inp.dilution ?? 0, shares: inp.shares, midYear: inp.midYear,
+    bridge: { debt: 0 },
+  };
+}
+export function runPropertyCase(inp) {
+  if (!(isNum(inp?.cash0) && inp.cash0 > 0)) return { ok: false, errors: ["distributable cash must be positive"] };
+  return runCase(propertyToGeneral(inp));
+}
+export function runPropertyCases(cases, price) {
+  const mapped = {};
+  for (const k of ["bear", "base", "bull"]) {
+    if (!cases?.[k]) continue;
+    mapped[k] = isNum(cases[k].cash0) && cases[k].cash0 > 0 ? propertyToGeneral(cases[k]) : { revenue0: null };
+  }
+  const out = runCases(mapped, price);
+  if (out.place && out.cases.base?.ok) out.place.priceToCash = price / (cases.base.cash0 / cases.base.shares);
+  return out;
+}
+export function propertyImpliedGrowth(inp, price) {
+  return impliedDriver(propertyToGeneral(inp), price, "growth");
+}
+
+// Asset value per share at the reader's cap rate. { ok, perShare, grossValue } or { ok:false }.
+// `b`: { noi, capRate, debt, preferred, minority, cash, shares }. Unknown debt is an error.
+export function navPerShare(b = {}) {
+  const errors = [];
+  if (!(isNum(b.noi) && b.noi > 0)) errors.push("net operating income must be positive");
+  if (!(isNum(b.capRate) && b.capRate > 0.005 && b.capRate < 0.3)) errors.push("cap rate must be 0.5% to 30%");
+  if (!isNum(b.debt)) errors.push("debt is required (unknown debt is not zero)");
+  if (!(isNum(b.shares) && b.shares > 0)) errors.push("shares must be positive");
+  if (errors.length) return { ok: false, errors };
+  const gross = b.noi / b.capRate;
+  const equity = gross - b.debt - (b.preferred || 0) - (b.minority || 0) + (b.cash || 0);
+  return { ok: true, grossValue: gross, equity, perShare: equity / b.shares };
+}
+// The cap rate at which the reader's price is the asset value: NOI ÷ (market value of the shares +
+// debt + preferred + minority − cash). Null where that enterprise value is not positive.
+export function impliedCapRate(b = {}, price) {
+  if (!(price > 0) || !(isNum(b.noi) && b.noi > 0) || !isNum(b.debt) || !(b.shares > 0)) return null;
+  const ev = price * b.shares + b.debt + (b.preferred || 0) + (b.minority || 0) - (b.cash || 0);
+  return ev > 0 ? b.noi / ev : null;
+}
+
+// Facts about a property case. `anchors`: { cashGrowthBest, yieldOnCost, treasury }. Growth is per
+// share; yieldOnCost is operating cash on the owners' money in the buildings at cost.
+export function propertyChecks(inp, res, anchors = {}) {
+  const out = [];
+  if (!res?.ok) return out;
+  const n = normalizeInputs(propertyToGeneral(inp));
+  if (!n.ok) return out;
+  const m = n.m, gMax = Math.max(...m.growth);
+  if (isNum(anchors.cashGrowthBest) && gMax > anchors.cashGrowthBest + 1e-9) out.push({ id: "growth-above-record", text: `Growth reaches ${(gMax * 100).toFixed(1)}% a year, above the record's best five-year stretch (${(anchors.cashGrowthBest * 100).toFixed(1)}%).` });
+  const yMax = Math.max(...m.reinv);
+  if (isNum(anchors.yieldOnCost) && yMax > anchors.yieldOnCost * 1.5) out.push({ id: "invest-above-record", text: `New buildings return ${(yMax * 100).toFixed(1)}% to owners, against ${(anchors.yieldOnCost * 100).toFixed(1)}% on the owners' money in the buildings on record (median, at cost).` });
+  if (yMax < m.r - 1e-9 && gMax > 0) out.push({ id: "growth-below-r", text: `New buildings return ${(yMax * 100).toFixed(1)}%, below the ${(m.r * 100).toFixed(1)}% required return: growth bought with them lowers the value.` });
+  if (isNum(anchors.treasury) && m.gT > anchors.treasury - 0.005) out.push({ id: "terminal-near-bond", text: `Long-run growth is within half a point of the ${(anchors.treasury * 100).toFixed(2)}% bond yield.` });
+  if (res.terminalShare != null && res.terminalShare > 0.75) out.push({ id: "terminal-heavy", text: `${(res.terminalShare * 100).toFixed(0)}% of the value comes after year ${res.rows.length}.` });
+  return out;
+}
+
+// Presets for a property case. `a`: { cashGrowth5, cashGrowthBest, cashGrowthWorst, yieldOnCost },
+// growth per share (so no preset adds dilution: issuance is already inside the per-share record).
+// `recurring` is the share of operating cash each preset keeps back for the buildings; the reader
+// can change it like any other input.
+export function propertyPresets(a = {}, rates = {}, r) {
+  const ok = (...xs) => xs.every(isNum);
+  const yoc = isNum(a.yieldOnCost) && a.yieldOnCost > 0 ? a.yieldOnCost : null;
+  const out = {};
+  out.recordContinues = ok(a.cashGrowth5, r) && yoc
+    ? { recurring: 0.15, growth: a.cashGrowth5, investReturn: yoc, fadeYears: 10, terminal: { investReturn: null } } : null;
+  out.inflationOnly = ok(rates.inflation, r)
+    ? { recurring: 0.15, growth: rates.inflation, investReturn: r, fadeYears: 5, terminal: { investReturn: null } } : null;
+  out.bestStretch = ok(a.cashGrowthBest, r) && yoc
+    ? { recurring: 0.1, growth: a.cashGrowthBest, investReturn: Math.max(yoc, r), fadeYears: 10, terminal: { investReturn: null } } : null;
+  out.stress = ok(a.cashGrowthWorst, r)
+    ? { recurring: 0.25, growth: Math.min(0, a.cashGrowthWorst), investReturn: r, fadeYears: 5, terminal: { investReturn: null } } : null;
+  return out;
+}

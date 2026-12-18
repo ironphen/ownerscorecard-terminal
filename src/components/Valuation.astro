@@ -22,6 +22,7 @@ import DeliveredGrowth from "./DeliveredGrowth.astro";
 import Sparkline from "./Sparkline.astro";
 import FullModel from "./FullModel.astro";
 import FullModelBook from "./FullModelBook.astro";
+import FullModelReit from "./FullModelReit.astro";
 
 // The series behind a delivered-growth anchor: the same window the CAGR above is read over
 // (the last `maxSpan` years, with the latest figure as the final point), so the rate, the
@@ -740,11 +741,12 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
     </div>
   )}
   {/* The optional full model (FullModel.astro): the reader's own three-stage DCF, beneath the
-      reverse read and reading the same price field. Off-model lenses (banks, insurers, REITs) wait
-      for their own templates. A record without positive owner earnings opens the young-company
-      form: a margin ramp to a mature margin and the reader's chance that it fails. */}
+      reverse read and reading the same price field. Banks and insurers get the book form
+      (FullModelBook), equity REITs the property form (FullModelReit, with its own price box).
+      A record without positive owner earnings opens the young-company form: a margin ramp to a mature margin and the reader's chance that it fails. */}
   {!offModel && (runnable || negMode) ? <FullModel company={co} peers={peers} sym={sym} priceInputId={runnable ? "px" : "pxn"} young={!runnable} /> : null}
   {bankRunnable ? <FullModelBook company={co} peers={peers} sym={sym} priceInputId="pxb" /> : null}
+  {isReit && !isMReit && !reitRunnable ? <FullModelReit company={co} sym={sym} /> : null}
   <NotebookStrip ticker={co.ticker} />
 </section>
 

@@ -53,3 +53,8 @@
 .fm .fmSched th:first-child, .fm .fmSched td:first-child { text-align: left; }
 .fm .fmCsv { font: inherit; font-size: 12px; margin: 8px 0 0; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink-dim); cursor: pointer; }
 .fm .foot { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 12px 0 0; max-width: 78ch; }
+/* REIT pages carry no price box above, so the property model brings its own. */
+.fm .fmPx { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.fm .fmPx label { font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.fm .fmPx .dollar { font-size: 20px; font-weight: 700; color: var(--ink); }
+.fm .fmPx input { width: 140px; padding: 8px 10px; border: 1px solid var(--rule-strong); font-family: var(--sans); font-size: 18px; font-variant-numeric: tabular-nums; background: var(--surface); }

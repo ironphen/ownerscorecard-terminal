@@ -34,7 +34,10 @@ export function templateOf(company) {
   // return on it (bookAnchors, runBookCase).
   if (fk === "bank") return { key: "bank", engine: "book", supported: true, reason: null };
   if (fk === "insurer") return { key: "insurer", engine: "book", supported: true, reason: null };
-  if (fk === "reit") return { key: "reit", supported: false, reason: "REITs are valued on AFFO and net asset value (a later phase)." };
+  // Equity REITs: distributable cash (operating cash less the reader's recurring capex) and asset
+  // value at the reader's cap rate (propertyAnchors, runPropertyCase). Mortgage REITs are lenders and
+  // read as banks (financialKind).
+  if (fk === "reit") return { key: "reit", engine: "property", supported: true, reason: null };
   // Fee businesses (asset managers, brokers, exchanges) and managed care run on operating profit and
   // little balance-sheet capital, so the general engine reads them as it reads any other business.
   if (fk && fk !== "fee" && fk !== "managedCare") return { key: fk, supported: false, reason: "This kind of financial company has its own template (a later phase)." };
@@ -258,6 +261,62 @@ export function bookAnchors(company, { peers = [] } = {}) {
       shares,
       goodwillAndIntangibles: (isNum(L.goodwill) ? L.goodwill : 0) + (isNum(L.intangibleAssets) ? L.intangibleAssets : 0),
       preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0,
+    },
+  };
+}
+
+// Anchors for an equity REIT (the property template). Operating cash is read as filed (after
+// interest, before any capital spending); the trust's capex line mixes upkeep with development and
+// acquisitions, so it is shown beside the recurring-capex input, never used as it. Net operating
+// income is not tagged either: the record's stand-in is operating income + depreciation + general
+// and administrative cost, labelled as that, and the reader can type the trust's reported figure.
+export function propertyAnchors(company) {
+  const template = templateOf(company);
+  const L = company?.lines || {};
+  const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines).slice(-11);
+  // Growth is read per share: a trust grows by issuing shares to buy buildings, and only the cash
+  // per share an owner already holds is theirs. Growth in the total would count issuance as growth.
+  const cps = hist.map((h) => (isNum(h.lines.cashFromOps) && h.lines.cashFromOps > 0 && h.lines.sharesDiluted > 0 ? h.lines.cashFromOps / h.lines.sharesDiluted : null));
+  const cpsV = cps.filter(isNum);
+  const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
+  const sh = hist.map((h) => h.lines.sharesDiluted).filter((v) => isNum(v) && v > 0);
+  const w5 = [];
+  for (let i = 0; i + 5 < cpsV.length; i++) { const g = trendGrowth(cpsV.slice(i, i + 6)); if (isNum(g)) w5.push(g); }
+  // What owners' own money in the buildings returns: operating cash (after interest) on the gross
+  // cost of the real estate less the debt against it. Operating cash on the full gross cost would
+  // set an after-interest figure against capital the lenders supplied.
+  const yoc = hist.slice(-10).map((h) => { const H = h.lines; const eq = H.realEstateGross > 0 && isNum(H.totalDebt) ? H.realEstateGross - H.totalDebt : null; return isNum(H.cashFromOps) && eq > 0 ? H.cashFromOps / eq : null; }).filter((v) => isNum(v) && v > 0 && v < 0.6);
+  const capexShare = hist.slice(-10).map((h) => (isNum(h.lines.capex) && h.lines.cashFromOps > 0 ? Math.abs(h.lines.capex) / h.lines.cashFromOps : null)).filter(isNum);
+  const payout = hist.slice(-10).map((h) => (isNum(h.lines.dividendsPaid) && h.lines.cashFromOps > 0 ? Math.abs(h.lines.dividendsPaid) / h.lines.cashFromOps : null)).filter((v) => isNum(v) && v < 3);
+  const noiProxy = isNum(L.operatingIncome) && isNum(L.depreciation) ? L.operatingIncome + L.depreciation + (isNum(L.sgaExpense) ? L.sgaExpense : 0) : null;
+  const debt = debtCaveat(company) ? null : isNum(L.totalDebt) ? L.totalDebt : null;
+  return {
+    template,
+    anchors: {
+      cashGrowth10: trendGrowth(cpsV.slice(-11)),
+      cashGrowth5: trendGrowth(cpsV.slice(-6)),
+      cashGrowthBest: w5.length ? Math.max(...w5) : null,
+      cashGrowthWorst: w5.length ? Math.min(...w5) : null,
+      shareGrowth5: trendGrowth(sh.slice(-6)),
+      yieldOnCost: yoc.length >= 3 ? median(yoc) : null,
+      capexShareMedian: capexShare.length >= 3 ? median(capexShare) : null,
+      payoutMedian: payout.length >= 3 ? median(payout) : null,
+      cashPerShareLatest: isNum(L.cashFromOps) && L.cashFromOps > 0 && shares ? L.cashFromOps / shares : null,
+    },
+    start: {
+      cfo0: isNum(L.cashFromOps) && L.cashFromOps > 0 ? L.cashFromOps : null,
+      fy: company?.fy ?? null,
+      currency: company?.currency || "USD",
+      shares,
+      noiProxy: isNum(noiProxy) && noiProxy > 0 ? noiProxy : null,
+      realEstateGross: isNum(L.realEstateGross) ? L.realEstateGross : null,
+      bridge: {
+        debt,
+        preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0,
+        minority: isNum(L.minorityInterest) ? L.minorityInterest : 0,
+        cash: (isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0),
+      },
+      debtCaveat: !!debtCaveat(company),
     },
   };
 }

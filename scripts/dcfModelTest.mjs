@@ -6,7 +6,7 @@
 //   4. Mid-year discounting is the end-of-year value times (1 + r)^0.5.
 //   5. Unknown debt is an error, never zero; debt comes off equity one for one.
 //   6. The expected return and every implied driver round-trip through the price.
-import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets } from "../src/lib/dcfModel.mjs";
+import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate } from "../src/lib/dcfModel.mjs";
 import { pv } from "../src/lib/reverseDcf.mjs";
 
 let pass = 0, fail = 0;
@@ -181,6 +181,31 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("young: no peer preset without profitable peers", youngPresets({ trend5: 0.3, marginLatest: -0.1, salesToCapital: 2 }, { inflation: 0.025 }, 0.09).reachesPeers === null);
   check("young: no preset sets a chance of failure", !Object.values(ps).some((p) => p && p.failure));
   check("young: no preset without sales-to-capital", youngPresets({ trend5: 0.3, marginLatest: -0.1, maturePeerMargin: 0.1 }, { inflation: 0.025 }, 0.09).reachesPeers === null);
+}
+
+// ---- REITs: distributable cash and asset value.
+{
+  const p = { cash0: 1000, growth: 0.05, explicitYears: 10, fadeYears: 5, investReturn: 0.09, requiredReturn: 0.09, terminal: { growth: 0.02 }, shares: 100, midYear: false };
+  const flat = runPropertyCase({ ...p, growth: 0, fadeYears: 0, terminal: { growth: 0 } });
+  check("reit: flat cash is a perpetuity (cash / r per share)", near(flat.perShare, 1000 / 0.09 / 100, 1e-9));
+  const atR = runPropertyCase(p);
+  check("reit: growth bought at the required return adds only the first year's (value = cash(1) / r)", near(atR.perShare, (1000 * 1.05) / 0.09 / 100, 1e-9));
+  const below = runPropertyCase({ ...p, investReturn: 0.06 }), above = runPropertyCase({ ...p, investReturn: 0.12 });
+  check("reit: buildings below the required return lower the value, above raise it", below.perShare < atR.perShare && above.perShare > atR.perShare);
+  check("reit: no distributable cash is refused", !runPropertyCase({ ...p, cash0: 0 }).ok);
+  const px = above.perShare * 1.1, ig = propertyImpliedGrowth({ ...p, investReturn: 0.12 }, px);
+  check("reit: implied growth round-trips the price", ig && !ig.cap && near(runPropertyCase({ ...p, investReturn: 0.12, growth: ig.value }).perShare, px, 1e-6));
+  const out = runPropertyCases({ base: p }, 100);
+  check("reit: price over distributable cash per share", near(out.place.priceToCash, 100 / 10, 1e-12));
+  const b = { noi: 700, capRate: 0.07, debt: 4000, preferred: 500, minority: 100, cash: 200, shares: 100 };
+  const nav = navPerShare(b);
+  check("reit: asset value = NOI / cap − claims + cash", near(nav.perShare, (10000 - 4000 - 500 - 100 + 200) / 100, 1e-12));
+  check("reit: the implied cap rate at the asset value is the cap rate", near(impliedCapRate(b, nav.perShare), 0.07, 1e-12));
+  check("reit: unknown debt is refused", !navPerShare({ ...b, debt: null }).ok);
+  check("reit: check fires when buildings return less than required", propertyChecks({ ...p, investReturn: 0.06 }, below, {}).some((c) => c.id === "growth-below-r"));
+  const ps = propertyPresets({ cashGrowth5: 0.04, cashGrowthBest: 0.08, cashGrowthWorst: -0.02, yieldOnCost: 0.1 }, { inflation: 0.025 }, 0.09);
+  check("reit: presets carry no dilution and the stress case does not grow", ps.recordContinues && !("dilution" in ps.recordContinues) && ps.stress.growth === -0.02 && ps.bestStretch.investReturn === 0.1);
+  check("reit: no record preset without a return on the buildings", propertyPresets({ cashGrowth5: 0.04 }, { inflation: 0.025 }, 0.09).recordContinues === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
