@@ -1,6 +1,6 @@
 ---
 import { classify, financialKind, financialSubtype } from "../lib/archetype.mjs";
-import { fmtMoney, currencySymbol, roicValue, roicWithLeasesValue, leaseHeavy, liquidAssets, topLineRevenue, debtReliable, oiReliable, effectiveTaxRate, ownerEarningsAbs, freeCashFlowAbs, grossMargin, grossProfitAbs, corruptGrossMarginYears, gmCorrupt } from "../lib/fundamentals.mjs";
+import { fmtMoney, currencySymbol, roicValue, roicWithLeasesValue, leaseAdjustedRecord, liquidAssets, topLineRevenue, debtReliable, oiReliable, effectiveTaxRate, ownerEarningsAbs, freeCashFlowAbs, grossMargin, grossProfitAbs, corruptGrossMarginYears, gmCorrupt } from "../lib/fundamentals.mjs";
 import { returnOnEquity, returnOnTangibleEquity, returnOnAssets, efficiencyRatio, tangibleEquity } from "../lib/financials.mjs";
 import { splitFactorsByFy } from "../lib/capital.mjs";
 import { cashPayout, debtToAssets } from "../lib/reits.mjs";
@@ -30,9 +30,10 @@ const everPaidDiv = [...(company.history || []).map((h) => h.lines), company.lin
 // that earn through equity-method affiliates); the operating-margin and ROIC rows drop out
 // for those, since the record reads on return on equity instead.
 const oiOk = oiReliable(company);
-// Whether leases are a material part of the capital this business runs on (a tenth or more, on the
-// latest year): the gate for the lease-adjusted ROIC row. Decided once for the whole record.
-const leaseHeavyCo = leaseHeavy(company);
+// The lease-adjusted ROIC row runs on the scorecard tile's own rule (fundamentals.mjs
+// leaseAdjustedRecord): leases a tenth or more of the capital, and a return to report in the
+// latest year or across the record. Decided once for the whole record.
+const leaseRowOn = leaseAdjustedRecord(company)?.toReport === true;
 
 // Currency-aware: the same record-table serves the US pool (USD) and the Japanese pool
 // (JPY), with the symbol chosen by the company's currency. Ratios and counts are unitless.
@@ -114,11 +115,11 @@ const ROW = {
   fcfMargin: { label: "Free cash flow margin", short: "FCF mgn", g: 2, get: (L) => marginStr(freeCashFlowAbs(L), L.revenue) },
   roic: { label: "ROIC", short: "ROIC", g: 2, get: (L) => { if (!debtOk || !oiOk) return "—"; const r = roicValue(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
   // The same return with the operating lease liability counted as capital and the interest inside
-  // the rent as profit (fundamentals.mjs roicWithLeasesValue). Only where leases are a tenth or more
-  // of the capital, and only for the years the record carries lease terms — fiscal 2019 at the
-  // earliest, when the liability first reached the balance sheet. The sparse-row floor below keeps
-  // the row off a record that carries fewer than three such years.
-  roicLeases: { label: "ROIC incl. operating leases", short: "ROIC+leases", g: 2, get: (L) => { if (!leaseHeavyCo || !debtOk) return "—"; const r = roicWithLeasesValue(L, company); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  // the rent as profit (fundamentals.mjs roicWithLeasesValue). Only where the tile's rule finds a
+  // return to report (leaseRowOn above), and only for the years the record carries lease terms —
+  // fiscal 2019 at the earliest, when the liability first reached the balance sheet. The sparse-row
+  // floor below keeps the row off a record that carries fewer than three such years.
+  roicLeases: { label: "ROIC incl. operating leases", short: "ROIC+leases", g: 2, get: (L) => { if (!leaseRowOn || !debtOk) return "—"; const r = roicWithLeasesValue(L, company); if (r == null) return "—"; const n = (r * 100).toFixed(0); return `${n === "-0" ? "0" : n}%`; } },
   roe: { label: "Return on equity", short: "ROE", g: 2, get: (L) => { const r = returnOnEquity(L); return r == null || !(L.stockholdersEquity > 0) ? "—" : `${(r * 100).toFixed(0)}%`; } },
   // Retained to equity — Value Line's "Retained to Com Eq", and the engine behind the per-share growth
   // block: earnings kept (net income less dividends) as a share of equity is the rate book value

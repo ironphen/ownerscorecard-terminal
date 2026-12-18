@@ -78,9 +78,20 @@ const tieTolerance = (v) => Math.max(0.01 * v, Math.min(2e6, 0.05 * v));
 //   schedule  the maturity table's arithmetic: undiscounted payments less imputed interest.
 // Any two that agree settle the figure. Where the total and the parts disagree, the schedule
 // arbitrates; where it cannot, the year is withheld — a disagreement the filing does not explain is
-// not resolved by picking a side. A figure that stands alone is taken as filed. Whatever is chosen
-// must still be a present value (never above the payments it discounts) and pass the scale wall.
-// All values in whole dollars; null when the year has no usable figure.
+// not resolved by picking a side. The same holds with no total tagged: the parts and the schedule
+// settle the figure together or not at all. A figure that stands alone is taken as filed, and the
+// note's own total stands against the schedule alone, as it does in the stored ladder. Whatever is
+// chosen must still be a present value (never above the payments it discounts) and pass the scale
+// wall. All values in whole dollars; null when the year has no usable figure.
+//
+// Measured on the 10-K facts of 1,127 pool filers, read as the pipeline reads them (7,638 company-
+// years with any of the three): total and parts agree in 6,268; the schedule settles a
+// disagreement in 154 and cannot in 23; with no total, parts and schedule agree in 40 and
+// disagree in 18. Twelve of those eighteen are one mis-tag: the liability itself filed on the
+// payments-due line (Kyndryl FY2026: lines summing to $867M, "payments due" of $867M, imputed
+// interest of $166M). A present value cannot equal the payments it discounts while the interest
+// between them is positive, so there the tag carries the liability and the lines stand. The other
+// six are withheld (Driven Brands' FY2024 lines sum to $482M against $1,388M from its schedule).
 export function operatingLeaseLiabilityOf({ total = null, current = null, noncurrent = null, undiscounted = null, imputed = null, totalAssets = null, rouAsset = null } = {}) {
   const pos = (v) => (v != null && Number.isFinite(v) && v > 0 ? v : null);
   const T = pos(total);
@@ -94,6 +105,11 @@ export function operatingLeaseLiabilityOf({ total = null, current = null, noncur
     // One part alone cannot confirm the total, but a part larger than the whole refutes it.
     const part = pos(current) ?? pos(noncurrent);
     v = part != null && part > T + tieTolerance(T) ? null : T;
+  } else if (S != null && W != null) {
+    // No total to arbitrate. The parts stand where the schedule's arithmetic lands on them, or
+    // where its payments line is the liability itself under the wrong tag; otherwise the lease
+    // wall on the same page would show one lease liability and the return be computed on another.
+    v = near(S, W) || near(S, U) ? S : null;
   } else v = S ?? W;
   if (v != null && U != null && v > U * 1.02) v = W;
   if (v == null || !leaseScaleOk(v, { totalAssets, rouAsset })) return null;

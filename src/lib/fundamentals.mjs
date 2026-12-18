@@ -438,6 +438,10 @@ export function capexVsDepreciation(c) {
   };
 }
 
+// A whole-number percentage for a tile. A return a hair below zero rounds to "0%", never "-0%"
+// (56 ROIC tiles printed one in their value or range on 2026-12-18).
+const wholePct = (x) => { const n = (x * 100).toFixed(0); return `${n === "-0" ? "0" : n}%`; };
+
 // Return on invested capital, Buffett's north star.
 export function roic(c) {
   const $ = (v) => fmtMoney(v, c?.currency || "USD");
@@ -457,13 +461,22 @@ export function roic(c) {
       value: "—", formula: "", tone: "none", label: "Operating income not meaningful here",
       note: "The business earns mostly through equity-method affiliates, so its operating line understates its earnings and no return on invested capital is computed from it.",
     };
-  const oi = L.operatingIncome, eq = L.stockholdersEquity, debt = L.totalDebt;
-  if (oi == null || eq == null || debt == null) return null;
+  // A year with no debt figure reads as no debt, as roicParts reads it for every row of the record
+  // and the net-debt tile reads it beside this one: a filer without borrowings tags none, and
+  // debtReliable above has already turned away the filer whose interest bill says otherwise. Until
+  // 2026-12-18 a missing figure withheld this tile alone, so a company without debt showed "Not
+  // enough data" above a ten-year row that printed its return for every year: Intuitive Surgical,
+  // Garmin, Align, Expeditors, Ulta — 156 non-financial pool filers with a figure to show, and 213
+  // more once their current debt stopped being an old year's.
+  const oi = L.operatingIncome, eq = L.stockholdersEquity, noDebt = L.totalDebt == null, debt = L.totalDebt ?? 0;
+  if (oi == null || eq == null) return null;
   const invested = debt + eq - (L.cashAndEquivalents || 0);
   if (invested <= 0)
     return {
       value: "—",
-      formula: `Invested capital ${$(invested)} = debt ${$(debt)} + equity ${$(eq)} − cash`,
+      formula: noDebt
+        ? `Invested capital ${$(invested)} = equity ${$(eq)} − cash, no debt on record for FY${c.fy}`
+        : `Invested capital ${$(invested)} = debt ${$(debt)} + equity ${$(eq)} − cash`,
       tone: "none",
       label: "Not meaningful here",
       note: "Invested capital is zero or negative, so no return on it is computed.",
@@ -482,7 +495,7 @@ export function roic(c) {
   const tc = throughCycle(c, roicValue);
   if (r == null && tc == null) return null;
   const j = tc ? tc.median : r;
-  const pct = (x) => `${(x * 100).toFixed(0)}%`;
+  const pct = wholePct;
   // Why the latest year carries no figure, stated as the guard that actually fired: the non-operating
   // distortion (roicParts) or a capital base too thin against revenue to carry a ratio (roicValue).
   const leftOut = roicParts(L) == null
@@ -496,7 +509,7 @@ export function roic(c) {
       ? `${tc.n}-yr median, range ${pct(tc.lo)}–${pct(tc.hi)}` + (r != null
           ? `; ${pct(r)} latest = NOPAT ${$(nopat)} ÷ invested capital ${$(invested)}`
           : `; the latest year is left out — ${leftOut}`)
-      : `NOPAT ${$(nopat)} ÷ invested capital ${$(invested)} (debt + equity − cash)`,
+      : `NOPAT ${$(nopat)} ÷ invested capital ${$(invested)} (${noDebt ? "equity − cash, no debt on record" : "debt + equity − cash"})`,
     tone,
     label,
     note: "",
@@ -1052,26 +1065,40 @@ export function leaseHeavy(company) {
 // rent; the as-filed tile above is then negative too, or has no base to stand on (the adjustment
 // only ever adds profit and capital), and a second negative beside it says nothing the first has
 // not. Of the 413 lease-heavy filers with a figure on FY2025 data, 128 are in that position.
-export function roicWithLeases(c) {
+//
+// leaseAdjustedRecord is that rule, shared by the tile and the ten-year row so the two cannot part:
+// the years of the record that carry a lease-adjusted figure (each beside its as-filed twin), the
+// latest year's, the headline — the median once there are three years, the latest year until then
+// — and `toReport`, whether there is a return to show. The row once ran on lease share alone and
+// filled with the losses of companies that had no tile: rehearsed on the pool's 10-K facts, 104 of
+// 446 rows, 85 of their cells below -100% and Atomera's reading -55,505%. The row does not need the
+// latest year the tile's arithmetic does, so four records keep a row without a tile (Chewy, whose
+// latest year is withheld on capital under 6% of revenue, shows 28%, 4% and 78% before it).
+const medianOf = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+export function leaseAdjustedRecord(c) {
   if (!leaseHeavy(c)) return null;
-  const $ = (v) => fmtMoney(v, c?.currency || "USD");
-  const pct = (x) => `${(x * 100).toFixed(0)}%`;
-  const L = c.lines || {};
-  const p = roicParts(L);
-  const lease = p ? operatingLeaseTerms(L, c) : null;
-  const latest = roicWithLeasesValue(L, c);
-  if (!p || !lease || latest == null) return null;
-  const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-  // The years of the record that carry a lease-adjusted figure, each with its as-filed twin.
+  const latest = roicWithLeasesValue(c.lines || {}, c);
   const years = (Array.isArray(c.history) ? c.history : []).slice(-12)
     .map((h) => ({ fy: h.fy, adj: roicWithLeasesValue(h?.lines, c), plain: roicValue(h?.lines) }))
     .filter((y) => y.adj != null && Number.isFinite(y.adj));
   const cycle = years.length >= 3;
-  const j = cycle ? median(years.map((y) => y.adj)) : latest;
-  if (!(j > 0) && !(latest > 0)) return null;
+  const headline = cycle ? medianOf(years.map((y) => y.adj)) : latest;
+  return { years, cycle, latest, headline, toReport: headline > 0 || latest > 0 };
+}
+export function roicWithLeases(c) {
+  const rec = leaseAdjustedRecord(c);
+  if (!rec || !rec.toReport) return null;
+  const $ = (v) => fmtMoney(v, c?.currency || "USD");
+  const pct = wholePct;
+  const L = c.lines || {};
+  const p = roicParts(L);
+  const lease = p ? operatingLeaseTerms(L, c) : null;
+  const { years, cycle, latest, headline: j } = rec;
+  // The tile shows the latest year's arithmetic, so it needs that year; the row does not.
+  if (!p || !lease || latest == null) return null;
   const plains = years.map((y) => y.plain).filter((v) => v != null && Number.isFinite(v));
   const plainLatest = roicValue(L);
-  const plain = cycle ? (plains.length >= 3 ? median(plains) : null) : plainLatest;
+  const plain = cycle ? (plains.length >= 3 ? medianOf(plains) : null) : plainLatest;
   const interest = lease.liability * lease.rate;
   const invested = p.invested + lease.liability;
   const nopat = (p.oi + interest) * (1 - p.t);
@@ -1406,7 +1433,9 @@ export function buildScorecard(company) {
     title: "Can it pay its interest?",
     concept: "interest-coverage",
     value: cov?.ratio != null ? `${cov.ratio.toFixed(1)}×` : "—",
-    formula: cov && (cov.notMeaningful || cov.untagged) ? "" : cov && !cov.noBurden ? `Operating income ${$(cov.oi)} ÷ interest expense ${$(cov.interest)}` : "Little or no interest expense reported",
+    // No operating income on record leaves nothing to say about the interest: the tile then carries
+    // its "not found" note alone, never "little or no interest" beside an interest bill.
+    formula: !cov || cov.notMeaningful || cov.untagged ? "" : !cov.noBurden ? `Operating income ${$(cov.oi)} ÷ interest expense ${$(cov.interest)}` : "Little or no interest expense reported",
     tone: covV.tone,
     label: covV.label,
     note: covV.note,
