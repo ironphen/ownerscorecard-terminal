@@ -498,8 +498,8 @@ async function main() {
   let cikMap;
   try { cikMap = await tickerCikMap(); } catch (e) { console.error(`❌ ticker→CIK map failed: ${e.message}`); process.exit(1); }
 
-  // What the run asked for and what each read came to: a record that can be shown, one more than
-  // 24 months behind, or one below the quality floor. Anything asked for and in none of the three
+  // What the run asked for and what each read came to: a record that can be shown, one two annual
+  // reports behind, or one below the quality floor. Anything asked for and in none of the three
   // got nothing back from the SEC. scripts/adrPool.mjs turns these and the pool on file into the pool.
   const companies = []; const stale = new Set(); const belowFloor = new Set(); const asked = new Set();
   for (const [ticker, meta] of names) {
@@ -715,10 +715,12 @@ async function main() {
       lines: latestLines,
       history, ttm, quarterly,
     };
-    // Withhold a record more than ~24 months stale: foreign filers whose revenue tag changed strand at
+    // Withhold a record two annual reports behind: foreign filers whose revenue tag changed strand at
     // an old year and then present old (often internally inconsistent) figures as the present — Total-
-    // Energies showed a recent revenue mislabeled FY2017. A current 20-F filer is always within ~24
-    // months, so beyond that the record is behind and better shown as nothing. The number is sacred.
+    // Energies showed a recent revenue mislabeled FY2017. The line is 30 months after the fiscal year
+    // end, the pipeline's one definition of "two reports behind" (scripts/adrPool.mjs says why it is
+    // no longer 24 months to the day). Beyond it the record is better shown as nothing. The number
+    // is sacred.
     const tooStale = adrTooStale(rec);
     if (tooStale) { stale.add(ticker); console.log(`  ⊘ ${ticker}: withheld (stale — latest FY${rec.fy ?? "?"})`); }
     else if (passesQualityFloor(rec)) { companies.push(rec); console.log(`  ✓ ${ticker} (${ccy}, ${standard}, FY${rec.fy ?? "?"})`); }

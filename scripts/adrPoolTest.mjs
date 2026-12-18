@@ -4,7 +4,8 @@
 // The case that wrote this file is the run of 2026-12-18: four companies with a sound fiscal 2025
 // record on file came back below the quality floor on one fresh read and were dropped from the
 // pool. A read that cannot be shown must not remove a sound record.
-import { composeAdrPool, adrTooStale, ADR_STALE_MS } from "./adrPool.mjs";
+import { composeAdrPool, adrTooStale } from "./adrPool.mjs";
+import { isStranded } from "./recordAge.mjs";
 import { financialKind } from "../src/lib/archetype.mjs";
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
 
@@ -54,18 +55,31 @@ check("the fixtures mean what they say: one record clears the floor, the other d
   check("below the floor with nothing on file: withheld, as before", r.companies.length === 0 && r.withheld.join() === "NEWCO", r);
   r = compose({ prior: [husk("HUSK")], universe: ["HUSK"], asked: ["HUSK"], belowFloor: ["HUSK"] });
   check("below the floor, and the record on file does not clear it either: dropped", r.companies.length === 0 && r.withheld.join() === "HUSK" && r.kept.length === 0, r);
-  r = compose({ prior: [rec("OLD", { fy: 2024, periodEnd: "2024-11-30" })], universe: ["OLD"], asked: ["OLD"], belowFloor: ["OLD"] });
-  check("below the floor, and the record on file is more than 24 months behind: dropped", r.companies.length === 0 && r.withheld.join() === "OLD", r);
-  r = compose({ prior: [rec("EDGE", { fy: 2024, periodEnd: "2024-12-31" })], universe: ["EDGE"], asked: ["EDGE"], belowFloor: ["EDGE"] });
-  check("a record on file 23.5 months behind is still kept", r.companies.length === 1 && r.companies[0].unreadSince === TODAY, r);
+  r = compose({ prior: [rec("OLD", { fy: 2024, periodEnd: "2024-05-31" })], universe: ["OLD"], asked: ["OLD"], belowFloor: ["OLD"] });
+  check("below the floor, and the record on file is two annual reports behind: dropped", r.companies.length === 0 && r.withheld.join() === "OLD", r);
+  r = compose({ prior: [rec("EDGE", { fy: 2024, periodEnd: "2024-06-30" })], universe: ["EDGE"], asked: ["EDGE"], belowFloor: ["EDGE"] });
+  check("a record on file 29 months behind is still kept", r.companies.length === 1 && r.companies[0].unreadSince === TODAY, r);
+  r = compose({ prior: [rec("DEC", { fy: 2024, periodEnd: "2024-12-31" })], universe: ["DEC"], asked: ["DEC"], belowFloor: ["DEC"], now: Date.parse("2027-01-04T08:00:00Z") });
+  check("…and so is a December 2024 record in the first week of 2027", r.companies.length === 1 && r.kept.length === 1, r);
 }
 
-// ---- a read more than 24 months behind: unchanged ----
+// ---- the withhold line: two annual reports behind ----
 {
-  check("the 24-month line: 2024-12-31 is inside it on 2026-12-18 and outside it on 2027-01-01", !adrTooStale({ periodEnd: "2024-12-31" }, NOW) && adrTooStale({ periodEnd: "2024-12-31" }, Date.parse("2027-01-01T00:00:00Z")) && Math.round(ADR_STALE_MS / 86400000) === 731, ADR_STALE_MS);
-  check("a record with no period end is not called stale", !adrTooStale({ periodEnd: null }, NOW) && !adrTooStale({}, NOW), null);
+  const at = (iso) => Date.parse(iso + "T12:00:00Z");
+  const dec24 = { periodEnd: "2024-12-31" };
+  check("a December 2024 record is inside the line on 2026-12-18", !adrTooStale(dec24, NOW));
+  // The old line was 24 months to the day: this record crossed it on 2026-12-31, with 115 others.
+  check("…and on New Year's Day 2027, where the old 24-month line withheld it", !adrTooStale(dec24, at("2027-01-01")));
+  check("…and through June 2027, while the report after next is still inside its filing window", !adrTooStale(dec24, at("2027-04-30")) && !adrTooStale(dec24, at("2027-06-30")));
+  check("…and outside it from July 1, two annual reports behind", adrTooStale(dec24, at("2027-07-01")) && adrTooStale(dec24, at("2028-01-01")));
+  check("a March year-end is measured from its own date", !adrTooStale({ periodEnd: "2025-03-31" }, at("2027-09-30")) && adrTooStale({ periodEnd: "2025-03-31" }, at("2027-10-01")));
+  check("a record years behind is withheld, as it always was", adrTooStale({ periodEnd: "2017-12-31" }, NOW) && adrTooStale({ periodEnd: "2023-12-31" }, NOW));
+  const ends = ["2023-12-31", "2024-03-31", "2024-05-31", "2024-06-18", "2024-06-19", "2024-06-30", "2024-09-30", "2024-12-31", "2025-06-30", "2025-12-31", "2026-03-31"];
+  check("the line is the pipeline's own stranded line, date for date", ends.every((e) => adrTooStale({ periodEnd: e }, NOW) === isStranded({ periodEnd: e }, new Date(NOW))), ends.map((e) => [e, adrTooStale({ periodEnd: e }, NOW)]));
+  check("a record with no period end is not called stale, whatever its fiscal year", !adrTooStale({ periodEnd: null }, NOW) && !adrTooStale({}, NOW) && !adrTooStale({ fy: 2017 }, NOW) && !adrTooStale({ fy: 2017, history: [{ fy: 2016 }] }, NOW), null);
+  check("…nor one whose period end is not a date", !adrTooStale({ periodEnd: "n/a" }, NOW), null);
   const r = compose({ prior: [rec("TTE"), rec("SAP")], universe: ["TTE", "SAP"], asked: ["TTE", "SAP"], fresh: [rec("SAP")], stale: ["TTE"] });
-  check("a fresh record more than 24 months behind is withheld and its record on file dropped", tickers(r.companies) === "SAP" && r.withheld.join() === "TTE" && r.kept.length === 0, r);
+  check("a fresh record past the line is withheld and its record on file dropped", tickers(r.companies) === "SAP" && r.withheld.join() === "TTE" && r.kept.length === 0, r);
 }
 
 // ---- asked for, and nothing came back ----

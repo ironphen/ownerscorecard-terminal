@@ -26,16 +26,31 @@
 //     left US listing or filed to, all still in the universe until its monthly rebuild.
 //   - A company the run did not ask for (a targeted ONLY_ADR run) is carried untouched.
 //   - A fresh record that clears the floor supersedes the one on file and carries no mark.
-//   - A fresh record more than 24 months behind is withheld and its record on file is dropped,
-//     exactly as before: that rule is about the filer's record, not about one read of it.
+//   - A fresh record two annual reports behind is withheld and its record on file is dropped, as
+//     before: that rule is about the filer's record, not about one read of it. Where the line
+//     sits is below.
 // The mark keeps its first date across runs. scripts/checkFreshness.mjs lists every marked record
 // daily and fails once one has gone unread for ADR_UNREAD_MAX_DAYS.
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
 import { financialKind } from "../src/lib/archetype.mjs";
+import { isStranded } from "./recordAge.mjs";
 
-// A foreign filer's record more than ~24 months behind its period end is withheld (see the fetcher).
-export const ADR_STALE_MS = 24 * 30.44 * 86400000;
-export const adrTooStale = (rec, now = Date.now()) => (rec?.periodEnd ? now - new Date(rec.periodEnd).getTime() > ADR_STALE_MS : false);
+// The withhold line: a foreign filer's record two annual reports behind is not shown. That is the
+// pipeline's one definition of it, 30 whole months after the fiscal year end (scripts/recordAge.mjs
+// has the arithmetic), the line the coverage and integrity audits and the heartbeat already use.
+//
+// It used to be 24 months to the day after the period end, on the reasoning that a current 20-F
+// filer is never that far behind. Two things were wrong with that. A December filer's record for
+// the year before last crosses 24 months on December 31, four months before the report after next
+// is even due: one report behind, withheld on a calendar accident. And such records cross
+// together. On 2026-12-18, 116 records sat at fiscal 2024. All 112 of their registrants had filed
+// an annual report in 2026, and for the seven IFRS filers checked the SEC's company-facts API
+// carried none of that report's figures. The first fetch after December 31 would have dropped 16%
+// of the pool in one run, and the coverage audit's catalog-shrink guard would then have stopped
+// every Fundamentals refresh. Rehearsed on that day's pool: 736 companies to 621, RESULT: FAIL.
+//
+// A record with no period end is not judged here; the quality floor decides it.
+export const adrTooStale = (rec, now = Date.now()) => (rec?.periodEnd ? isStranded({ periodEnd: rec.periodEnd }, new Date(now)) : false);
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
 const up = (t) => String(t || "").toUpperCase();
@@ -61,7 +76,7 @@ function carryFields(fresh, onFile) {
 // universe    every ticker in the ADR universe (upper case); anything else on file is dropped
 // asked       the tickers this run asked the SEC for: the whole universe, or ONLY_ADR's few
 // fresh       records built this run that clear the floor and are not stale
-// stale       tickers whose fresh record is more than 24 months behind
+// stale       tickers whose fresh record is two annual reports behind (adrTooStale)
 // belowFloor  tickers whose fresh record does not clear the quality floor
 // today       "YYYY-MM-DD", the day a record first goes unread
 export function composeAdrPool({ prior = [], universe, asked, fresh = [], stale = new Set(), belowFloor = new Set(), today, now = Date.now() }) {

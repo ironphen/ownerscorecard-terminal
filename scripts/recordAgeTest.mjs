@@ -7,8 +7,9 @@
 // "stranded" on January 1); a refresh that REPLACES a bellwether with a stranded record is an
 // error; one that merely aged in place does not block a refresh and fails the heartbeat instead;
 // the heartbeat ages a quarantined record and a quarantined filing-language entry on their own
-// clocks; and it fails on a European record the source has not been readable for in three weeks,
-// and on an ADR record the SEC read has not replaced in forty-five days.
+// clocks; it fails on a European record the source has not been readable for in three weeks, and
+// on an ADR record the SEC read has not replaced in forty-five days; and it fails two months ahead
+// of a cohort of ADR records reaching the fetch's withhold line together.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -204,6 +205,40 @@ check("one unread for longer than that fails it, by name", r.status === 1 && /AD
 check("…and the European line is not applied to it", !/EU\/SAP/.test(r.stdout + r.stderr) && !/filings\.xbrl\.org/.test(r.stderr), r.stderr);
 r = adrUnreadSince("not a date");
 check("a mark that is not a date is not read as one", r.status === 0 && !/unread since/.test(r.stdout), r.stdout + r.stderr);
+
+// ---- the heartbeat's early warning: a cohort nearing the ADR withhold line ----
+// The ADR fetch withholds a record two annual reports behind (30 months, scripts/adrPool.mjs), and
+// the coverage audit fails a refresh whose ADR pool has fallen more than 8% below its high. So a
+// cohort that reaches the line together stops every refresh on one day. A pool of 314 with a high
+// of 314 has a floor of 289: 25 records leaving is survivable, 26 is not.
+const fillers = (count, months) => (pool, companies) => { if (pool === "ADR") for (let i = 0; i < 300; i++) companies.push(company(`F${String(i).padStart(3, "0")}`, i < count ? monthsAgo(months) : monthsAgo(8))); };
+const cohort = (count, months, baseline = 314) => {
+  build(data, fillers(count, months));
+  if (baseline != null) write(data, "coverage-baseline.json", { ADR: baseline });
+  return heartbeat();
+};
+r = cohort(25, 28);
+check("25 of 314 ADR records two months from the withhold line are counted, and the pool survives their leaving", r.status === 0 && /ADR records within 2 months of the withhold line \(30 months after the fiscal year end\): 25 of 314; the pool without them would be 289 against a floor of 289/.test(r.stdout), r.stdout + r.stderr);
+r = cohort(26, 28);
+check("26 would take the pool under the audit's floor, so the heartbeat fails two months ahead", r.status === 1 && /26 of 314 ADR records will be two annual reports behind within 2 months.*The pool would fall to 288, under the coverage audit's floor of 289 \(92% of its high of 314\)/.test(r.stderr), r.stderr);
+check("…naming some of them, with the year each is stuck at", /\(F000 FY\d{4}, F001 FY\d{4}, .*, …\)/.test(r.stderr), r.stderr);
+r = cohort(26, 27);
+check("the same cohort three months from the line is not counted yet", r.status === 0 && !/withhold line/.test(r.stdout), r.stdout + r.stderr);
+r = cohort(26, 40);
+check("records already past the line and still in the pool count too", r.status === 1 && /26 of 314 ADR records/.test(r.stderr), r.stderr);
+r = cohort(26, 28, null);
+check("with no high-water mark on file the count is printed and nothing fails", r.status === 0 && /: 26 of 314; the pool without them would be 288$/m.test(r.stdout), r.stdout + r.stderr);
+// The heartbeat's floor is the coverage audit's own: take the cohort out, as the fetch would, and
+// the audit's catalog-shrink guard fails at 26 and not at 25.
+const shrunk = (count) => {
+  build(data, (pool, companies) => { if (pool === "ADR") { fillers(0, 8)(pool, companies); companies.splice(companies.length - count, count); } });
+  write(data, "coverage-baseline.json", { ADR: 314 });
+  return node("auditCoverage.mjs");
+};
+r = shrunk(26);
+check("the coverage audit fails a pool of 288 against a high of 314", /FAIL\s+ADR\s+catalog-shrink\s+288 companies, down from a high of 314/.test(r.stdout), r.stdout.slice(-1500) + r.stderr);
+r = shrunk(25);
+check("…and passes one of 289, the same line the heartbeat draws", !/catalog-shrink/.test(r.stdout) && /ADR\s+\(289 companies/.test(r.stdout), r.stdout.slice(-1500) + r.stderr);
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`\nrecordAgeTest: ${pass} passed, ${fail} failed`);
