@@ -273,10 +273,12 @@ export function chips(a = {}, rates = {}) {
       c("Best year", a.marginBest, "record"), c("Worst year", a.marginWorst, "record"),
       c("Peer median", a.peerMarginMedian, "peers"), c("Peer top quartile", a.peerMarginTopQuartile, "peers"),
     ]),
+    // Reinvestment chips must be positive to run (the engine divides by them); a record whose
+    // latest incremental return is negative offers no chip for it rather than one that fails.
     reinvestment: keep([
       c("Record incremental return", a.incrementalReturn, "record"), c("Lease-adjusted ROIC", a.leaseAdjustedRoic, "record"),
-      c("Peer median sales-to-capital", a.peerSalesToCapital, "peers"),
-    ]),
+      c("Record sales-to-capital", a.salesToCapital, "record"), c("Peer median sales-to-capital", a.peerSalesToCapital, "peers"),
+    ].filter((x) => !x || x.value > 0)),
     requiredReturn: isNum(bond) ? keep([
       c("Treasury + 3", bond + 0.03, "rates"), c("Treasury + 4.5", bond + 0.045, "rates"),
       c("9% rest", 0.09, "fixed"), c("Treasury + 6", bond + 0.06, "rates"), c("Graham's 2× the bond", bond * 2, "rates"),
@@ -295,13 +297,20 @@ export function chips(a = {}, rates = {}) {
 // reader's required return (the fade targets it); `rates.inflation` the long-run growth.
 export function presets(a = {}, rates = {}, r) {
   const ok = (...xs) => xs.every(isNum);
+  // The record's own reinvestment read: the incremental return where the record yields one, else its
+  // sales-to-capital (how much revenue each dollar of capital carries). Neither: no preset needs it.
+  const reinv = isNum(a.incrementalReturn) && a.incrementalReturn > 0 ? { mode: "roiic", value: a.incrementalReturn }
+    : isNum(a.salesToCapital) && a.salesToCapital > 0 ? { mode: "salesToCapital", value: a.salesToCapital } : null;
+  // What a durable moat keeps earning on new capital in the terminal: the record's incremental return,
+  // else its median return on capital, and only where that is above the required return.
+  const moatRonic = [a.incrementalReturn, a.leaseAdjustedRoic, a.roicMedian].find((v) => isNum(v) && v > r) ?? null;
   const out = {};
-  out.recordContinues = ok(a.trend10, a.marginMedian10, a.incrementalReturn) && a.incrementalReturn > 0
-    ? { growth: a.trend10, margin: a.marginMedian10, reinvestment: { mode: "roiic", value: a.incrementalReturn }, fadeYears: 10, terminal: { ronic: r } } : null;
-  out.revertsToMean = ok(a.trend5, a.peerMarginMedian, rates.inflation, r) && ok(a.marginLatest)
+  out.recordContinues = ok(a.trend10, a.marginMedian10, r) && reinv
+    ? { growth: a.trend10, margin: a.marginMedian10, reinvestment: reinv, fadeYears: 10, terminal: { ronic: r } } : null;
+  out.revertsToMean = ok(a.trend5, a.peerMarginMedian, rates.inflation, r, a.marginLatest)
     ? { growth: { from: a.trend5, to: rates.inflation, years: 5 }, margin: { from: a.marginLatest, to: a.peerMarginMedian, years: 5 }, reinvestment: { mode: "roiic", value: r }, fadeYears: 5, terminal: { ronic: r } } : null;
-  out.moatHolds = ok(a.trend5, a.peerMarginTopQuartile, a.marginMedian10) && ok(a.incrementalReturn) && a.incrementalReturn > 0
-    ? { growth: a.trend5, margin: Math.max(a.marginMedian10, a.peerMarginTopQuartile), reinvestment: { mode: "roiic", value: a.incrementalReturn }, fadeYears: 10, terminal: { ronic: a.incrementalReturn } } : null;
+  out.moatHolds = ok(a.trend5, a.peerMarginTopQuartile, a.marginMedian10) && reinv && moatRonic != null
+    ? { growth: a.trend5, margin: Math.max(a.marginMedian10, a.peerMarginTopQuartile), reinvestment: reinv, fadeYears: 10, terminal: { ronic: moatRonic } } : null;
   out.stress = ok(a.worstWindow5, a.marginWorst, r)
     ? { growth: a.worstWindow5, margin: a.marginWorst, reinvestment: { mode: "roiic", value: r }, fadeYears: 5, terminal: { ronic: r } } : null;
   return out;
