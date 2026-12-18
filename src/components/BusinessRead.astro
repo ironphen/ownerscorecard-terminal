@@ -1,12 +1,11 @@
 ---
-// The business in brief: the qualitative thesis. What the company sells (from its
-// own segment mix), the situation, what moves its needle, and whether the numbers
-// say it is any good, with the verdict handed to the filing on purpose. For most
-// names every claim is arithmetic, shown in full below. For
-// the names carrying a reviewed note (docs/qualitative-doctrine.md), the two
-// descriptive reads are drafted from the company's own filings and reviewed by hand;
-// "is it a good business" stays computed, and the footer says which is which. The
-// company's own description and the industry sit in the page header above this.
+// The business in brief. What the company sells (from its own segment mix), the
+// situation, the measured margin fingerprint, and the record's return on capital and
+// owner earnings, stated as facts with no verdict. For the names carrying a reviewed
+// note (docs/qualitative-doctrine.md), the two descriptive reads are drafted from the
+// company's own filings and reviewed by hand, and the footer says so; "is it a good
+// business" stays computed. The company's own description and the industry sit in
+// the page header above this.
 import language from "../data/language.json";
 import segmentsData from "../data/segments.json";
 import { compositionSentence } from "../lib/segments.mjs";
@@ -18,7 +17,7 @@ import { insurerQuality } from "../lib/insurers.mjs";
 import { feeQuality } from "../lib/feeFinancials.mjs";
 import { managedCareQuality } from "../lib/managedCare.mjs";
 import { financialKind, financialSubtype } from "../lib/archetype.mjs";
-import { businessLever, businessPhrase, industryLensClause, weakLede, approvedLede, pickNote, cleanOwnerFlags, customerConcentration } from "../lib/business.mjs";
+import { businessLensLine, businessPhrase, industryLensClause, weakLede, approvedLede, pickNote, cleanOwnerFlags, customerConcentration } from "../lib/business.mjs";
 import ledeAudit from "../data/ledeAudit.json";
 import { needleReport } from "../lib/needle.mjs";
 import notes from "../data/notes.json";
@@ -41,14 +40,14 @@ const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a,
 const note = pickNote(notes, company.ticker);
 
 // What moves the needle: the reviewed note when present; else, for a non-financial with a readable
-// margin record, the data-grounded needle computed from THIS company's own fingerprint (lib/needle.mjs),
+// margin record, the measured fingerprint computed from THIS company's own record (lib/needle.mjs),
 // capstoned by the one industry lens the margins can't show (patent cliff, operating ratio, commodity
-// price); else the archetype lever — financials, whose lens is statement-specific, and names too thin to
-// read a shape. Teaches the lens, never a verdict.
+// price); else that one-line lens alone — financials, whose lens is statement-specific, and names too
+// thin to read a shape. Null when none applies, and the row drops unless the filing flags a driver.
 const computedNeedle = (note?.needle || fk) ? null : needleReport(company);
 const lensClause = computedNeedle ? industryLensClause(company) : null;
 const lever = note?.needle
-  || (computedNeedle ? computedNeedle.text + (lensClause ? " " + lensClause : "") : businessLever(company));
+  || (computedNeedle ? computedNeedle.text + (lensClause ? " " + lensClause : "") : businessLensLine(company));
 
 // The profit-engine split (when the biggest seller isn't where the profit is made) lives in its
 // own "Where the money comes from" section below, which renders it as that section's headline. The
@@ -67,7 +66,7 @@ const DRIVER_LENSES = new Set(["Customer concentration", "Pricing power & compet
 const oflags = cleanOwnerFlags(L?.ownerFlags).filter((f) => f.lens !== "Customer concentration" || customerConcentration(f.quote) != null);
 const topFlag = oflags.find((f) => DRIVER_LENSES.has(f.lens)) || oflags[0] || null;
 const flagPointer = topFlag
-  ? ` On its own account, the filing leans hardest on ${topFlag.lens.toLowerCase()}, set against the numbers in what the filing emphasizes, below.`
+  ? ` The filing flags ${topFlag.lens.toLowerCase()}; its words are quoted below.`
   : "";
 
 // What it is: the segment mix when it actually informs (same gate as the section below,
@@ -95,10 +94,9 @@ const whatItIs = note
   ? (composition || null)
   : (composition ? businessPhrase(company) : null);
 
-// Is it a good business? Read return on capital across the whole record, but treat
-// the ratio with the skepticism modern accounting demands: buybacks and expensed
-// R&D and brands shrink invested capital and inflate ROIC, so flag that, lean on the
-// harder-to-game cash measure (owner earnings), and hand the verdict to the filing.
+// Is it a good business? The measured facts only: return on capital across the whole record
+// (with the one caveat modern accounting demands: buybacks and expensed R&D and brands shrink
+// invested capital and inflate the ratio), then the harder-to-game cash measure, owner earnings.
 const H = (company.history || []).filter((h) => h?.lines?.revenue != null);
 const roicSeries = H.map((h) => roicValue(h.lines)).filter((v) => v != null);
 const roicMed = median(roicSeries);
@@ -114,10 +112,9 @@ const roicInflated = cls.sector.key === "assetLight"
 
 const oeSeries = H.map((h) => ownerEarningsMargin(h.lines, company)).filter((v) => v != null);
 const oeMed = median(oeSeries);
-const oeStable = oeSeries.length >= 3 && oeSeries.filter((v) => v > 0).length >= oeSeries.length - 1;
+const oePositive = oeSeries.filter((v) => v > 0).length;
 const ccc = cashConversionCycle(company);
 const negativeCCC = ccc && /Negative/.test(ccc.label);
-const cyclical = (cls.overlays || []).some((o) => o.key === "cyclical");
 
 // Banks read on ROE, insurers on the combined ratio and float, REITs on operating cash, asset
 // managers and exchanges on fee margins, health plans on the medical loss ratio, none
@@ -139,52 +136,41 @@ const debtOk = debtReliable(company.lines || {}) && debtReliable(company.ttm?.li
 if (!isFin && debtOk && roicSeries.length >= 3 && roicMed != null) {
   const n = roicSeries.length;
   const band = roicMed >= 0.2 ? "high" : roicMed >= 0.13 ? "mid" : roicMed >= 0.07 ? "low" : "poor";
-  const figs = `median ${pc(roicMed)}, above 15% in ${roicAbove} of ${n} years`;
 
-  let s1;
-  if (band === "high") s1 = `Return on capital has run high across the record (${figs})`;
-  else if (band === "mid") s1 = `Return on capital has run in the teens (${figs})`;
-  else if (band === "low") s1 = `Return on capital has sat near the cost of capital (median ${pc(roicMed)})`;
-  else s1 = `Return on capital has rarely cleared the cost of capital (${figs})`;
+  let s1 = `Return on capital: median ${pc(roicMed)} across the record, above 15% in ${roicAbove} of ${n} years.`;
   if (roicInflated && (band === "high" || band === "mid"))
-    s1 += ", though buybacks and expensed R&D and brands shrink the capital base, so the figure overstates the underlying economics";
-  s1 += ".";
+    s1 += " Buybacks and expensed R&D and brand spending shrink the capital base, so the ratio overstates the underlying return.";
 
-  let s2 = "";
-  if (oeMed != null && oeMed >= 0.03)
-    s2 = `${roicInflated ? "The steadier read is owner earnings" : (band === "high" || band === "mid") ? "Owner earnings agree" : "By owner earnings"}: roughly ${pc(oeMed)} of revenue reaches owners as cash${oeStable ? ", consistently" : ", though it swings"}` +
-      `${negativeCCC ? ", and customers and suppliers fund the business through negative working capital" : ""}.`;
-  else if (oeMed != null) s2 = "Owner earnings, the cash-based check, have been thin too.";
-  else if (negativeCCC) s2 = "Customers and suppliers fund the business through negative working capital, a structural edge the ratio does not show.";
+  const s2 = oeMed != null
+    ? `Owner earnings: median ${pc(oeMed)} of revenue, positive in ${oePositive} of ${oeSeries.length} years.`
+    : "";
+  // Stated only when materially negative: a cycle of a day or two either side of zero is not a fact
+  // about how the business is funded (the same −5-day floor lib/needle.mjs uses).
+  const cccDays = negativeCCC ? parseInt(String(ccc.value).replace("−", "-"), 10) : null;
+  const s3 = cccDays != null && cccDays <= -5 ? `The cash conversion cycle is negative, at −${Math.abs(cccDays)} days.` : "";
 
-  let s3;
-  // A REGULATED UTILITY IS THE OPPOSITE OF A PRICE-TAKER (utilities desk, 2026-07-28). Its returns
-  // land in the low band by DESIGN — a commission caps them — so the generic low-band sentence
-  // called 68 legal monopolies "price-taker territory," the exact inversion of what they are. The
-  // SIC class is the same line the archetype's utility handling draws; merchant generators in the
-  // range get a capped-return sentence that is still closer to true for them than "price-taker."
+  // A regulated utility's returns land low by design: a commission caps them. The SIC class is
+  // the same line the archetype's utility handling draws.
   const sicN = Number(company?.sic) || 0;
-  if (sicN >= 4900 && sicN <= 4991 && band !== "high")
-    s3 = "Modest returns here are the design, not a verdict: a regulated utility's prices are set by commission, so the questions are the return the regulator allows, how fast the invested base it earns that return on is growing, and the health of the relationship with the commissions that decide both — all of which live in the 10-K, not the multiple.";
-  else if (band === "high") s3 = "Whether these returns reflect real pricing power or an accounting artifact is the judgment the 10-K is for.";
-  else if (band === "mid") s3 = "Returns like these are solid but short of clear franchise economics; whether they hold is what the 10-K settles, not the multiple.";
-  else if (cyclical) s3 = "The cycle and the balance sheet decide this one; the worst year tells more than the median, and the rest is in the 10-K.";
-  else s3 = "This is price-taker territory, where the balance sheet and the cycle matter more than any multiple; the rest is in the 10-K.";
+  const s4 = sicN >= 4900 && sicN <= 4991 && band !== "high"
+    ? "Its prices and allowed return are set by utility commissions."
+    : "";
 
-  moat = { text: [s1, s2, s3].filter(Boolean).join(" ") };
+  moat = { text: [s1, s2, s3, s4].filter(Boolean).join(" ") };
 }
 
 const overlays = cls.overlays || [];
+const needleRow = !!(lever || (!note && flagPointer));
+// Nothing to state (a thin record in an unnamed industry, with no segment mix): render no section.
+const hasRows = !!(whatItIs || overlays.length || needleRow || moat);
 ---
 
+{hasRows ? (
 <section class="brief">
   <div class="head">
     <h3 class="secTitle">The business in brief</h3>
     {sourceUrl ? <a class="src" href={sourceUrl} target="_blank" rel="noopener">read the 10-K →</a> : null}
   </div>
-  <p class="intro">
-    What this business is and what moves its needle, from its own SEC filings.
-  </p>
 
   <dl class="reads">
     {whatItIs ? (
@@ -199,10 +185,12 @@ const overlays = cls.overlays || [];
         <dd>{overlays.map((o) => <span class="ov"><b>{o.label}.</b> {o.reason.charAt(0).toUpperCase() + o.reason.slice(1)}. </span>)}</dd>
       </div>
     ) : null}
-    <div class="r">
-      <dt>What moves the needle</dt>
-      <dd>{lever}{note ? "" : flagPointer}</dd>
-    </div>
+    {needleRow ? (
+      <div class="r">
+        <dt>What moves the needle</dt>
+        <dd>{lever}{note ? "" : flagPointer}</dd>
+      </div>
+    ) : null}
     {moat ? (
       <div class="r">
         <dt>Is it a good business?</dt>
@@ -211,12 +199,9 @@ const overlays = cls.overlays || [];
     ) : null}
   </dl>
 
-  <p class="foot">
-    {note
-      ? "Drafted from the company's filings and reviewed by hand; every number is shown in full in the sections below."
-      : "Every line is arithmetic on the company's filings, shown in full in the sections below."}
-  </p>
+  {note ? <p class="foot">Drafted from the company's filings and reviewed by hand.</p> : null}
 </section>
+) : null}
 
 <style>
   .brief { margin: 24px 0; }

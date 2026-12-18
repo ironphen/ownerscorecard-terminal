@@ -33,7 +33,7 @@ export function reserveLifeCheck(company) {
     formula: "Proved reserves ÷ the year's production, both as the filer reports them",
     tone: y < 6 ? "warn" : y < 10 ? "ok" : y < 20 ? "good" : "info",
     label: y < 6 ? "A short runway" : y < 10 ? "Under a decade" : y < 20 ? "A long runway" : "Very long, and worth asking why",
-    note: "Proved reserves divided by a year of production. It is not a prediction and not a life expectancy: reserves are added every year and this figure moves with the price deck the SEC mandates for booking them. Read it as the runway the company is currently operating on. A short one means the drill bit has to keep working merely to stand still; a very long one is worth a question, since reserves booked far into the future carry the most estimating and the least certainty.",
+    note: "Not a forecast: reserves are added every year, and the figure moves with the price deck the SEC mandates for booking them.",
   };
 }
 
@@ -51,7 +51,7 @@ export function replacementCheck(company) {
     formula: "Discoveries and extensions, plus revisions to earlier estimates, ÷ the year's production",
     tone: r < 0.5 ? "bad" : r < 1 ? "warn" : r < 1.5 ? "good" : "info",
     label: r < 0.5 ? "Produced far more than it found" : r < 1 ? "Shrinking the reserve base" : r < 1.5 ? "Replaced what it produced" : "Added well beyond production",
-    note: "Every barrel produced is a barrel gone, so a producer is only durable if it finds more than it sells. This counts what the drill bit added, discoveries and extensions, together with revisions to earlier estimates. The revisions belong here even when they are negative: a company that quietly marks down last year's bookings has told an owner something about how those bookings were made, and a figure that showed only the additions would flatter exactly the companies that most need watching. Reserves bought from another company are a different act and are not counted here, because paying a market price for barrels is not the same skill as finding them cheaply.",
+    note: "Revisions to earlier estimates are included, negative ones too. Reserves bought from another company are not counted.",
   };
 }
 
@@ -68,7 +68,7 @@ export function pudCheck(company) {
     formula: "Proved undeveloped reserves ÷ total proved reserves",
     tone: s < 0.2 ? "good" : s < 0.35 ? "ok" : s < 0.5 ? "warn" : "bad",
     label: s < 0.2 ? "Almost all of it is producing" : s < 0.35 ? "A normal share awaiting capital" : s < 0.5 ? "A large share awaiting capital" : "Most of it is not yet drilled",
-    note: "Proved reserves come in two kinds and the difference matters. Developed reserves sit behind wells that already exist. Undeveloped reserves are booked on management's intent to drill them within five years, and turning them into production requires capital the company has not yet spent. A high share is not by itself a fault, since a company with a long drilling inventory has somewhere to put its money, but it does mean the reserve figure describes a plan as much as an asset, and the plan can be revised away.",
+    note: "Undeveloped reserves are booked on management's intent to drill them within five years, and need capital the company has not yet spent.",
   };
 }
 

@@ -72,6 +72,31 @@ jobs:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
           ONLY_EU: ${{ github.event.inputs.tickers }}
           EU_DEBUG: ${{ github.event.inputs.debug }}
+      # ONE bad filer no longer freezes the whole refresh (scripts/quarantine.mjs). Before the gates
+      # below judge the fresh data, the gates that can name the one company they fail on run in
+      # quarantine mode, and each such company is put back on its last published state (its record)
+      # and marked. The gates below then run as they always have, strictly, on the data exactly as it
+      # will be committed, so a hold that does not cure its failure still blocks, and so does anything
+      # systemic (too many companies at once fails this step). Nothing extra is committed: the hold
+      # rides in the pool file itself, and releases itself when fresh data passes.
+      - name: Quarantine the companies that would fail a gate
+        run: npm run quarantine
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+          QUARANTINE_POOLS: EU
+          POOLS: EU
+          PRIOR_DIR: ${{ runner.temp }}/prior
+      # The fresh figures that were held back never reach the repo, and they are what tells a
+      # stale gate from a bad extraction. Kept for a month so a hold can be diagnosed without
+      # re-running the fetch.
+      - name: Keep the held-back figures for diagnosis
+        continue-on-error: true # a diagnostic: it must never block the refresh
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantined-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quarantined-fresh.json
+          retention-days: 30
+          if-no-files-found: ignore
       # The same gates the other pools clear before a commit: coverage (the ESEF-thin floors), the
       # silent-failure integrity net, and the full test suite against the fresh data (a workflow-token
       # push does not trigger CI, so this is the only test gate an EU refresh passes). Red blocks the

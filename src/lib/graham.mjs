@@ -30,11 +30,11 @@ export function grahamTests(company) {
     const r = L.revenue;
     if (ccy === "USD") {
       add("Adequate size", "Revenue ≥ $2B", $(r), r >= 2e9 ? "pass" : r >= 1e9 ? "near" : "fail",
-        "Big enough to weather a storm. Graham's 1972 floor was ~$100M of sales (≈ $700M today); we use a $2B revenue line as a conservative modern stand-in.",
+        "Graham's 1972 floor was about $100M of sales; $2B of revenue is used here as a modern stand-in.",
         { revenue: r, floor: 2e9, delta: r >= 2e9 ? null : 2e9 - r });
     } else {
       add("Adequate size", "Revenue ≥ $2B (a dollar floor)", $(r), "na",
-        "Big enough to weather a storm. Graham's floor is a dollar figure — about $2B of revenue as a conservative modern stand-in. This company reports in its home currency and we carry no exchange rate, so we show the figure and leave the size bar for you to apply rather than convert it with a number we don't have.",
+        "The floor is a US-dollar figure. No exchange rate is applied here, so the test is not run on this home-currency revenue.",
         { revenue: r, floor: 2e9 });
     }
   }
@@ -56,11 +56,11 @@ export function grahamTests(company) {
   const ca = L.currentAssets, cl = L.currentLiabilities;
   if (isUtility) {
     add("Strong liquidity", "Current ratio ≥ 2× (waived for utilities)", "exempt", "na",
-      "Graham exempted public utilities from this test: their working capital “takes care of itself” through the continuous bond-and-share financing of growth, so a thin current ratio is the industry's structure, not a warning. His substitute test — debt no more than twice book equity — is the next line.");
+      "Graham exempted public utilities from this test. His substitute, debt no more than twice book equity, is the next line.");
   } else if (ca != null && cl != null && cl > 0) {
     const cr = ca / cl;
     add("Strong liquidity", "Current ratio ≥ 2×", `${cr.toFixed(2)}×`, cr >= 2 ? "pass" : cr >= 1.5 ? "near" : "fail",
-      "Current assets at least twice current liabilities, near-term bills covered without touching the business. Strict by design: many cash-rich modern firms run leaner and miss it, holding their cushion in longer-dated securities.",
+      "",
       { cr, floor: 2, delta: cr >= 2 ? null : 2 - cr });
   } else {
     add("Strong liquidity", "Current ratio ≥ 2×", "—", "na", "Current assets / liabilities not in the data yet.");
@@ -72,21 +72,21 @@ export function grahamTests(company) {
     const eq = L.stockholdersEquity;
     add("Conservative debt", "Debt ≤ 2× equity (Graham's utility test)", `${$(L.totalDebt)} vs ${$(eq)} equity`,
       L.totalDebt <= 2 * eq ? "pass" : L.totalDebt <= 2.5 * eq ? "near" : "fail",
-      "Graham's own substitution for public utilities: debt not exceeding twice the stock equity at book value, in place of the working-capital tests an industrial faces. A utility finances its plant with bonds by design; the question is whether the borrowing stays inside the equity behind it.",
+      "Graham's substitute test for public utilities, in place of the working-capital tests an industrial faces.",
       { debt: L.totalDebt, equity: eq, delta: L.totalDebt <= 2 * eq ? null : L.totalDebt - 2 * eq });
   } else if (isUtility) {
     add("Conservative debt", "Debt ≤ 2× equity (Graham's utility test)", "—", "na",
       debtReliable(L)
-        ? "Equity or total debt is not readable in the structured data this year, so Graham's utility debt test can't be run honestly."
-        : "The filings tag only a fraction of the debt this company's interest bill implies (much of it sits under segment dimensions the data source strips), so this test can't be run honestly.");
+        ? "Equity or total debt is not readable in the structured data this year, so Graham's utility debt test is not run."
+        : "The filings tag only a fraction of the debt this company's interest bill implies (much of it sits under segment dimensions the data source strips), so this test is not run.");
   } else if (ca != null && cl != null && !debtReliable(L)) {
     add("Conservative debt", "Debt ≤ working capital", "—", "na",
-      "The filings tag only a fraction of the debt this company's interest bill implies (much of it sits under segment dimensions the data source strips), so this test can't be run honestly.");
+      "The filings tag only a fraction of the debt this company's interest bill implies (much of it sits under segment dimensions the data source strips), so this test is not run.");
   } else if (ca != null && cl != null && L.totalDebt != null) {
     const wc = ca - cl;
     add("Conservative debt", "Debt ≤ working capital", `${$(L.totalDebt)} vs ${$(wc)} WC`,
       wc > 0 && L.totalDebt <= wc ? "pass" : wc > 0 && L.totalDebt <= 1.5 * wc ? "near" : "fail",
-      "Graham's rule that borrowings not exceed net current assets. Capital-heavy and buyback-heavy firms routinely fail it, read it next to interest coverage, not alone.",
+      "Total debt is used, a stricter reading than Graham's long-term debt.",
       { debt: L.totalDebt, workingCapital: wc, delta: wc > 0 && L.totalDebt <= wc ? null : L.totalDebt - wc });
   }
 
@@ -96,7 +96,7 @@ export function grahamTests(company) {
     const losses = ni.filter((v) => v <= 0).length;
     add("Earnings stability", `A profit every year (${ni.length}-yr record)`, losses === 0 ? "no losses" : `${losses} loss year${losses > 1 ? "s" : ""}`,
       losses === 0 ? "pass" : losses === 1 ? "near" : "fail",
-      "Graham wanted earnings in each of the past ten years, the stability a defensive owner leans on.",
+      "",
       { losses, years: ni.length, delta: losses === 0 ? null : losses });
   }
 
@@ -120,7 +120,7 @@ export function grahamTests(company) {
     const allNull = dv.every((v) => v == null);
     if (allNull) {
       add("Dividend record", "Uninterrupted dividends", "no dividend line tagged in the data", "na",
-        "An unbroken dividend was Graham's mark of durability. This record carries no dividends-paid line in any year — common for partnerships, whose distributions file under tags the chain doesn't read — so the criterion is withheld rather than judged on silence.",
+        "This record carries no dividends-paid line in any year (common for partnerships, whose distributions file under tags this site does not read), so the criterion is withheld.",
         { paid: 0, years: total, untagged: total, delta: null });
     } else {
     const paidAt = (i) => i >= 0 && i < total && dv[i] != null && Math.abs(dv[i]) > 0;
@@ -133,8 +133,8 @@ export function grahamTests(company) {
       : paid === 0 ? "none paid" : untagged > 0 ? `${paid} of ${known} tagged yrs` : `${paid} of ${total} yrs`;
     add("Dividend record", "Uninterrupted dividends", value,
       unpaid === 0 && paid > 0 ? "pass" : paid === 0 ? "fail" : paid >= known * 0.9 ? "near" : "fail",
-      "An unbroken dividend was Graham's mark of durability. He wanted twenty years; the filings show about ten, and a single suspension breaks the streak. Non-payers, many fine modern compounders, fall outside his defensive net by design." +
-        (untagged > 0 ? ` ${untagged === 1 ? "One year" : `${untagged} years`} of this record ${untagged === 1 ? "is" : "are"} untagged in the data, with the dividend paid on both sides; a lone missing tag is treated as unknown, not a suspension, so the streak is judged on the tagged years.` : ""),
+      `Graham asked for twenty years; this record covers ${total}.` +
+        (untagged > 0 ? ` ${untagged === 1 ? "One year" : `${untagged} years`} of it ${untagged === 1 ? "is" : "are"} untagged in the data, with the dividend paid on both sides, and ${untagged === 1 ? "is" : "are"} treated as unknown rather than as a suspension.` : ""),
       { paid, years: total, untagged, delta: unpaid === 0 && paid > 0 ? null : unpaid });
     }
   }
@@ -145,12 +145,12 @@ export function grahamTests(company) {
     const early = mean(ni.slice(0, 3)), late = mean(ni.slice(-3));
     if (early > 0) {
       const g = (late - early) / early;
-      add("Earnings growth", "Earnings +33% over the record", `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(0)}%`,
+      add("Earnings growth", "Earnings up ≥ 33% over the record", `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(0)}%`,
         g >= 0.33 ? "pass" : g > 0 ? "near" : "fail",
-        "At least a third more earnings than a decade ago, averaging three years at each end. Net income (not per-share), so stock splits don't distort it, buybacks and dilution show up in the share-count line instead.",
+        `Net income, not per-share, averaged over three years at each end of the record: ${$(early)} early, ${$(late)} lately.`,
         { growth: g, floor: 0.33, delta: g >= 0.33 ? null : 0.33 - g });
     } else {
-      add("Earnings growth", "Earnings +33% over the record", "—", "na", "Earnings were negative early in the record, a growth rate isn't meaningful.");
+      add("Earnings growth", "Earnings up ≥ 33% over the record", "—", "na", `Net income averaged ${$(early)} over the first three years of the record, so no growth rate is computed.`);
     }
   }
 
@@ -170,7 +170,7 @@ export function grahamTests(company) {
     ? `Three-year average earnings are ${sym}${eps3.toFixed(2)}/share (latest year ${sym}${(eps ?? eps3).toFixed(2)}), the averaged base the calculator's gate runs on`
     : eps ? `Earnings are ${sym}${eps.toFixed(2)}/share` : "";
   add("Moderate price", "P/E ≤ 15 and P/E × P/B ≤ 22.5", "decided by the price", "na",
-    `Graham's valuation gate, the wall he kept between a sound business and a sound investment. ${epsClause}${epsClause && bvps ? ", and " : ""}${bvps ? `book value is ${sym}${bvps.toFixed(2)}/share` : ""}. Enter a price in “What the price implies” just below for the P/E, P/B, and whether it clears. But this is the rule Buffett outgrew: there's no hard P/E law, and a wonderful business can deserve a far richer multiple if the thesis holds, treat it as the bargain-hunter's floor, not a verdict on the price.`);
+    epsClause || bvps ? `${epsClause}${epsClause && bvps ? ", and " : ""}${bvps ? `${epsClause ? "book" : "Book"} value is ${sym}${bvps.toFixed(2)}/share` : ""}.` : "");
 
   const runnable = t.filter((x) => x.status !== "na");
   const passes = t.filter((x) => x.status === "pass").length;

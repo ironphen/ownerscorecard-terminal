@@ -21,26 +21,39 @@ const t = (name, ok, got) => {
 const AXIS = "us-gaap:RevenueRemainingPerformanceObligationExpectedTimingOfSatisfactionStartDateAxis";
 const PERIOD = "us-gaap:RevenueRemainingPerformanceObligationExpectedTimingOfSatisfactionPeriod1";
 
+// The backlog fixtures sit on the latest completed calendar year, not a fixed one: softwareLines
+// withholds a total whose year end is more than 550 days old (a filer that stopped tagging), so a
+// fixture pinned to 2025-12-31 would have turned "stale" on 2027-07-05 and failed the whole suite,
+// and with it every data refresh.
+const FY = new Date().getUTCFullYear() - 1;
+const FY_END = `${FY}-12-31`;
+
 const mkFacts = (rows) => ({ facts: { "us-gaap": Object.fromEntries(rows.map(([tag, vals, unit]) => [tag, { units: { [unit || "USD"]: vals } }])) } });
 const inst = (end, val) => ({ form: "10-K", end, val, filed: `${Number(end.slice(0, 4)) + 1}-02-01` });
 
 // --- 1. the RPO gate: no total without the band ---
 {
-  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst("2025-12-31", 638e9)]]]);
-  const bare = softwareLines(facts, { 2025: "2025-12-31" }, null);
+  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst(FY_END, 638e9)]]]);
+  const bare = softwareLines(facts, { [FY]: FY_END }, null);
   t("Oracle's shape: a total with no band ships nothing", bare.instants.rpoTotal === undefined, bare.instants);
   t("and it says why", (bare.flags.warns || []).some((w) => /twelve-month band/.test(w)), bare.flags);
 
-  const withBand = softwareLines(facts, { 2025: "2025-12-31" }, { rpoTwelveMonthShare: { 2025: 0.4 } });
-  t("a filed band lets the total through", withBand.instants.rpoTotal?.[2025] === 638e9);
-  t("and the band rides with it", withBand.instants.rpoTwelveMonthShare?.[2025] === 0.4);
+  const withBand = softwareLines(facts, { [FY]: FY_END }, { rpoTwelveMonthShare: { [FY]: 0.4 } });
+  t("a filed band lets the total through", withBand.instants.rpoTotal?.[FY] === 638e9);
+  t("and the band rides with it", withBand.instants.rpoTwelveMonthShare?.[FY] === 0.4);
+
+  // The rule the fixtures above must stay clear of: a total whose year end is long past is a filer
+  // that stopped tagging, and is withheld even with its band.
+  const oldEnd = `${FY - 2}-12-31`;
+  const stopped = softwareLines(mkFacts([["RevenueRemainingPerformanceObligation", [inst(oldEnd, 638e9)]]]), { [FY - 2]: oldEnd }, { rpoTwelveMonthShare: { [FY - 2]: 0.4 } });
+  t("a total two year ends old is withheld as stale, band or no band", stopped.instants.rpoTotal === undefined && (stopped.flags.warns || []).some((w) => /stopped tagging/.test(w)), stopped.flags);
 }
 
 // --- 2. Salesforce's shape: the share is a quotient of two filed dollar figures ---
 {
-  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst("2026-01-31", 72.4e9)]]]);
-  const out = softwareLines(facts, { 2026: "2026-01-31" }, { rpoCurrent: { 2026: 35.1e9 } });
-  const share = out.instants.rpoTwelveMonthShare?.[2026];
+  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst(FY_END, 72.4e9)]]]);
+  const out = softwareLines(facts, { [FY]: FY_END }, { rpoCurrent: { [FY]: 35.1e9 } });
+  const share = out.instants.rpoTwelveMonthShare?.[FY];
   t("current ÷ total gives the band without inventing anything", Math.abs(share - 35.1 / 72.4) < 1e-9, share);
 }
 
@@ -48,9 +61,9 @@ const inst = (end, val) => ({ form: "10-K", end, val, filed: `${Number(end.slice
 {
   // ServiceNow's only undimensioned percentage fact is from a 2018 10-Q. A band years older than
   // the total it would qualify is a stale number wearing a current label.
-  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst("2025-12-31", 28.2e9)]]]);
-  const out = softwareLines(facts, { 2025: "2025-12-31" }, { rpoTwelveMonthShare: { 2018: 0.51 } });
-  t("a 2018 band does not license a 2025 total", out.instants.rpoTotal === undefined, out.instants);
+  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst(FY_END, 28.2e9)]]]);
+  const out = softwareLines(facts, { [FY]: FY_END }, { rpoTwelveMonthShare: { [FY - 7]: 0.51 } });
+  t("a band seven years old does not license a current total", out.instants.rpoTotal === undefined && (out.flags.warns || []).some((w) => /twelve-month band/.test(w)), out.instants);
 }
 
 // --- 4. the typed-context rule, and the decoys it must refuse ---
@@ -129,13 +142,13 @@ const inst = (end, val) => ({ form: "10-K", end, val, filed: `${Number(end.slice
 
 // --- 6b. the plausibility band on the share ---
 {
-  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst("2025-12-31", 3e9)]]]);
-  const daft = softwareLines(facts, { 2025: "2025-12-31" }, { rpoTwelveMonthShare: { 2025: 0.0075 } });
+  const facts = mkFacts([["RevenueRemainingPerformanceObligation", [inst(FY_END, 3e9)]]]);
+  const daft = softwareLines(facts, { [FY]: FY_END }, { rpoTwelveMonthShare: { [FY]: 0.0075 } });
   t("a 0.75% band is refused, and the total withheld with it", daft.instants.rpoTotal === undefined, daft.instants);
   t("and it says why", (daft.flags.warns || []).some((w) => /plausible band/.test(w)));
   // Oracle's real figure is 12%: the floor must not throw away a genuinely low but honest band.
-  const low = softwareLines(facts, { 2025: "2025-12-31" }, { rpoTwelveMonthShare: { 2025: 0.12 } });
-  t("a genuinely low band still ships", low.instants.rpoTwelveMonthShare?.[2025] === 0.12);
+  const low = softwareLines(facts, { [FY]: FY_END }, { rpoTwelveMonthShare: { [FY]: 0.12 } });
+  t("a genuinely low band still ships", low.instants.rpoTwelveMonthShare?.[FY] === 0.12);
 }
 
 // --- 7. what the hostile verification caught (2026-07-25) ---

@@ -49,9 +49,8 @@ const kindLabel = (k) => (k === "granted" ? "granted by the commission" : "reque
       </div>
     </div>
     <p class="intro">
-      A regulated utility does not set its own price. It asks a commission for one, case by case, and the commission
-      grants some part of it. Below are the proceedings this filing puts on the record, quoted verbatim, largest
-      dollars first. Nothing here is computed; every figure is the filer&rsquo;s own sentence.
+      The rate proceedings this filing puts on the record, quoted verbatim, largest dollars first. Nothing here is
+      computed.
     </p>
 
     {cases.length ? (
@@ -84,13 +83,10 @@ const kindLabel = (k) => (k === "granted" ? "granted by the commission" : "reque
     ) : null}
 
     <p class="foot">
-      Sentences from the Regulatory Matters and Pending Proceedings disclosures and the MD&amp;A of the latest 10-K,
-      largest dollars first, at most six. &ldquo;Granted&rdquo; marks a sentence in which the commission itself is the
-      subject of the approving verb; everything else renders as a request, never as a decided outcome. A return on
-      equity is shown only where the filer states one between 8 and 13 percent &mdash; the same figure in these
-      filings also carries equity ratios and fair-value returns, and a number that must be interpreted before it can
-      be believed is not shown at all. Nothing here says whether a case is still pending: filings state timings that
-      are already past by the time they are read.
+      From the Regulatory Matters and Pending Proceedings disclosures and the MD&amp;A of the latest 10-K, at most six
+      sentences. &ldquo;Granted&rdquo; marks a sentence in which the commission is the subject of the approving verb;
+      everything else is shown as a request. A return on equity is shown only where the filer states one between 8
+      and 13 percent. Nothing here says whether a case is still pending.
     </p>
   </section>
 ) : null}

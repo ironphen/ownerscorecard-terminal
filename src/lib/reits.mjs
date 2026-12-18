@@ -38,7 +38,7 @@ export function ffo() { return null; }
 
 // The reason, in one sentence, for any surface that needs to explain the blank.
 export const FFO_WITHHELD_NOTE =
-  "Funds from operations is defined by the industry's trade association rather than by accounting rules, and no REIT tags it in the structured data behind this site. Rebuilding it from the standard tags misses the figure these companies report by as much as half, because the gains on property sales it must exclude sit behind each filer's own custom tags. Rather than publish an invented number under the industry's name, the record shows the cash the properties actually produced.";
+  "No REIT tags funds from operations in the structured data behind this site. Rebuilding it from the standard tags misses the figure these companies report by as much as half, because the gains on property sales it excludes sit behind each filer's own custom tags. Operating cash is shown instead.";
 
 // Dividend coverage, measured against cash the business actually generated rather than against a
 // figure we would have had to invent. This is the harder test and the honest one: FFO adds back
@@ -63,7 +63,7 @@ export function cashYieldOnCost(L) {
 // named rather than left to be discovered. A stated hole is information; a silent one is a claim
 // of completeness that has not been earned.
 export const JV_LIMITATION_NOTE =
-  "These figures are the trust's consolidated accounts. Where a REIT owns buildings through joint ventures it does not control, its share of those properties — and of the debt against them — sits outside every line here, and the filings do not tag it in a form this pipeline can read. Read the equity-method and off-balance-sheet notes in the 10-K before concluding anything about total leverage.";
+  "These figures are the trust's consolidated accounts. Its share of properties held through joint ventures it does not control, and of the debt against them, sits outside every line here; the filings do not tag it in a form this site can read.";
 // Operating cash per share — what funds-from-operations per share was standing in for, built from
 // two filed figures instead of a reconstruction. Kept under the old export name so every valuation
 // and compare surface that priced a trust on "per share" keeps working on an honest denominator.
@@ -160,7 +160,7 @@ export function buildReitScorecard(company) {
       : `Cash from operations ${$(cash)} · capital spending not separately filed`,
     tone: "info",
     label: floor != null ? "A range, because the filings do not split maintenance from expansion" : "Before capital spending",
-    note: "Owner earnings is what a business produces in cash after the spending needed to keep it competitive. For a property trust that spending cannot be read: the filings mix the money that replaces a roof with the money that buys a building, and management decides which is which. Rather than model the split and publish a single figure, the two ends are shown. The upper end is operating cash, which no owner could exceed. The lower end deducts every dollar of capital spending, which is too harsh, since a trust that is growing is charged for buildings it is adding. A trust whose distribution sits near the lower end is paying it out of the properties; one whose distribution exceeds the upper end is paying it from somewhere else.",
+    note: floor != null ? "The upper end is operating cash. The lower end deducts all capital spending, including spending on buildings being added." : "",
   };
 
   // Yield on what the buildings cost, which is how Buffett described measuring the two properties he
@@ -175,7 +175,7 @@ export function buildReitScorecard(company) {
     formula: `Cash from operations ${$(cash)} ÷ real estate at cost ${$(L.realEstateGross)}`,
     tone: yieldOnCost < 0.04 ? "warn" : yieldOnCost < 0.07 ? "ok" : "good",
     label: yieldOnCost < 0.04 ? "Thin against what the buildings cost" : yieldOnCost < 0.07 ? "Ordinary for property" : "Strong against cost",
-    note: "The cash the properties throw off, measured against what they cost to acquire and build rather than against a market value nobody filed. Read it across the record: a portfolio whose yield on cost is rising is either raising rents faster than it is adding buildings, or buying well. Gross cost is used deliberately, so accumulated depreciation cannot shrink the denominator and flatter the return.",
+    note: "Measured on gross cost, so accumulated depreciation does not shrink the denominator.",
   };
 
   const payout = cashPayout(L);
@@ -197,38 +197,38 @@ export function buildReitScorecard(company) {
     formula: `FY${priorPayout.fy}, the most recent year reported: dividends ${$(priorPayout.value.div)} ÷ cash from operations ${$(priorPayout.value.cfo)}`,
     tone: "info",
     label: `Last reported FY${priorPayout.fy}`,
-    note: "The latest fiscal year's dividends or operating cash are not yet tagged in the structured data, so coverage reads the most recent year where both are — named, never passed off as current. The question is unchanged: is the distribution funded by the properties, or by something else?",
+    note: "The latest fiscal year's dividends or operating cash are not yet tagged in the structured data, so the most recent year carrying both is shown.",
   } : L.dividendsPaid != null && !(L.cashFromOps > 0)
-    ? none("Dividend coverage", "Dividends were paid, but operating cash was zero or negative — a coverage ratio against a negative base is meaningless, so it is withheld. A distribution beside negative operating cash is being funded by borrowing or asset sales; the cash flow statement says which.", "free-cash-flow")
+    ? none("Dividend coverage", "Dividends were paid while operating cash was zero or negative, so no coverage ratio is computed.", "free-cash-flow")
     : L.cashFromOps > 0
-    ? none("Dividend coverage", "No dividends are tagged in the structured data within the record's window — either none were paid, or the filer reports them under a variant tag the pipeline does not yet read. The financing section of the 10-K settles which.", "free-cash-flow")
+    ? none("Dividend coverage", "No dividends are tagged in the structured data within the record's window: either none were paid, or the filer reports them under a tag this site does not read.", "free-cash-flow")
     : none("Dividend coverage", "Dividends or operating cash flow missing.", "free-cash-flow")) : {
     title: "Is the distribution covered by cash?",
     concept: "free-cash-flow",
     value: pc(payout), formula: `Dividends ${$(Math.abs(L.dividendsPaid))} ÷ cash from operations ${$(cash)}`,
     tone: payout > 1 ? "bad" : payout > 0.9 ? "warn" : payout > 0.5 ? "good" : "ok",
     label: payout > 1 ? "Not covered by operating cash" : payout > 0.9 ? "Tight" : payout > 0.5 ? "Covered" : "Lightly covered",
-    note: "A REIT must distribute most of its taxable income, so a high payout is normal and the question is whether the cash covers it. This is a harder test than the industry's usual one: funds from operations adds depreciation back without deducting the capital that genuinely keeps buildings competitive, so a distribution can look covered on that measure and still be funded by borrowing or by selling buildings. Above 100% of operating cash, it is being funded by something other than the properties.",
+    note: "Measured against operating cash, not funds from operations.",
   };
   const lev = debtToAssets(L);
   const levCheck = lev == null ? (debtUnderCaptured(L)
-    ? { title: "Debt / assets", concept: "net-debt", value: "—", formula: "", tone: "none", label: "Not cleanly captured", note: "This REIT tags its borrowings in a way the pipeline could not fully total, so we decline to show a leverage figure rather than a misleadingly low one. The debt schedule in the 10-K is where to read its true leverage." }
+    ? { title: "Debt / assets", concept: "net-debt", value: "—", formula: "", tone: "none", label: "Not cleanly captured", note: "The borrowings are tagged in a way that could not be fully totalled, so the leverage figure is withheld rather than shown too low." }
     : none("Leverage", "Debt or total assets missing.", "net-debt")) : {
     title: "Debt / assets",
     concept: "net-debt",
     value: pc(lev), formula: `Total debt ${$(L.totalDebt)} ÷ assets ${$(L.totalAssets)}`,
     tone: lev > 0.6 ? "bad" : lev > 0.5 ? "warn" : lev > 0.4 ? "ok" : "good",
     label: lev > 0.6 ? "Heavy" : lev > 0.5 ? "Elevated" : lev > 0.4 ? "Moderate" : "Conservative",
-    note: "Every REIT runs on leverage; how much is the question. Heavy debt is what turns a property downturn into a wipeout, as 2008 showed, so a conservative balance sheet is part of the moat here, not a drag on it.",
+    note: "",
   };
   const cov = ebitdaCoverage(L);
-  const covCheck = cov == null ? none("Interest coverage", "Operating income or interest is missing, or operating income sits far below net income (a triple-net REIT's lease income bypasses the operating line), so an EBITDA coverage would mislead — read it on net income against the interest bill, and on debt / assets, instead.", "interest-coverage") : {
+  const covCheck = cov == null ? none("Interest coverage", "Operating income or interest is missing, or operating income sits far below net income (a triple-net REIT's lease income bypasses the operating line), so EBITDA coverage is not computed.", "interest-coverage") : {
     title: "Interest coverage (EBITDA)",
     concept: "interest-coverage",
     value: `${cov.toFixed(1)}×`, formula: `(operating income + depreciation) ÷ interest ${$(interestIncurred(L) ?? L.interestExpense)}${L.interestCapitalized > 0 ? ` (including ${$(L.interestCapitalized)} charged into development)` : ""}`,
     tone: cov < 2 ? "bad" : cov < 3 ? "warn" : cov < 4 ? "ok" : "good",
     label: cov < 2 ? "Thin" : cov < 3 ? "Adequate" : cov < 4 ? "Comfortable" : "Strong",
-    note: "How many times the property cash earnings cover the interest bill. The bill counted here is every dollar of interest the trust incurred, including the part it charged into the cost of buildings under construction rather than against this year's earnings — that money is paid to lenders all the same, and leaving it out flatters exactly the trusts doing the most building. Comfortable coverage is what lets a REIT refinance through a tight credit market instead of being forced to sell into one.",
+    note: "The interest counted is all interest incurred, including the part capitalized into buildings under construction.",
   };
 
   // The joint-venture gap is attached to the leverage section, because that is where it would
@@ -268,15 +268,12 @@ export function reitQuality(company) {
   // be its own small wrong number.
   let s1;
   if (g == null) s1 = "Operating cash per share does not form a clean trend in the record";
-  else if (g >= 0.04) s1 = `Operating cash per share has compounded about ${pc(g)} a year across the record`;
-  else if (g >= 0) s1 = `Operating cash per share has been roughly flat (${pc(g)} a year)`;
-  else s1 = `Operating cash per share has shrunk (${pc(g)} a year)`;
+  else s1 = `Operating cash per share has ${g >= 0 ? "grown" : "shrunk"} about ${pc(Math.abs(g))} a year across the record`;
   s1 += ".";
 
   let s2 = "";
-  if (payout != null) s2 += ` The dividend takes ${pc(payout)} of FFO, ${payout > 1 ? "more than it earns" : payout > 0.95 ? "leaving little cushion" : "and is covered"}.`;
-  if (lev != null) s2 += ` Debt is ${pc(lev)} of assets, ${lev > 0.55 ? "heavy" : lev > 0.4 ? "moderate" : "conservative"} for a REIT.`;
+  if (payout != null) s2 += ` The dividend takes ${pc(payout)} of operating cash.`;
+  if (lev != null) s2 += ` Debt is ${pc(lev)} of assets.`;
 
-  const s3 = " The quality and location of the properties, the lease terms and occupancy, and the cost of the debt are what the 10-K settles, and no single ratio captures them.";
-  return { text: s1 + s2 + s3 };
+  return { text: s1 + s2 };
 }

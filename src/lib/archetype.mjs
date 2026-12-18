@@ -441,8 +441,8 @@ function overlays(company, s) {
       const preRevenue = s.rev == null || s.rev < 5e7;
       out.push({ key: "unprofitable", label: "Unprofitable",
         reason: preRevenue
-          ? "no meaningful revenue yet; the record is the cash on hand against the burn"
-          : "no sustained operating profit across the record; an earnings multiple has nothing to rest on. What the record does show is revenue, the gross-margin trajectory, and the burn against the cash on hand" });
+          ? "no meaningful revenue yet"
+          : "no sustained operating profit across the record" });
     }
   }
 
@@ -465,7 +465,7 @@ function overlays(company, s) {
   const ttmClear = ttmCov != null ? ttmCov >= 3 : !!(ttmL && ttmL.operatingIncome > 0 && ttmL.cashFromOps > 0);
   if (((medCov != null && medCov < 1.5 && debtMaterial) || (latestBurn && cfoBurnShare >= 0.4)) && !ttmClear) {
     out.push({ key: "distress", label: "Distress / turnaround",
-      reason: "thin interest coverage, or operating cash burned against real debt, across the record. The balance sheet carries this situation; the debt schedule sets the clock" });
+      reason: "thin interest coverage, or operating cash burned against real debt, across the record" });
   }
 
   // Capital build-out (the Chanos lens): capex elevated AND surging vs its own past.
@@ -475,7 +475,7 @@ function overlays(company, s) {
     const earlyAvg = avg(hist.slice(0, half).map((h) => ratio(Math.abs(h.lines.capex), h.lines.revenue)).filter((x) => x != null));
     if (earlyAvg != null && capexToRev > earlyAvg * 1.4) {
       out.push({ key: "buildout", label: "Capital build-out",
-        reason: `capital spending has surged to ${pct(capexToRev)} of sales, today's earnings are charged less depreciation than tomorrow's will be` });
+        reason: `capital spending has risen to ${pct(capexToRev)} of sales, from an average of ${pct(earlyAvg)} in the record's earlier years` });
     }
   }
 
@@ -488,7 +488,7 @@ function overlays(company, s) {
     const range = Math.max(...margins) - Math.min(...margins);
     if (median > 0 && troughs >= 2 && range > 0.1) {
       out.push({ key: "cyclical", label: "Cyclical",
-        reason: "margins collapse and recover repeatedly across the record; a single year, good or bad, misstates the through-cycle earning power" });
+        reason: `the operating margin fell below half its median in ${troughs} of the record's ${margins.length} years` });
     }
   }
 
@@ -507,7 +507,7 @@ function overlays(company, s) {
     // the reason states only what the record shows, never the causality.
     if (gwShare > 0.35 && acqYears >= 4) {
       out.push({ key: "rollup", label: "Serial acquirer",
-        reason: `goodwill and acquired intangibles are ${pct(gwShare)} of assets, with meaningful acquisition spending in ${acqYears} of the record's ${hist.length} years; much of what this business is was bought, at prices the record carries` });
+        reason: `goodwill and acquired intangibles are ${pct(gwShare)} of assets, with meaningful acquisition spending in ${acqYears} of the record's ${hist.length} years` });
     }
   }
 

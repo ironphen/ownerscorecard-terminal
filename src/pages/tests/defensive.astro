@@ -49,7 +49,7 @@ const CRITERIA = [
   { name: "Conservative debt", header: "Debt ≤ working capital", bench: "the debt test" },
   { name: "Earnings stability", header: "A profit every year", bench: "the earnings-stability test" },
   { name: "Dividend record", header: "Uninterrupted dividends", bench: "the dividend test" },
-  { name: "Earnings growth", header: "Earnings +33% over the record", bench: "the growth test" },
+  { name: "Earnings growth", header: "Earnings up ≥ 33% over the record", bench: "the growth test" },
 ];
 
 const find = (g, name) => (g.tests || []).find((t) => t.name === name);

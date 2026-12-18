@@ -54,7 +54,11 @@ const today = localISO();
   const input = mkInput(), note = mkNote();
   wirePriceMemory("KO", input, note);
   check("the saved price fills an empty input", input.value === "62.5");
-  check("the dated line shows and names the day", note.hidden === false && note.textContent === "Using your price from Jul 7 — type today’s to update.");
+  // The line names the day, and the year too once the year has turned (memoryLine's own rule). The
+  // check used to expect "Jul 7" outright, which is only true while the calendar still reads 2026:
+  // it would have failed the whole suite, and with it every data refresh, on 2027-01-01.
+  const dated = today.slice(0, 4) === "2026" ? "Jul 7" : "Jul 7, 2026";
+  check("the dated line shows and names the day", note.hidden === false && note.textContent === `Using your price from ${dated} — type today’s to update.`);
   // The line hides the moment the reader edits (and the edit re-saves under today's date).
   input.type("63.10");
   check("the line hides on the reader's first edit", note.hidden === true);

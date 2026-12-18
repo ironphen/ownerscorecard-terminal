@@ -7,12 +7,12 @@
 // that moves THIS company's owner economics, in its own figures. The same shape, two different companies,
 // two different needles — without re-litigating the SIC→sector map every other read depends on.
 //
-// It teaches the lens; it never pronounces a verdict. Durability is handed to the reader as an open
-// question, never asserted as a moat — that holds for a fat margin ("whether that advantage is durable
-// pricing power or a margin that can erode is the question"), for a price-taker's spread ("a spread the
-// cycle sets more than the company does", never "the price it commands"), and for a negative cash cycle
-// (the mechanical fact, not "a structural edge"). Present, never pronounce. Returns null when the record
-// is too thin to read a shape, where the caller falls back to the archetype lever — precision over recall.
+// Facts only (owner ruling, 2026-12-18: trim the page's prose to the company's own figures). Each
+// sentence states what the record measures: the margins through the cycle, the range they have moved
+// in, and the one working-capital or reinvestment line that is material. The reading of those facts
+// (which lever, how durable) is left off the page; the classification behind each sentence is returned
+// as `shape` so the tests, and any later surface, can read it without parsing prose. Returns null when
+// the record is too thin to read a shape, where the caller falls back to the archetype lever.
 import { grossMargin, operatingMargin, throughCycle } from "./fundamentals.mjs";
 import { classify, financialKind } from "./archetype.mjs";
 
@@ -26,7 +26,7 @@ const median = (xs) => {
 
 // The dominant working-capital or reinvestment sink: the second-order lever, after the margin itself.
 // One sentence, the single most material of inventory, capital spending, a negative cash cycle, or
-// stock-based pay — through the cycle so a lumpy year doesn't decide it. Returns { text, weight } or null.
+// stock-based pay — through the cycle so a lumpy year doesn't decide it. Returns { key, text, weight } or null.
 function dominantSink(company, L, H) {
   // Every sink is read THROUGH THE CYCLE — the median across the record — so a single lumpy year (a glut
   // of inventory, a one-off project, a year-end swing in payables) cannot decide it. That is the GBM
@@ -52,21 +52,22 @@ function dominantSink(company, L, H) {
   const negWC = cccMed != null && cccMed <= -5 && cccMed >= -365;
 
   const cands = [];
-  // The negative cash cycle is described mechanically — what it IS — and weighed for its distinctiveness,
-  // but its durability is left to the reader: no "structural edge", no "advantage", no verdict.
-  if (negWC) cands.push({ weight: 0.5, text: `The cash cycle has run negative through the cycle (a median of −${Math.round(-cccMed)} days): the operation is paid before it pays, so working capital releases cash as the business grows rather than tying it up.` });
-  if (invToRev != null && invToRev >= 0.12) cands.push({ weight: invToRev, text: `Inventory runs near ${pm(invToRev)} of sales, so how fast it turns back into cash — and the risk of writing it down when demand softens — sits alongside the margin.` });
+  // The negative cash cycle is described mechanically — what it IS — and weighed for its distinctiveness:
+  // no "structural edge", no "advantage", no verdict.
+  if (negWC) cands.push({ key: "negativeCashCycle", weight: 0.5, text: `The cash cycle has run negative through the cycle (a median of −${Math.round(-cccMed)} days): the operation is paid before it pays.` });
+  if (invToRev != null && invToRev >= 0.12) cands.push({ key: "inventory", weight: invToRev, text: `Inventory runs near ${pm(invToRev)} of sales.` });
   if (capexToRev != null && capexToRev >= 0.08) {
-    const dep = capexVsDep == null ? "" : capexVsDep < 0.85 ? ", below what it charges for depreciation" : capexVsDep > 1.3 ? ", well above depreciation" : "";
-    cands.push({ weight: capexToRev + 0.05, text: `Capital spending runs about ${pm(capexToRev)} of sales${dep}, so the return earned on what it sinks into that plant weighs as much as the margin.` });
+    const dep = capexVsDep == null ? "" : capexVsDep < 0.85 ? ", below depreciation" : capexVsDep > 1.3 ? ", well above depreciation" : "";
+    cands.push({ key: "capex", weight: capexToRev + 0.05, text: `Capital spending runs about ${pm(capexToRev)} of sales${dep}.` });
   }
-  if (sbcToRev != null && sbcToRev >= 0.05) cands.push({ weight: sbcToRev, text: `Stock-based pay runs about ${pm(sbcToRev)} of sales, a real and recurring claim on owners that the GAAP margin understates.` });
+  if (sbcToRev != null && sbcToRev >= 0.05) cands.push({ key: "stockPay", weight: sbcToRev, text: `Stock-based pay runs about ${pm(sbcToRev)} of sales.` });
 
   if (!cands.length) return null;
   return cands.sort((a, b) => b.weight - a.weight)[0];
 }
 
-// The needle: 1–3 sentences, computed from the record. Returns { text } or null.
+// The needle: 1–3 sentences, computed from the record. Returns { text, shape } or null, where shape
+// names the classification behind each sentence: { margin, swing, sink, commodityCycle }.
 export function needleReport(company) {
   // Banks, insurers, REITs, asset managers and the rest read on their own statements (book value, the
   // combined ratio, FFO, the fee rate), not on a gross-margin shape, so the gross-margin fingerprint
@@ -97,46 +98,32 @@ export function needleReport(company) {
   const commodityCycle = cyclical && (grossSwings || cls.sector?.key === "capital");
 
   const sentences = [];
+  const shape = { margin: null, swing: null, sink: null, commodityCycle };
 
-  // 1 — the margin structure: where each sales dollar stands, and what that makes the lever.
+  // 1 — the margin structure: where each sales dollar stands.
   if (omMed <= 0) {
-    // A negative through-cycle median is three different stories, and the wrong one misreads the business:
-    //  • A company that HAS posted a clearly positive margin (operating-margin high ≥ 10%) but runs negative
-    //    on the median — a mature industrial absorbing one-off charges (GE), or a grower just turning the
-    //    corner (Palantir) — is NOT a never-earned-a-profit name; the lever is which is the truer picture.
-    //  • One that has never cleared a profit but carries a high gross margin (Snowflake) keeps the loss
-    //    below the gross line; the lever is whether that spending can fall back to a profit.
-    //  • One with no gross profit yet (an EV maker selling below cost) faces the path to a margin at all.
+    // A negative through-cycle median is three different shapes, told apart by the two figures the
+    // sentence carries beside the median (the best year, and the gross margin):
+    //  • lossWithProfitHigh: a clearly positive best year (≥ 10%) over a negative median — a mature
+    //    industrial absorbing one-off charges (GE), or a grower just turning the corner (Palantir).
+    //  • lossHighGross: never cleared 10% but carries a high gross margin (Snowflake) — the loss sits
+    //    below the gross line.
+    //  • lossLowGross: little or no gross profit yet (an EV maker selling below cost).
     const everProfitable = omHi != null && omHi >= 0.1;
     const onGM = gmMed != null ? ` on a ${pm(gmMed)} gross margin` : "";
-    if (everProfitable) {
-      sentences.push(`Operating margin has reached ${pm(omHi)} at its best but run negative through the cycle (median ${pm(omMed)})${onGM} — so the question is which reading is truer: whether the median was pulled below zero by one-off charges, by the cycle, or by spending it is still growing into, and whether it settles back at a profit.`);
-    } else if (gmMed != null && gmMed >= 0.4) {
-      sentences.push(`Operating margin has run around ${pm(omMed)} through the cycle on a ${pm(gmMed)} gross margin, the operating line in the red even at its best — so the lever is whether the spending below the gross line can come down enough to clear a profit: revenue growth against the cost curve, and the cash runway until it does.`);
-    } else {
-      sentences.push(`Operating margin has run around ${pm(omMed)} through the cycle${onGM}, the operating line deeply negative — so the lever is the path to a margin at all: revenue growth against the cost curve and the cash runway, not the level of a margin that isn't there yet.`);
-    }
+    shape.margin = everProfitable ? "lossWithProfitHigh" : gmMed != null && gmMed >= 0.4 ? "lossHighGross" : "lossLowGross";
+    sentences.push(`Operating margin has run negative through the cycle (median ${pm(omMed)}${omHi != null ? `; best year ${pm(omHi)}` : ""})${onGM}.`);
   } else if (gmMed != null) {
     const band = gmMed < 0.25 ? "thin" : gmMed < 0.5 ? "mid" : "fat";
     // Cost-plus / fixed-price program signature: almost nothing sits between the gross and operating lines
-    // (a defense prime), so the thin-spread "volume against a price" read misfits — the contract structure
-    // sets the margin, not unit volume. Named descriptively, with no claim on the quality of those returns.
+    // (a defense prime). Stated as the arithmetic fact it is, with no claim on the quality of those returns.
     const costPlus = band === "thin" && omMed > 0.05 && gmMed > 0 && omMed / gmMed > 0.8;
-    const tail =
-      costPlus ? ", a thin spread, but one where almost nothing separates the gross and operating lines — the mark of cost-plus or fixed-price program work, so the contract structure and the order book set the result more than unit volume against a price" :
-      band === "thin" ? ", a thin spread that turns the result on volume and the cost of what it sells far more than on the price it sets" :
-      band === "mid" ? (commodityCycle
-        ? ", a spread the cycle sets more than the company does"
-        : ", a solid spread between what it charges and what the product costs to make") :
-      ", a wide spread between price and the cost of what it sells — whether that advantage is durable pricing power or a margin that can erode is the question the record is for";
-    sentences.push(`Gross margin has run about ${pm(gmMed)} and operating margin about ${pm(omMed)} through the cycle${tail}.`);
+    shape.margin = costPlus ? "costPlus" : band;
+    sentences.push(`Gross margin has run about ${pm(gmMed)} and operating margin about ${pm(omMed)} through the cycle${costPlus ? ", with little between the gross and operating lines" : ""}.`);
   } else {
     // No clean cost-of-revenue line (a fee, service or holding business): read on the operating margin alone.
-    const tail =
-      omMed >= 0.25 ? ", a wide margin for the work it does — whether that reflects a durable edge or one that can fade is what the record weighs" :
-      omMed >= 0.1 ? ", a solid margin the cost base and competition set as much as the price does" :
-      ", a thin margin, where volume, cost discipline and the price it gets all bear on the result";
-    sentences.push(`Operating margin has run about ${pm(omMed)} through the cycle${tail}.`);
+    shape.margin = "operatingOnly";
+    sentences.push(`Operating margin has run about ${pm(omMed)} through the cycle.`);
   }
 
   // 2 — the swing: operating leverage and the cycle, read off the through-cycle range, not two endpoints.
@@ -162,26 +149,29 @@ export function needleReport(company) {
     // margin itself expanded (Nvidia, operating high ≈ gross median), where "below a steady gross line"
     // would be false — that routes to the neutral wide read instead.
     if (commodityCycle) {
-      sentences.push(`The margin is cyclical, swinging between ${pm(omLo)} and ${pm(omHi)} over the years, so the through-cycle figure carries more than any single year — and the balance sheet at the trough more than the peak.`);
+      shape.swing = "commodity";
+      sentences.push(`The margin is cyclical: it has ranged from ${pm(omLo)} to ${pm(omHi)} over the years.`);
     } else if (wide && gmMed != null && gmMed >= 0.25 && omHi < gmMed && !grossSwings) {
       // a steady fat-ish gross line under a wide operating swing → the swing is below the line (Salesforce's
       // S&M, 3M's litigation charge). The !grossSwings guard keeps this off a name whose gross ALSO swung
       // (Pfizer, 51→80% on COVID mix), where "a steadier gross margin" would overstate the case.
-      sentences.push(`The operating margin has swung widely — from ${pm(omLo)} to ${pm(omHi)} — on a steadier ${pm(gmMed)} gross margin, so what moves it sits below the gross line, in operating spend and one-off charges more than in the cost of the product itself.`);
-    } else if (wide && gmMed != null && gmMed < 0.25) {
-      sentences.push(`On a spread this thin the operating result swings hard on small moves in cost or volume — it has ranged from ${pm(omLo)} to ${pm(omHi)} over the years, so the cost line is where the needle moves.`);
+      shape.swing = "belowGross";
+      sentences.push(`The operating margin has ranged from ${pm(omLo)} to ${pm(omHi)} over the years on a steadier ${pm(gmMed)} gross margin.`);
     } else if (wide) {
-      sentences.push(`The operating margin has swung widely — from ${pm(omLo)} to ${pm(omHi)} over the years — so the through-cycle figure carries more than any single year, and the worst year more than the best.`);
+      shape.swing = gmMed != null && gmMed < 0.25 ? "wideThin" : "wide";
+      sentences.push(`The operating margin has ranged from ${pm(omLo)} to ${pm(omHi)} over the years.`);
     } else if (steady && narrow) {
-      sentences.push(`That margin has held in a narrow ${pm(omLo)}–${pm(omHi)} band over the years, so steadiness itself is the evidence — the lever is unit growth and cost discipline, not a moving line.`);
+      shape.swing = "narrow";
+      sentences.push(`The operating margin has held in a narrow ${pm(omLo)}–${pm(omHi)} band over the years.`);
     } else if (steady) {
-      sentences.push(`That margin has stayed fairly steady relative to where it runs (${pm(omLo)}–${pm(omHi)} over the years), so unit growth and cost discipline, not a moving line, are the lever.`);
+      shape.swing = "steady";
+      sentences.push(`The operating margin has stayed between ${pm(omLo)} and ${pm(omHi)} over the years.`);
     }
   }
 
   // 3 — the dominant working-capital or reinvestment sink, when one is material.
   const sink = dominantSink(company, L, H);
-  if (sink && sentences.length < 3) sentences.push(sink.text);
+  if (sink && sentences.length < 3) { shape.sink = sink.key; sentences.push(sink.text); }
 
-  return { text: sentences.join(" ") };
+  return { text: sentences.join(" "), shape };
 }

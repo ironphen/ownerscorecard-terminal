@@ -34,6 +34,7 @@ import { financialKind } from "../src/lib/archetype.mjs";
 // Build 11: the managed-care MLR cost-trend lane tiers the filer's sentence against the
 // desk's OWN computed medical loss ratio — the same guarded figure the scorecard shows.
 import { medicalLossRatio } from "../src/lib/managedCare.mjs";
+import { PRICE_EXPLAIN } from "../src/lib/durability.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "Owner Scorecard research (ryanreinsant@gmail.com)";
 const HEADERS = { "User-Agent": UA, "Accept-Encoding": "gzip, deflate" };
@@ -1732,11 +1733,18 @@ function buffettRead(cur, isFinancial, ogCrit = null) {
   const cq = (raw) => cleanQuote(String(raw || ""));
   let pricing = null;
   if (!isFinancial) {
-    const isPower = (s) => PRICE_UP.test(s) && !PRICE_DOWN.test(s) && !HYPO.test(s) && !PRICE_COMMODITY.test(s);
-    const power = bestSentence(sales, PRICE_UP, [PRICE_DOWN, HYPO, PRICE_COMMODITY], [RESULT_ATTR, VOLUME_HELD]);
+    // PRICE_EXPLAIN keeps out sentences that only list pricing among the things that move a figure
+    // ("factors such as ... timing of price increases ... can create differences"): no claim at all.
+    const isPower = (s) => PRICE_UP.test(s) && !PRICE_DOWN.test(s) && !HYPO.test(s) && !PRICE_COMMODITY.test(s) && !PRICE_EXPLAIN.test(s);
+    const powerAvoid = [PRICE_DOWN, HYPO, PRICE_COMMODITY, PRICE_EXPLAIN];
     const powerCount = sales.filter((raw) => isPower(cq(raw))).length;
-    // Raised price AND volume/demand held or grew — the textbook moat, in one sentence.
-    const powerStrong = sales.some((raw) => { const s = cq(raw); return isPower(s) && VOLUME_HELD.test(s); });
+    // Raised price AND volume/demand held or grew — the textbook moat, in one sentence. When such a
+    // sentence exists it IS the quote: the strongest-form claim must be shown with the sentence that
+    // makes it, never beside a different sentence that only names price.
+    const strongSents = sales.filter((raw) => { const s = cq(raw); return isPower(s) && VOLUME_HELD.test(s); });
+    const strongQuote = strongSents.length ? bestSentence(strongSents, PRICE_UP, powerAvoid, [RESULT_ATTR]) : null;
+    const powerStrong = !!strongQuote;
+    const power = strongQuote ?? bestSentence(sales, PRICE_UP, powerAvoid, [RESULT_ATTR, VOLUME_HELD]);
     // Standalone-selling-price / revenue-allocation mechanics match the pressure vocabulary
     // ('price competition' inside an SSP-estimation sentence) while saying nothing about the
     // market: Microsoft's rev-rec note shipped as pricing pressure (audit-fix item 8).

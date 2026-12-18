@@ -57,9 +57,31 @@ export function currentPosition(company) {
 
   // True leverage: debt plus the operating leases ASC 842 put on the balance sheet (the real
   // obligation for a retailer or airline), set beside the cash that offsets it.
-  const totalDebt = sum(b.currentDebt, b.longTermDebt);
+  // A quarter whose balance tags neither debt line used to sum to leases alone, and the tile read
+  // "Debt incl. operating leases $1.7B, $1.7B of it operating leases" for Coca-Cola, which carries
+  // $41.5B of debt (366 pages, 2026-12-18). The trailing record's debt line stands in only when it
+  // sits on this same balance date; otherwise debt is unknown, and an unknown is never summed as zero.
+  // A filer whose annual record carries no debt line and almost no interest bill (under $5M) is read
+  // as debt-free, so its leases still show as its whole fixed obligation.
+  const ttmSameDate = company.ttm?.asOf && company.ttm.asOf === q.asOf ? company.ttm.lines || {} : {};
+  const A = company.lines || {};
+  const recordDebtFree = !(num(A.totalDebt) > 0) && !(num(A.interestExpense) >= 5e6) && !(num(ttmSameDate.interestExpense) >= 5e6);
+  const totalDebt = sum(b.currentDebt, b.longTermDebt) ?? num(ttmSameDate.totalDebt) ?? (recordDebtFree ? 0 : null);
   const leases = sum(b.operatingLeaseCurrent, b.operatingLeaseNoncurrent);
-  const debtPlusLeases = totalDebt != null || leases != null ? (totalDebt ?? 0) + (leases ?? 0) : null;
+  const debtPlusLeases = totalDebt != null ? totalDebt + (leases ?? 0) : null;
+
+  // Payables, pure or combined. Records fetched after 2026-12-18 carry the two concepts under
+  // separate keys (quarterPayables in the pipeline). An older record holds whichever concept the
+  // ladder reached under the one key. The same-date trailing line is always the pure concept
+  // (decomposed where the quarter tagged only the combined one), so a quarterly figure above it is
+  // the combined concept, and is named as such rather than shown as accounts payable. Measured on
+  // the 2026-12-18 data: of 2,487 same-date pairs, 2,406 are equal, 81 sit above (by 9% to 21x),
+  // none below.
+  const legacyAp = !("accountsPayableAndAccrued" in b);
+  const ttmAp = num(ttmSameDate.accountsPayable);
+  const legacyCombined = legacyAp && num(b.accountsPayable) != null && ttmAp != null && ttmAp > 0 && b.accountsPayable > ttmAp * 1.001;
+  const apPure = legacyCombined ? null : num(b.accountsPayable);
+  const apCombined = legacyCombined ? num(b.accountsPayable) : num(b.accountsPayableAndAccrued);
 
   // Deferred revenue: cash collected before delivery — float, and a sign customers pre-pay for it.
   const deferredRevenue = sum(b.deferredRevenueCurrent, b.deferredRevenueNoncurrent);
@@ -99,7 +121,7 @@ export function currentPosition(company) {
   // when that can't be computed (a cash-and-carry retailer like Costco reports almost no receivables),
   // a sub-1 ratio whose near-term liabilities are operating — payables and deferred revenue, not debt.
   const ccc = cashConversionCycle(company);
-  const opLiab = (num(b.accountsPayable) ?? 0) + (num(b.deferredRevenueCurrent) ?? 0);
+  const opLiab = (apPure ?? apCombined ?? 0) + (num(b.deferredRevenueCurrent) ?? 0);
   const debtDueShare = cl > 0 && debtDue != null ? debtDue / cl : null;
   // "Structural strength" only when the sub-1 ratio is genuinely customer-funded float — not when it is
   // driven by debt maturities (a refinancing question, not float: a regulated utility, a tower REIT, a
@@ -120,7 +142,7 @@ export function currentPosition(company) {
     currentAssets: ca, currentLiabilities: cl, cashLike, inventory,
     components: {
       cash: num(b.cash), shortTermInvestments: num(b.shortTermInvestments), receivables: num(b.receivables),
-      inventory, accountsPayable: num(b.accountsPayable), debtDue,
+      inventory, accountsPayable: apPure, accountsPayableAndAccrued: apCombined, debtDue,
     },
     currentRatio, quickRatio, cashRatio, workingCapital, invUntagged,
     debtDue, debtDueCovered,

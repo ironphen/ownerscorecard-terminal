@@ -40,7 +40,7 @@ export function backlogCheck(company) {
       : cover >= 0.6 ? "Most of next year is contracted"
       : cover >= 0.35 ? "A meaningful head start"
       : "Most of next year still has to be sold",
-    note: "Remaining performance obligations are revenue the customer has committed to and the company has not yet earned — the nearest thing a software business has to an insurer's float. The headline total is a duration figure and can mislead badly on its own, because a contract signed for seven years counts the same as one signed for one. What matters is the part the filing itself expects to recognise within twelve months, shown here against a year of revenue. Where a company does not tag that band, both figures are withheld rather than shown half-told.",
+    note: "The total also counts contracts running beyond twelve months, so only the part the filing expects to recognise within twelve months is set against revenue.",
   };
 }
 
@@ -59,7 +59,7 @@ export function acquisitionCheck(company) {
     formula: `Selling and marketing ${$(sm)} ÷ revenue ${$(rev)}`,
     tone: ratio < 0.15 ? "good" : ratio < 0.3 ? "ok" : ratio < 0.45 ? "info" : "warn",
     label: ratio < 0.15 ? "Sells itself" : ratio < 0.3 ? "Modest selling cost" : ratio < 0.45 ? "Heavy selling cost" : "Growth is being bought",
-    note: "Sales and marketing as a share of revenue, kept apart from administrative overhead because it answers a different question: how much a business must spend to win the next customer. A company whose product pulls customers in spends little here and keeps the difference; one that must buy its growth is running to stand still, and the spending has to keep rising for revenue to keep rising. Read it beside the growth rate, not alone.",
+    note: "",
   };
 }
 
@@ -142,7 +142,7 @@ export function dilutionCheck(company) {
     formula: parts.join(" · "),
     tone,
     label,
-    note: "Stock handed to employees is a real cost paid in the owner's own currency: it is charged against profit, but the shares it creates are permanent. Many companies repurchase stock at the same time, which looks like a return of capital and often is not — if the count barely moves, the cash merely cancelled the pay packet and bought the owner nothing. The three states worth telling apart are a count genuinely shrinking, a count standing still despite large repurchases, and a count rising because the issuance was never offset at all.",
+    note: "",
   };
 }
 

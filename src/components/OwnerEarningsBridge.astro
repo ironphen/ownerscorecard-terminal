@@ -57,13 +57,13 @@ const hasGrowth = !!b && b.growthCapex > 0;             // the featured (newest 
 const rows = [
   { k: "ni", label: "Reported net income", kind: "start", get: (y) => y.netIncome },
   anyDep ? { k: "dep", label: depSplitOn || pureComponent ? "Depreciation" : "Depreciation & amortization", kind: "add", hint: "non-cash charge added back", get: depOf } : null,
-  anyAmortRow ? { k: "amort", label: "Amortization of intangible assets", kind: "add", hint: "non-cash charge added back; the purchase price of past acquisitions, expensed over time", get: (y) => y.amortRow } : null,
+  anyAmortRow ? { k: "amort", label: "Amortization of intangible assets", kind: "add", hint: "non-cash charge added back; acquired intangibles, expensed over time", get: (y) => y.amortRow } : null,
   anySbc ? { k: "sbc", label: "Stock-based compensation", kind: "add", flag: true, hint: "non-cash, but a real cost", get: (y) => y.stockBasedComp } : null,
   { k: "oth", label: "Working capital & other", kind: "add", hint: "timing of cash in and out, other non-cash items", get: (y) => y.other },
   { k: "cfo", label: "Cash from operations", kind: "subtotal", get: (y) => y.cashFromOps },
-  { k: "maint", label: anyGrowth ? "Maintenance capital expenditure" : "Capital expenditure", kind: "sub", hint: anyGrowth ? "the spending needed just to hold position and volume" : "cash put back in to keep running and to grow", get: (y) => -y.maintCapex },
+  { k: "maint", label: anyGrowth ? "Maintenance capital expenditure" : "Capital expenditure", kind: "sub", hint: anyGrowth ? "estimated as depreciation" : "all capital spending", get: (y) => -y.maintCapex },
   { k: "oe", label: "Owner earnings", kind: "total", get: (y) => y.ownerEarnings },
-  anyGrowth ? { k: "growth", label: "Growth capital expenditure", kind: "sub", hint: "discretionary; spent to get bigger, not to stand still", get: (y) => -y.growthCapex } : null,
+  anyGrowth ? { k: "growth", label: "Growth capital expenditure", kind: "sub", hint: "capital spending above depreciation", get: (y) => -y.growthCapex } : null,
   anyGrowth ? { k: "fcf", label: "Free cash flow", kind: "subtotal", get: (y) => y.freeCashFlow } : null,
   { k: "oem", label: "Owner-earnings margin", kind: "ratio", hint: "owner earnings ÷ revenue", get: (y) => pc(y.ownerEarnings, y.revenue) },
 ].filter(Boolean);
@@ -100,11 +100,9 @@ if (b) {
   const yr = b.fy != null ? `In fiscal ${b.fy}` : "In its latest reported year";
   const niTxt = b.netIncome >= 0 ? `${$(b.netIncome)} of profit` : `a ${$(Math.abs(b.netIncome))} loss`;
   if (hasGrowth) {
-    takeaway = `${yr} the business earned ${$(b.ownerEarnings)} of owner earnings, the operating cash left after the ${$(b.maintCapex)} it takes just to hold its position. It put ${$(b.growthCapex)} more into growth; free cash flow, after that spending, was ${$(b.freeCashFlow)}.`;
+    takeaway = `${yr} owner earnings were ${$(b.ownerEarnings)}: operating cash of ${$(b.cashFromOps)} less ${$(b.maintCapex)} of maintenance capital spending. Another ${$(b.growthCapex)} went into growth, leaving free cash flow of ${$(b.freeCashFlow)}.`;
   } else {
-    takeaway = b.ownerEarnings >= b.netIncome
-      ? `${yr} the business turned ${niTxt} into ${$(b.ownerEarnings)} of owner earnings: more cash than the profit line showed, after the non-cash charges and the capital it put back in.`
-      : `${yr} the business reported ${niTxt} but ${$(b.ownerEarnings)} of owner earnings: ${$(Math.abs(b.ownerEarnings - b.netIncome))} less than the profit line, taken out by capital spending and the timing of cash.`;
+    takeaway = `${yr} the business reported ${niTxt} and ${$(b.ownerEarnings)} of owner earnings, ${$(Math.abs(b.ownerEarnings - b.netIncome))} ${b.ownerEarnings >= b.netIncome ? "more" : "less"} than the profit line.`;
   }
 }
 ---
@@ -118,11 +116,6 @@ if (b) {
         {company.sourceUrl ? <a class="src" href={company.sourceUrl} target="_blank" rel="noopener">cash-flow statement, {company.market === "JP" ? "EDINET" : "SEC EDGAR"} →</a> : null}
       </span>
     </div>
-    <p class="intro">
-      Net income is the accountant's number; owner earnings is the cash an owner could take out. The walk
-      between them, off the cash-flow statement, and whether the gap is widening or holding.
-    </p>
-
     {takeaway ? <p class="take">{takeaway}</p> : null}
 
     {showBars ? (
@@ -162,41 +155,29 @@ if (b) {
       </table>
     </div>
 
-    <p class="note">
-      Owner earnings is the cash an owner could pull out without starving the business:
-      operating cash less the {hasGrowth ? "maintenance " : ""}capital it must spend to hold its position
-      {hasGrowth ? <> (here about {$(b.maintCapex)}, roughly its depreciation, the rate its assets wear out)</> : null}.
-      {hasGrowth ? (
-        <> The other {$(b.growthCapex)} of its capital spending is growth it chose, not upkeep it owed; charged
-        only with the maintenance it must do, the business earns well more than the year's free cash flow shows.</>
-      ) : null}
       {b.stockBasedComp != null ? (
-        <> The cash-flow statement also adds stock comp back as non-cash, but it is a real cost paid in
-        shares; counted as the expense it is (less {$(b.stockBasedComp)}), owner earnings is nearer {$(sbcAdj)}.</>
-      ) : null}
-    </p>
+      <p class="note">
+        The cash-flow statement adds back {$(b.stockBasedComp)} of stock-based compensation; counted as an expense, owner earnings were {$(sbcAdj)}.
+      </p>
+    ) : null}
 
     {bigGap ? (
       <p class="gapnote">
-        Much of {b.fy != null ? `fiscal ${b.fy}'s` : "the featured year's"} profit didn't arrive as operating cash; it sits in “working capital &amp;
-        other” above. That can be a real inventory or timing swing, or profit that doesn't run through
-        operating cash at all: a heavy tax year, equity-method earnings, or investment income booked
-        through investing. For a year like this, owner earnings understates the cash earned; the full cash-flow statement carries the rest.
+          {$(Math.abs(b.other))} of {b.fy != null ? `fiscal ${b.fy}'s` : "the featured year's"} profit did not arrive as operating cash; it sits in “Working capital &amp;
+        other” above. The line does not separate a timing swing from profit booked outside operations
+        (equity-method earnings, investment income, a heavy tax year).
       </p>
     ) : null}
 
     {company.rateRegulated ? (
       <p class="gapnote">
-        A regulated utility reads differently here. What it spends above depreciation goes into rate
-        base, where the commission lets it earn the allowed return and recover the capital, with
-        interest, over decades — growth that is financed, not taken out of owners' pockets this year.
-        So the truth sits between the bridge's two ends: owner earnings excuses the build-out
-        entirely, free cash flow charges it entirely, and the scorecard's utility-plant figure shows
-        how fast the base earning that return is compounding.
+          A regulated utility: capital spending above depreciation enters the rate base and is recovered
+        through allowed rates over decades. Owner earnings leaves that spending out entirely; free cash
+        flow deducts all of it.
       </p>
     ) : null}
 
-    <p class="foot">Maintenance capex is estimated as depreciation where a growing business invests above it; free cash flow is the figure the scorecard's free-cash margin reads.</p>
+      <p class="foot">Maintenance capital spending is estimated as depreciation where capital spending runs above it.</p>
     {anyDepWithheld ? <p class="foot">In dashed depreciation years the filer's own depreciation concepts changed scope and do not reconcile with the adjacent years; the add-back is withheld rather than guessed, and its amount remains inside "Working capital &amp; other."</p> : null}
     {anyAmortGap ? <p class="foot">Dashed amortization years: the filer did not tag the intangible-amortization line that year, so that year's charge remains inside "Working capital &amp; other."</p> : null}
   </section>

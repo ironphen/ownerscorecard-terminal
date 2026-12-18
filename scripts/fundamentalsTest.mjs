@@ -4,7 +4,7 @@
 // quarter while rejecting the cumulative year-to-date and the annual spans a 10-Q/10-K also carry.
 // Also covers the scorecard reads (second half): one owner-earnings basis, missing tags read as
 // unknowns rather than virtues, and the loss/turn branches. Run with `npm test`.
-import { instantMap, quarterFlowMap, quarterSeries, latestObservation } from "./fetchFundamentals.mjs";
+import { instantMap, quarterFlowMap, quarterSeries, latestObservation, quarterPayables } from "./fetchFundamentals.mjs";
 import { splitFactorsByFy, capitalHistory } from "../src/lib/capital.mjs";
 import { capitalAllocation, coverage, coverageVerdict, cashPosition, ownerCash, cashConversionCycle, ownerEarningsAbs, freeCashFlowAbs } from "../src/lib/fundamentals.mjs";
 
@@ -106,11 +106,11 @@ check("quarterSeries: year-ago Q2 present for momentum", qs.some((q) => q.end ==
   check("capitalAllocation: FCF<0 with OE>0 is not 'No surplus to allocate'",
     freeCashFlowAbs(c2.lines) < 0 && capitalAllocation(c2).label !== "No surplus to allocate",
     capitalAllocation(c2));
-  // Returned more than it generated: payout > 1 says so in plain words.
+  // Returned more than it generated: payout > 1 says so in the label; the note carries the split.
   const c3 = { lines: { cashFromOps: 100, capex: -20, depreciation: 20, revenue: 1000, dividendsPaid: -70, buybacks: -30 } };
   const a3 = capitalAllocation(c3);
   check("capitalAllocation: payout > 1 reads 'Returned more than it generated'",
-    a3.value === "125%" && a3.label === "Returned more than it generated" && /returned more than it generated/i.test(a3.note),
+    a3.value === "125%" && a3.label === "Returned more than it generated" && /\$70 in dividends and \$30 in buybacks/.test(a3.note),
     a3);
 }
 
@@ -241,6 +241,25 @@ const funding = capitalHistory({ history: [
 check("funding: cash delta spans cash + short-term investments; long-term portfolio surfaced",
   funding && funding.cashChange === 2 && funding.ltInvestChange === -92 && funding.debtChange === 4,
   funding && { cashChange: funding.cashChange, ltInvestChange: funding.ltInvestChange, debtChange: funding.debtChange });
+
+// quarterPayables keeps the pure trade-payables concept and the combined payables-and-accrued
+// concept apart (Coca-Cola, 2026-12-18: a 10-Q tagging only the combined concept shipped $15.6B as
+// "accounts payable" beside a $6.0B record line).
+const inst = (val, end, form = "10-Q") => ({ val, end, form, filed: end });
+const apFacts = (tags) => ({ facts: { "us-gaap": Object.fromEntries(Object.entries(tags).map(([t, rows]) => [t, { units: { USD: rows } }])) } });
+const combOnly = quarterPayables(apFacts({
+  AccountsPayableCurrent: [inst(5600, "2025-12-31", "10-K")],
+  AccountsPayableAndAccruedLiabilitiesCurrent: [inst(21000, "2025-12-31", "10-K"), inst(15600, "2026-09-30")],
+}), "2026-09-30", "2025-12-31");
+check("quarterPayables: a combined-only quarter is carried as combined, never as accounts payable",
+  combOnly.accountsPayable === null && combOnly.accountsPayableAndAccrued === 15600, combOnly);
+const pureQ = quarterPayables(apFacts({
+  AccountsPayableCurrent: [inst(6100, "2026-09-30")],
+  AccountsPayableAndAccruedLiabilitiesCurrent: [inst(15600, "2026-09-30")],
+}), "2026-09-30", "2025-12-31");
+check("quarterPayables: the pure concept stands when the quarter tags it", pureQ.accountsPayable === 6100 && pureQ.accountsPayableAndAccrued === null, pureQ);
+const noneQ = quarterPayables(apFacts({}), "2026-09-30", "2025-12-31");
+check("quarterPayables: nothing tagged, nothing invented", noneQ.accountsPayable === null && noneQ.accountsPayableAndAccrued === null, noneQ);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -35,6 +35,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { topLineRevenue } from "../src/lib/fundamentals.mjs";
 import { financialKind } from "../src/lib/archetype.mjs";
+import { quarantine } from "./quarantine.mjs";
 
 const dataDir = path.join(process.cwd(), "src", "data");
 const STRICT = process.argv.includes("--strict");
@@ -230,9 +231,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
         for (const tk of set) if (!known.has(`${k}/${tk}`)) prunable.push(`${k}/${tk}`);
       }
     }
-    if (fresh.length) {
-      console.error(`\n❌ auditContinuity: ${fresh.length} NEW break(s) not in the baseline:`);
-      for (const f of fresh) console.error(`   [${f.code}] ${f.pool}/${f.ticker}: ${f.msg}`);
+    // In quarantine mode (collectQuarantine, before a data refresh's gate steps) a new break
+    // belongs to one company: that company is recorded, put back on its published record, and the
+    // rest of the pool publishes. This gate's own workflow step then runs strictly on the held
+    // data. See scripts/quarantine.mjs.
+    const unheld = fresh.filter((f) => !quarantine({ pool: f.pool, ticker: f.ticker, gate: `continuity:${f.code}`, reason: f.msg }));
+    if (unheld.length) {
+      console.error(`\n❌ auditContinuity: ${unheld.length} NEW break(s) not in the baseline:`);
+      for (const f of unheld) console.error(`   [${f.code}] ${f.pool}/${f.ticker}: ${f.msg}`);
       failed = true;
     }
     if (prunable.length) console.log(`⤵ ${prunable.length} baselined name(s) no longer error — prune from continuity-baseline.json: ${prunable.slice(0, 12).join(", ")}${prunable.length > 12 ? ` … +${prunable.length - 12}` : ""}`);
