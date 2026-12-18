@@ -3,9 +3,17 @@
 // derivation. No network. Run with `npm test`.
 import { readFileSync } from "node:fs";
 import { parseFacts, fyOf, annualDays, deriveOpInc, CONCEPT_LINE, unstableDerivedShareYears } from "./fetchEuFundamentals.mjs";
+import { quarantine } from "./quarantine.mjs";
 
 let pass = 0, fail = 0;
 const check = (name, cond, got) => { const ok = !!cond; console.log((ok ? "ok   " : "FAIL ") + name + (ok ? "" : " -> " + JSON.stringify(got))); ok ? pass++ : fail++; };
+// A real-pool canary names one EU company: in quarantine mode (collectQuarantine, before the EU
+// refresh's gate steps) its failure holds that company at its published record instead of blocking
+// the whole EU refresh. The test step then runs this file strictly. See quarantine.mjs.
+const canary = (ticker, name, cond, got) => {
+  if (!cond && quarantine({ pool: "EU", ticker, gate: "euTest", reason: `${name} -> ${JSON.stringify(got)}` })) { console.log("held " + name); return; }
+  check(name, cond, got);
+};
 
 // ---- fyOf: the fiscal year a period closes in, with the Jan-1-is-prior-year-end convention ----
 check("duration ending Dec 31 → that year", fyOf("2024-01-01T00:00:00/2024-12-31T00:00:00").fy === 2024);
@@ -76,11 +84,23 @@ check("a single year cannot be judged unstable", unstableDerivedShareYears([{ fy
 const euPool = (() => { try { return JSON.parse(readFileSync("src/data/fundamentals.eu.json", "utf8")).companies || []; } catch { return []; } })();
 const findEu = (t) => euPool.find((c) => c.ticker === t);
 const tefRec = findEu("TEF");
-if (tefRec) check("TEF prices on no share count (817M hybrid-broken derivation withheld, real ~5.67bn)", tefRec.lines?.sharesDiluted == null, tefRec.lines?.sharesDiluted);
+// Telefónica's count is DERIVED (net income ÷ basic EPS), and its EPS deducts hybrid-bond coupons
+// first, so the derivation reads low by the coupons' share of the result: catastrophically in the
+// FY2024 near-zero-profit year (817M), mildly in a large-loss year (FY2025's €-4bn-class loss derives
+// ~5.33bn against a real ~5.6bn). The canary was first written as "no share count at all", which was
+// true only while FY2024 headed the record; it went red on the FY2025 refresh and froze the whole EU
+// pool for weeks. What it guards is the 7× break, so it now pins the band around the real count:
+// withheld passes, the 817M-class derivation fails.
+if (tefRec) canary("TEF", "TEF prices on no share count or one near the real ~5.6bn (never the 817M hybrid-broken derivation)",
+  tefRec.lines?.sharesDiluted == null || (tefRec.lines.sharesDiluted > 5.0e9 && tefRec.lines.sharesDiluted < 6.3e9), tefRec.lines?.sharesDiluted);
 const mcRec = findEu("MC");
 // LVMH tags operating profit only under the …AfterShareOfProfitLoss… concept (€18,907M); before the
 // concept was listed the derivation returned a wrong €17,707M that matched no line in the filing.
-if (mcRec) check("LVMH operating income is the filed €18,907M, not the mis-derived €17,707M", Math.abs((mcRec.lines?.operatingIncome ?? 0) - 18907000000) < 5e6, mcRec.lines?.operatingIncome);
+// €18,907M is the FY2024 figure, so it is read from the FY2024 row wherever that row sits. As first
+// written the pin read the record's current line: true only while FY2024 heads the record, and red
+// from the day the FY2025 report replaces it (the same trap as Telefónica's above).
+const mcFy24 = mcRec ? (mcRec.fy === 2024 ? mcRec.lines : (mcRec.history || []).find((h) => h.fy === 2024)?.lines) : null;
+if (mcFy24) canary("MC", "LVMH FY2024 operating income is the filed €18,907M, not the mis-derived €17,707M", Math.abs((mcFy24.operatingIncome ?? 0) - 18907000000) < 5e6, mcFy24.operatingIncome);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
