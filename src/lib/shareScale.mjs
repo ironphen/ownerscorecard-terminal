@@ -76,10 +76,12 @@ const BAND = Math.sqrt(1000); // ~31.6×: half a scale step — one band holds o
 // The witness's agreement. Most corrected years land within 1% of it (Hub Group, Red River and
 // Twist within 0.1%); a filer with preferred stock sits further off, because the witness divides
 // net income, not the income left for common holders, by the printed EPS (Tempus AI's 2023: 24%).
-// Across the pool's as-filed facts (2,661 filers, 33,676 company-years that carry a witness,
-// 2026-12-18) 96% of share counts sit within this band of their witness. 74 sit a thousandfold
-// off it: the 43 that passes 3 and 4 correct, and the genuine small counts passes 0 and 1 had
-// already scaled up (see pass 3's last paragraph), which stay as they were.
+// Across the pool's as-filed facts (2,661 filers, 33,804 company-years that carry a witness,
+// 2026-12-18) 96% of share counts sit within this band of their witness. 76 sit a thousandfold
+// off it: the 40 that passes 3 and 4 correct; 30 genuine small counts that passes 0 and 1 had
+// already scaled up (see pass 3's last paragraph), which stay as they were; and 6 where the
+// witness itself is the slip, a printed EPS tagged a thousandfold high (BioCryst 2019, uniQure
+// 2017–18), which is why one witness alone never moves a year that sits on its record's scale.
 const WITNESS_BAND = 1.25;
 // A printed EPS under five cents moves the quotient by a tenth or more through rounding alone.
 const WITNESS_MIN_EPS = 0.05;
