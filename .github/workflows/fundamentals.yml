@@ -6,7 +6,9 @@
 # filing-language fetch on the 1st (so new names enter on their own), segments and MD&A
 # drivers on the 2nd. Any of them can be kicked by hand from the Actions tab. The lighter
 # Filing Wire (wire.yml) refreshes daily. scripts/refreshScheduleTest.mjs holds the table
-# of which leg runs on which trigger, read from the conditions in this file.
+# of which leg runs on which trigger, read from the conditions in this file. A run that
+# fails keeps what it computed, and a later run can publish its filing language without
+# fetching it again (the language_from input).
 # Set an Actions variable SEC_USER_AGENT with a contact string (SEC requests one).
 name: Fundamentals
 
@@ -33,6 +35,10 @@ on:
           - "us"
           - "adr"
           - "both"
+        default: ""
+      language_from:
+        description: "Take the filing language a FAILED run already computed, instead of fetching it again: that run's id (the number in its URL). The gates and tests judge it as usual."
+        type: string
         default: ""
       fundamentals_only:
         description: "Run only the fundamentals fetch (skip filings/segments) — the light refresh"
@@ -190,7 +196,7 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
       - name: Run fetch:filings
-        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.schedule != '0 7 * * 1' && github.event.schedule != '0 8 2 * *' }}
+        if: ${{ github.event.inputs.segments_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.inputs.language_from == '' && github.event.schedule != '0 7 * * 1' && github.event.schedule != '0 8 2 * *' }}
         continue-on-error: true # qualitative layer; never fail the fundamentals refresh
         run: |
           for i in 1 2 3; do
@@ -204,6 +210,30 @@ jobs:
           BIZ_DEBUG: ${{ github.event.inputs.debug }}
           ONLY_TICKERS: ${{ github.event.inputs.tickers }} # limit the filing-language run (the rest carry over)
           POOL: ${{ github.event.inputs.filings_pool }} # us | adr | both (blank = both); the other pool carries over
+      # The filing language a failed run already computed, in place of the ninety-minute fetch above.
+      # A run that fails keeps src/data as it stood (the artifact step near the end of this job), so
+      # that one red test does not cost the whole fetch. This is the other half: give a later run
+      # that run's id as language_from and it downloads the artifact and takes language.json out of
+      # it (scripts/takeRecovered.mjs refuses one that is incomplete, older than the published file,
+      # or more than three days old). Everything after is an ordinary run: quarantine, the audits and
+      # the tests judge the recovered layer like any fresh one before anything is committed. Only
+      # this layer is taken. The pool files are quick to refetch, and the filing wire rewrites
+      # fundamentals.json daily, so a copy from a failed run would undo what was published since.
+      # First used on 2026-12-18: that morning's catch-up computed the whole layer, passed every
+      # audit, and failed one test over a different file.
+      - name: Fetch the data a failed run kept
+        if: ${{ github.event.inputs.language_from != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.inputs.language_from }}
+          pattern: data-refresh-${{ github.event.inputs.language_from }}-*
+          path: ${{ runner.temp }}/recovered
+          github-token: ${{ github.token }}
+      - name: Take its filing language
+        if: ${{ github.event.inputs.language_from != '' }}
+        run: node scripts/takeRecovered.mjs "$RUNNER_TEMP/recovered" "$FROM_RUN" language.json
+        env:
+          FROM_RUN: ${{ github.event.inputs.language_from }}
       # Segments run on the 2nd, not the 1st (and on demand). The fetch is also the one leg whose
       # length nobody can predict: 31 minutes in October 2026, 147 in December (it fell to about a
       # fifth of its speed after the first quarter of an hour and stayed there), and 172 in

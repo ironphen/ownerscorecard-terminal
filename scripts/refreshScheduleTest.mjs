@@ -87,8 +87,8 @@ const legsOn = (ctx) => runs(ctx).map(legOf).filter(Boolean).sort().join(" ");
 const tailOn = (ctx) => TAIL.every((t) => runs(ctx).includes(t));
 const want = (...legs) => legs.sort().join(" ");
 
-ok("the file was read: two or three crons, ten inputs, every leg and gate found",
-  crons.length >= 2 && Object.keys(defaults).length === 10 && Object.keys(LEG).every((k) => steps.some((s) => legOf(s.label) === k)) && TAIL.every((t) => step(t)), `${crons.join(" | ")}; ${Object.keys(defaults).length} inputs; legs ${steps.map((s) => legOf(s.label)).filter(Boolean).join(",")}`);
+ok("the file was read: two or three crons, eleven inputs, every leg and gate found",
+  crons.length >= 2 && Object.keys(defaults).length === 11 && Object.keys(LEG).every((k) => steps.some((s) => legOf(s.label) === k)) && TAIL.every((t) => step(t)), `${crons.join(" | ")}; ${Object.keys(defaults).length} inputs; legs ${steps.map((s) => legOf(s.label)).filter(Boolean).join(",")}`);
 
 // ---- the evaluator itself ----
 {
@@ -116,6 +116,8 @@ const table = [
   ["by hand, fundamentals only with the ADR pool", dispatch({ fundamentals_only: "true", fetch_adr: "true" }), want("fundamentals", "rhythms", "dimensional", "adr", "adrSegments", "adrRatios")],
   ["by hand, filing language only", dispatch({ filings_only: "true" }), want("filings")],
   ["by hand, filing language with the ADR pool (the catch-up run of 2026-12-18)", dispatch({ filings_only: "true", fetch_adr: "true" }), want("filings", "adr", "adrSegments", "adrRatios")],
+  ["by hand, filing language taken from a failed run, with the ADR pool (the recovery of 2026-12-18): no filing fetch", dispatch({ filings_only: "true", fetch_adr: "true", language_from: "50288732536" }), want("adr", "adrSegments", "adrRatios")],
+  ["by hand, filing language taken from a failed run and nothing else ticked: every other leg as usual", dispatch({ language_from: "50288732536" }), want("fundamentals", "rhythms", "dimensional", "segments", "drivers")],
   ["by hand, segments only", dispatch({ segments_only: "true" }), want("segments")],
   ["by hand, drivers only", dispatch({ drivers_only: "true" }), want("drivers")],
   ["by hand, ADR segments only alongside segments only", dispatch({ segments_only: "true", fetch_adr_segments: "true" }), want("segments", "adrSegments")],
@@ -128,6 +130,24 @@ ok("every trigger in the table judges and publishes what it fetched (quarantine,
 {
   const dry = dispatch({ debug: "AAPL" });
   ok("a debug dispatch fetches as usual and publishes nothing", legsOn(dry) === want("fundamentals", "rhythms", "dimensional", "filings", "segments", "drivers") && TAIL.every((t) => !runs(dry).includes(t)));
+}
+// ---- filing language from a failed run, in place of the fetch ----
+{
+  const RECOVER = ["Fetch the data a failed run kept", "Take its filing language"];
+  const recovering = (ctx) => RECOVER.filter((l) => runs(ctx).includes(l)).length;
+  const from = { language_from: "50288732536" };
+  ok("the two recovery steps exist, the download before the take", RECOVER.every((l) => step(l)) && steps.findIndex((s) => s.label === RECOVER[0]) < steps.findIndex((s) => s.label === RECOVER[1]));
+  ok("they run only when a run id is given: on no cron, and on no dispatch without one",
+    [WEEKLY, FIRST, SECOND].every((c) => recovering(cron(c)) === 0) && table.filter(([, ctx]) => !ctx.root.github.event.inputs?.language_from).every(([, ctx]) => recovering(ctx) === 0) && recovering(dispatch(from)) === 2);
+  ok("with a run id the filing fetch never runs, whatever else is ticked",
+    [{}, { filings_only: "true" }, { filings_only: "true", fetch_adr: "true" }, { fetch_adr: "true" }, { rebuild_universe: "write" }, { debug: "AAPL" }].every((o) => !legsOn(dispatch({ ...o, ...from })).split(" ").includes("filings") && recovering(dispatch({ ...o, ...from })) === 2));
+  ok("the recovered layer sits where the fetch would have put it: after the pools' own fetch and before every gate",
+    steps.findIndex((s) => s.label === RECOVER[1]) > steps.findIndex((s) => s.label === "Run fetch:filings") && steps.findIndex((s) => s.label === RECOVER[1]) < steps.findIndex((s) => s.label === TAIL[0]));
+  ok("a recovery is judged and published like any run (quarantine, five audits, tests, commit)", tailOn(dispatch({ filings_only: "true", fetch_adr: "true", ...from })));
+  const take = step(RECOVER[1]), get = step(RECOVER[0]);
+  ok("the run id reaches the shell through the environment, never spliced into the script", /^        run: node scripts\/takeRecovered\.mjs "\$RUNNER_TEMP\/recovered" "\$FROM_RUN" language\.json$/m.test(take.body) && /^          FROM_RUN: \$\{\{ github\.event\.inputs\.language_from \}\}$/m.test(take.body) && !/run:.*\$\{\{/.test(take.body));
+  ok("only the filing language is taken, from that run's own kept data", /language\.json$/m.test(take.body) && !/fundamentals/.test(take.body) && /run-id: \$\{\{ github\.event\.inputs\.language_from \}\}/.test(get.body) && /pattern: data-refresh-\$\{\{ github\.event\.inputs\.language_from \}\}-\*/.test(get.body) && /path: \$\{\{ runner\.temp \}\}\/recovered/.test(get.body));
+  ok("neither step may fail quietly: a recovery that cannot be honoured stops the run", !/continue-on-error/.test(take.body) && !/continue-on-error/.test(get.body));
 }
 ok("each leg runs on at least one cron, and no leg runs on both the 1st and the 2nd",
   Object.keys(LEG).every((k) => [WEEKLY, FIRST, SECOND].some((c) => legsOn(cron(c)).split(" ").includes(k))) && !legsOn(cron(FIRST)).split(" ").some((k) => legsOn(cron(SECOND)).split(" ").includes(k)));
