@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 // paused parser instead of asserting. See fetchWire.mjs for the full story.
 import { fetch } from "undici";
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
-import { normalizeShareScale, majorityShareRef } from "../src/lib/shareScale.mjs";
+import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual } from "../src/lib/shareScale.mjs";
 import { reconcileLeaseLadder, operatingLeaseLinesByYear } from "../src/lib/leases.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 import { industryLabelOf, sectorOfIndustry } from "../src/lib/shelves.mjs";
@@ -1028,9 +1028,12 @@ const collectInstant = (facts, tags, unit = "USD", fyEnds = null) => valuesByYea
 //      period average, not an instant, so the basis is carried for the page to disclose.
 // Returns { val, asOf, form, basis } or null; sharesDiluted stays untouched everywhere else
 // (record tables, per-share history, dilution trend), where it is the right denominator.
-function sharesForValueOf(facts, shareRef, periodEnd = null) {
+function sharesForValueOf(facts, shareRef, periodEnd = null, freshScale = null) {
   const avg = latestObservation(facts, ["WeightedAverageNumberOfSharesOutstandingBasic", ...CONCEPTS.sharesDiluted], "shares", false);
-  const pick = (o, basis) => ({ val: fixShareScale(o.val, shareRef), asOf: o.end, form: o.form || null, basis });
+  // An average or an instant from the statements can carry the statements' units slip, and is
+  // read beside the record's annual count (freshScale, see scaleBesideAnnual). The cover count
+  // is raw units by definition and keeps the older rule alone.
+  const pick = (o, basis) => ({ val: basis !== "cover" && freshScale ? freshScale(o.val) : fixShareScale(o.val, shareRef), asOf: o.end, form: o.form || null, basis });
   // Absolute recency guard: a share count must belong to roughly the record's period. A
   // dual-class dimensional filer (Visa, Berkshire...) can carry an un-dimensioned dei cover
   // observation stranded a decade back — Visa shipped a 2010 count (469M vs ~1.9B) that the old
@@ -2430,12 +2433,33 @@ async function main() {
     // tell that from a decimal-point error. The gate that does work is anchored to the same year's
     // revenue instead, and is applied where a ratio is genuinely impossible (see sgaSane below).
     for (const fy in coverByYear) coverByYear[fy] = coverByYear[fy].val;
-    ha.sharesDiluted = normalizeShareScale(ha.sharesDiluted, coverByYear);
+    // The as-filed series, kept so the current count below can tell whether it is the very fact
+    // the normalizer is about to settle. And the second witness, for the filers no cover count
+    // speaks for (Hub Group carries none since 2010): the earnings per share each year's 10-K
+    // printed, which with that year's net income gives the count the filer itself divided by
+    // (src/lib/shareScale.mjs, pass 3).
+    const sharesAsFiled = { ...ha.sharesDiluted };
+    const epsAsFiled = collectAnnual(facts, ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic"], "USD/shares");
+    ha.sharesDiluted = normalizeShareScale(ha.sharesDiluted, coverByYear, perShareWitness(ha.netIncome, epsAsFiled));
     // Repurchased shares are a fraction of outstanding — the cover count does not arbitrate them.
     ha.repurchasedShares = normalizeShareScale(ha.repurchasedShares);
     // The majority-scale reference, never the max: a single mistagged-HIGH history year must not
     // become the scale the current count gets "corrected" toward (src/lib/shareScale.mjs).
-    const shareRef = majorityShareRef(ha.sharesDiluted) ?? Math.max(0, ...Object.values(ha.sharesDiluted).filter((v) => v != null));
+    const shareMajority = majorityShareRef(ha.sharesDiluted);
+    const shareRef = shareMajority ?? Math.max(0, ...Object.values(ha.sharesDiluted).filter((v) => v != null));
+    // ONE figure for the current year. The count below is the same fact as the record's row for
+    // its latest share year, read a second time; where the normalizer rescaled the row and the
+    // single-value fix could not follow (it only climbs while the result stays under the record's
+    // median, and a count that has grown sits above it), the current count takes the row's settled
+    // figure. Loar's FY2025 read 95,893 here beside 95,893,000 in its own row, and fourteen more
+    // records with it (2026-12-18).
+    const sharesNowAsFiled = freshestShare(pickAnnual(facts, CONCEPTS.sharesDiluted, "shares"), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds));
+    const sharesNowClimbed = fixShareScale(sharesNowAsFiled, shareRef);
+    const sharesNow = sharesNowClimbed === sharesNowAsFiled ? settledShareCount(sharesNowAsFiled, sharesAsFiled, ha.sharesDiluted) : sharesNowClimbed;
+    // A fresh single count (the trailing average, the average or instant a price is multiplied by)
+    // read beside that annual count: see scaleBesideAnnual. Never applied to a cover count, which
+    // is raw units by definition.
+    const freshShareScale = (v) => scaleBesideAnnual(fixShareScale(v, shareRef), sharesNow, shareMajority);
     // GATE B (record-table accounting survey, 2026-07-31, scripts/equityGate.mjs): the equity
     // line ships only corroborated by the filer's own arithmetic. Twelve issuer-years of bogus
     // equity were live when it was built — National Fuel Gas printed −$625.7M against a true
@@ -2757,7 +2781,7 @@ async function main() {
             currentLiabilities: tiedTtm("currentLiabilities", CONCEPTS.currentLiabilities),
             currentDebt: ttmCurDebt ?? null,
             totalDebt: maxOf(ttmLtd != null || ttmCurDebt != null ? (ttmLtd || 0) + (ttmCurDebt || 0) : null, ...aggTTMVals),
-            sharesDiluted: fixShareScale(freshestShare(latestObservation(facts, CONCEPTS.sharesDiluted, "shares", false), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)), shareRef),
+            sharesDiluted: freshShareScale(freshestShare(latestObservation(facts, CONCEPTS.sharesDiluted, "shares", false), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds))),
             netInterestIncome: tf(CONCEPTS.netInterestIncome),
             noninterestIncome: tf(CONCEPTS.noninterestIncome),
             noninterestExpense: tf(CONCEPTS.noninterestExpense),
@@ -2833,7 +2857,7 @@ async function main() {
             stockholdersEquity: instq("stockholdersEquity", CONCEPTS.stockholdersEquity),
             goodwill: instq("goodwill", CONCEPTS.goodwill),
             intangibleAssets: instq("intangibleAssets", CONCEPTS.intangibleAssets),
-            sharesOutstanding: fixShareScale(pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)?.val ?? null, shareRef),
+            sharesOutstanding: freshShareScale(pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)?.val ?? null),
           },
           series: quarterSeries(facts, revTags, 8, isReitCo || isInsurerCo || isLessorCo || isBrokerCo),
         }
@@ -2896,7 +2920,7 @@ async function main() {
       // so neither the tagged average nor the summed cover is its count — see the table above.
       sharesForValue: DUAL_CLASS_EQUIV[ticker]
         ? await dualClassCoverShares(cik, DUAL_CLASS_EQUIV[ticker])
-        : (sharesForValueOf(facts, shareRef, anchor?.end ?? null) ?? await coverShareCount(cik)),
+        : (sharesForValueOf(facts, shareRef, anchor?.end ?? null, freshShareScale) ?? await coverShareCount(cik)),
       // Which weighted-average concept the share series ACTUALLY runs on: a filer whose diluted
       // tagging lapsed years back while the basic series continues (Exxon's diluted stops in 2013;
       // basic runs to the present) fills its recent record from the BASIC average, and the
@@ -2990,7 +3014,7 @@ async function main() {
         accountsPayable: inst(CONCEPTS.accountsPayable),
         currentAssets: inst(CONCEPTS.currentAssets),
         currentLiabilities: inst(CONCEPTS.currentLiabilities),
-        sharesDiluted: fixShareScale(freshestShare(pickAnnual(facts, CONCEPTS.sharesDiluted, "shares"), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)), shareRef),
+        sharesDiluted: sharesNow,
         netInterestIncome: pick(CONCEPTS.netInterestIncome),
         noninterestIncome: pick(CONCEPTS.noninterestIncome),
         noninterestExpense: pick(CONCEPTS.noninterestExpense),
@@ -3041,6 +3065,11 @@ async function main() {
       ttm,
       quarterly,
     };
+    // SHARES_DEBUG, second half: what the record settled on, to read beside the as-filed tags the
+    // first half dumps above (a scale correction is only ever visible as the difference).
+    if (process.env.SHARES_DEBUG && process.env.SHARES_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase())) {
+      console.log(`=== SHARES_SETTLED ${ticker}: as filed ${JSON.stringify(sharesAsFiled)} | rows ${JSON.stringify(ha.sharesDiluted)} | current ${rec.lines.sharesDiluted} | ttm ${rec.ttm?.lines?.sharesDiluted ?? null} | for value ${JSON.stringify(rec.sharesForValue)} ===`);
+    }
     // The quality floor: a company that can't render a non-broken page is withheld rather than
     // shipped, the condition for pushing coverage toward the whole universe without losing trust.
     // A record more than ~24 months stale is withheld for the same reason: a current annual filer's
