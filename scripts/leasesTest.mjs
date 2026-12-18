@@ -6,7 +6,7 @@
 
 import { readFileSync, existsSync } from "node:fs";
 import { reconcileLeaseLadder, leaseObligations, leaseLadders, leaseScaleOk, operatingLeaseLiabilityOf, operatingLeaseLinesByYear, leaseRateOf, impliedLeaseRate } from "../src/lib/leases.mjs";
-import { roic, roicValue, roicWithLeasesValue, operatingLeaseTerms, leaseShareOfCapital, leaseHeavy, roicWithLeases, buildScorecard, LEASE_CAPITAL_FLOOR } from "../src/lib/fundamentals.mjs";
+import { roic, roicValue, roicWithLeasesValue, operatingLeaseTerms, leaseShareOfCapital, leaseHeavy, roicWithLeases, leaseAdjustedRecord, buildScorecard, LEASE_CAPITAL_FLOOR } from "../src/lib/fundamentals.mjs";
 
 let fails = 0;
 const eq = (got, exp, name) => {
@@ -131,6 +131,9 @@ eq(operatingLeaseLiabilityOf({ total: 761 * M }), 761 * M, "the note's total alo
 eq(operatingLeaseLiabilityOf({ total: 761 * M, current: 165 * M }), 761 * M, "the total with one part beneath it → as filed");
 eq(operatingLeaseLiabilityOf({ total: 5 * M, noncurrent: 9 * M }), null, "a part larger than the whole refutes the total");
 eq(operatingLeaseLiabilityOf({ current: 23 * M, noncurrent: 152 * M }), 175 * M, "the two parts alone → their sum");
+eq(operatingLeaseLiabilityOf({ current: 23 * M, noncurrent: 152 * M, undiscounted: 190 * M, imputed: 15.5 * M }), 175 * M, "no total: the parts and the schedule agree → the parts");
+eq(operatingLeaseLiabilityOf({ current: 42 * M, noncurrent: 440 * M, undiscounted: 2175 * M, imputed: 787 * M }), null, "Driven Brands FY2024: no total, parts of $482M against $1,388M from the schedule → withheld");
+eq(operatingLeaseLiabilityOf({ current: 265 * M, noncurrent: 602 * M, undiscounted: 867 * M, imputed: 166 * M }), 867 * M, "Kyndryl FY2026: the liability itself filed on the payments line → the parts stand");
 eq(operatingLeaseLiabilityOf({ current: 5 * M, noncurrent: 0 }), 5 * M, "a zero noncurrent part is a part");
 eq(operatingLeaseLiabilityOf({ noncurrent: 74 * M }), null, "one part alone is not the liability");
 eq(operatingLeaseLiabilityOf({ undiscounted: 1000 * M, imputed: 50 * M }), 950 * M, "no liability tagged → what the schedule implies");
@@ -270,6 +273,27 @@ console.log("\nroicWithLeases — the scorecard tile:");
   eq(cyc.value, `${(med(adjs) * 100).toFixed(0)}%`, "four years of terms: the headline is their median");
   eq(cyc.label, `${(med(plains) * 100).toFixed(0)}% on debt and equity alone, the same 4 years`, "beside the as-filed median of the same four years (2021, which has no lease line, is in neither)");
   ok(cyc.formula.startsWith("4-yr median FY2022–FY2025, range ") && cyc.formula.includes("% latest = NOPAT "), `the formula names the span and the latest year (${cyc.formula.slice(0, 60)}…)`);
+  // A latest year a hair below zero prints as 0%, never "-0%".
+  const hair = mk({ operatingIncome: -298.3 * M, netIncome: -330 * M, incomeTaxExpense: 0 });
+  const zero = roicWithLeases({ ...hair, history: [...hist.slice(0, 4), { fy: 2025, lines: hair.lines }] });
+  near(roicWithLeasesValue(hair.lines, hair), -0.002, 0.0005, "a latest year of -0.2%");
+  ok(zero && zero.formula.includes("; 0% latest = NOPAT ") && !/-0%/.test(zero.value + zero.label + zero.formula), `prints as 0% (${zero?.formula.slice(0, 58)}…)`);
+
+  // leaseAdjustedRecord is the rule the tile and the ten-year row share: is there a return to report?
+  const rec4 = leaseAdjustedRecord(c4);
+  eq([rec4.cycle, rec4.years.map((y) => y.fy), rec4.toReport], [true, [2022, 2023, 2024, 2025], true], "four years of terms, a return to report");
+  near(rec4.headline, med(adjs), 1e-12, "its headline is the tile's");
+  const loss = mk({ operatingIncome: -900 * M, netIncome: -800 * M, incomeTaxExpense: 0 });
+  eq(leaseAdjustedRecord(loss).toReport, false, "a loss beyond the lease interest, latest year and record alike: nothing to report, so no tile and no row");
+  eq(leaseAdjustedRecord(mk({ operatingLeaseLiability: 200 * M })), null, "leases under the floor: no record at all");
+  // The latest year withheld (the return tops 100% on capital under 6% of revenue) while earlier
+  // years stand: the tile needs the latest year's arithmetic and is absent; the row keeps the years
+  // it has.
+  const thinL = { operatingIncome: 1.2 * B, incomeTaxExpense: 250 * M, netIncome: 950 * M, totalDebt: 0, stockholdersEquity: -200 * M, cashAndEquivalents: 600 * M, revenue: 12 * B, totalAssets: 3 * B, operatingLeaseAsset: 900 * M, operatingLeaseLiability: 1000 * M, operatingLeaseDiscountRate: 0.05 };
+  const thinCo = { ...mk(), lines: thinL, history: [...hist.slice(1, 4), { fy: 2025, lines: thinL }] };
+  const recThin = leaseAdjustedRecord(thinCo);
+  eq([roicWithLeasesValue(thinL, thinCo), recThin.latest, recThin.years.length, recThin.toReport], [null, null, 3, true], "latest year withheld, three earlier years stand: a return to report");
+  eq(roicWithLeases(thinCo), null, "and no tile without the latest year");
 
   // Starbucks shape: debt and equity net of cash are a thin, positive sliver the as-filed figure
   // withholds; with $9.1B of leases counted there is a base to measure on.
@@ -287,6 +311,21 @@ console.log("\nroicWithLeases — the scorecard tile:");
   const aa = { operatingIncome: 3 * B, incomeTaxExpense: 200 * M, netIncome: 500 * M, interestExpense: 150 * M, totalDebt: 3 * B, stockholdersEquity: 5 * B, cashAndEquivalents: 1 * B, revenue: 12 * B };
   const plainAa = roic({ ticker: "AA", fy: 2026, sic: 3334, lines: aa, history: [...hist9.map((h) => ({ fy: h.fy, lines: { ...h.lines, stockholdersEquity: 6 * B } })), { fy: 2026, lines: aa }] });
   ok(plainAa.formula.endsWith("the latest year is left out — large non-operating charges put its operating line well above pretax profit"), "and keeps the non-operating wording for the year that guard withholds");
+
+  // No debt on record for the year: the as-filed tile reads it as none, as the record's rows do,
+  // and says so. It used to withhold the whole tile above a row that printed the return.
+  const nd = { operatingIncome: 2 * B, incomeTaxExpense: 400 * M, netIncome: 1.6 * B, stockholdersEquity: 10 * B, cashAndEquivalents: 2 * B, revenue: 20 * B };
+  const co = (lines) => ({ ticker: "ND", fy: 2026, sic: 3841, lines, history: [{ fy: 2026, lines }] });
+  const plainNd = roic(co(nd));
+  near(roicValue(nd), 0.2, 1e-12, "no debt on record: the row computes 20% on equity net of cash");
+  eq([plainNd.value, plainNd.formula], ["20%", "NOPAT $1.6B ÷ invested capital $8.0B (equity − cash, no debt on record)"], "and the tile shows the same figure and names the base");
+  eq(roic(co({ ...nd, totalDebt: 0 })).formula, "NOPAT $1.6B ÷ invested capital $8.0B (debt + equity − cash)", "a filed zero keeps the usual wording");
+  const netCash = roic(co({ ...nd, cashAndEquivalents: 12 * B }));
+  ok(netCash.value === "—" && netCash.formula.endsWith("− cash, no debt on record for FY2026"), `more cash than equity and no debt: not meaningful, and the formula says what the base is (${netCash.formula})`);
+  eq(roic(co({ ...nd, interestExpense: 200 * M })).label, "Debt under-captured", "an interest bill with no debt on record is still turned away");
+  eq(roic(co({ ...nd, stockholdersEquity: null })), null, "no equity → no tile");
+  const hairline = roic(co({ ...nd, operatingIncome: -30 * M, netIncome: -40 * M, incomeTaxExpense: 0 }));
+  ok(hairline.value === "0%" && !/-0%/.test(hairline.formula), `a return of -0.4% prints as 0%, never "-0%" (${hairline.value})`);
 }
 
 // The identity, on every company in the pool: wherever both figures exist on a positive capital
@@ -316,6 +355,16 @@ if (existsSync("src/data/fundamentals.json")) {
     }
   }
   ok(bad.length === 0, `every lease-adjusted figure lies between the as-filed return and the after-tax lease rate (${checked} company-years, ${tiles} tiles)${bad.length ? ` — ${bad.slice(0, 5).join("; ")}` : ""}`);
+}
+
+// The ten-year row and the scorecard tile answer the same question, so one gate decides both. The
+// row once ran on lease share alone and filled with the losses of companies that have no tile.
+{
+  console.log("\nthe ten-year row follows the tile:");
+  const src = readFileSync("src/components/TenYear.astro", "utf8");
+  ok(src.includes("const leaseRowOn = leaseAdjustedRecord(company)?.toReport === true;"), "the row is on where the tile's rule finds a return to report");
+  ok(/roicLeases: \{[^\n]*if \(!leaseRowOn \|\| !debtOk\) return "—";/.test(src), "and every cell of the row waits on that gate");
+  ok(!/leaseHeavy/.test(src), "lease share alone no longer switches it on");
 }
 
 if (fails) { console.error(`\n❌ leasesTest: ${fails} failure(s)`); process.exit(1); }
