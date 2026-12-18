@@ -6,7 +6,7 @@
 //   4. Mid-year discounting is the end-of-year value times (1 + r)^0.5.
 //   5. Unknown debt is an error, never zero; debt comes off equity one for one.
 //   6. The expected return and every implied driver round-trip through the price.
-import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets } from "../src/lib/dcfModel.mjs";
+import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets } from "../src/lib/dcfModel.mjs";
 import { pv } from "../src/lib/reverseDcf.mjs";
 
 let pass = 0, fail = 0;
@@ -164,6 +164,23 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("book: no franchise preset when the top quartile is not above r", bookPresets({ roeTopQuartile: 0.09, bookGrowthTrend: 0.03 }, {}, 0.1).franchiseHolds === null);
   const cs = runBookCases({ bear: bk({ roe: 0.08 }), base: bk(), bull: bk({ roe: 0.2 }) }, 120);
   check("book: three cases and the price", cs.range.low < cs.range.high && near(cs.place.priceToBook, 1.2, 1e-9));
+}
+
+// ---- Young companies: the chance of failure and the margin ramp.
+{
+  const y = base({ margin: { from: -0.2, to: 0.15, years: 6 }, reinvestment: { mode: "salesToCapital", value: 1.5 } });
+  const gc = runCase(y), half = runCase({ ...y, failure: { chance: 0.5, valuePerShare: 0 } });
+  check("young: a 50% chance of failure halves the value", near(half.perShare, gc.perShare / 2, 1e-12) && near(half.goingConcernPerShare, gc.perShare, 1e-12));
+  const floor = runCase({ ...y, failure: { chance: 0.25, valuePerShare: 4 } });
+  check("young: failure value is weighted in", near(floor.perShare, 0.75 * gc.perShare + 0.25 * 4, 1e-12));
+  check("young: certain failure is refused", !runCase({ ...y, failure: { chance: 1 } }).ok);
+  check("young: the margin ramps from loss to the mature margin", gc.rows[0].margin < 0 && near(gc.rows[5].margin, 0.15, 1e-12) && gc.rows[0].ownerEarnings < 0);
+  const ps = youngPresets({ trend5: 0.8, marginLatest: -0.3, maturePeerMargin: 0.12, maturePeerTop: 0.2, salesToCapital: 2 }, { inflation: 0.025 }, 0.09);
+  check("young: mature-peer presets offered, growth capped at 50%", ps.reachesPeers && ps.reachesPeers.growth.from === 0.5 && ps.reachesTopQuartile && ps.reachesPeers.margin.to === 0.12);
+  check("young: the stall preset only reaches break-even", ps.stalls && ps.stalls.margin.to === 0);
+  check("young: no peer preset without profitable peers", youngPresets({ trend5: 0.3, marginLatest: -0.1, salesToCapital: 2 }, { inflation: 0.025 }, 0.09).reachesPeers === null);
+  check("young: no preset sets a chance of failure", !Object.values(ps).some((p) => p && p.failure));
+  check("young: no preset without sales-to-capital", youngPresets({ trend5: 0.3, marginLatest: -0.1, maturePeerMargin: 0.1 }, { inflation: 0.025 }, 0.09).reachesPeers === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

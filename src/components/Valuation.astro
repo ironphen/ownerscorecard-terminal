@@ -741,9 +741,9 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
   )}
   {/* The optional full model (FullModel.astro): the reader's own three-stage DCF, beneath the
       reverse read and reading the same price field. Off-model lenses (banks, insurers, REITs) wait
-      for their own templates, and so does a record without positive owner earnings (the
-      young-company template). */}
-  {!offModel && runnable ? <FullModel company={co} peers={peers} sym={sym} priceInputId="px" /> : null}
+      for their own templates. A record without positive owner earnings opens the young-company
+      form: a margin ramp to a mature margin and the reader's chance that it fails. */}
+  {!offModel && (runnable || negMode) ? <FullModel company={co} peers={peers} sym={sym} priceInputId={runnable ? "px" : "pxn"} young={!runnable} /> : null}
   {bankRunnable ? <FullModelBook company={co} peers={peers} sym={sym} priceInputId="pxb" /> : null}
   <NotebookStrip ticker={co.ticker} />
 </section>

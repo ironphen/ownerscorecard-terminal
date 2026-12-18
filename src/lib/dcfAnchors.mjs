@@ -163,6 +163,11 @@ export function dcfAnchors(company, { peers = [] } = {}) {
     peerMarginMedian: peerMargins.length >= 3 ? median(peerMargins) : null,
     peerMarginTopQuartile: peerMargins.length >= 3 ? quantile(peerMargins, 0.75) : null,
     peerTopMargin: peerMargins.length >= 5 ? quantile(peerMargins, 0.9) : null,
+    // The peers that have reached a positive margin through their own record: what "mature" has
+    // looked like in this business. A young company's peers are often young too, and their median
+    // margin is a loss, which is no mature margin to ramp to.
+    maturePeerMargin: (() => { const m = peerMargins.filter((v) => v > 0); return m.length >= 3 ? median(m) : null; })(),
+    maturePeerTop: (() => { const m = peerMargins.filter((v) => v > 0); return m.length >= 3 ? quantile(m, 0.75) : null; })(),
     incrementalReturn: inc.length ? inc[inc.length - 1].r : null,
     bestIncrementalReturn: inc.length ? Math.max(...inc.map((x) => x.r)) : null,
     leaseAdjustedRoic: lar && lar.toReport ? lar.headline : null,
@@ -171,6 +176,13 @@ export function dcfAnchors(company, { peers = [] } = {}) {
     taxRate,
     tangibleBook: tangibleEquity(L),
     sbcDilution: null, // needs a price; the page fills it once the reader types one
+    // Years the cash and short-term investments last at the latest year's burn (operating cash less
+    // capex, stock comp not deducted: it burns no cash). Null when the year did not burn cash.
+    cashRunwayYears: (() => {
+      const burn = isNum(L.cashFromOps) && isNum(L.capex) ? -(L.cashFromOps - Math.abs(L.capex)) : null;
+      const cash = (isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0) + (isNum(L.shortTermInvestments) ? L.shortTermInvestments : 0);
+      return burn != null && burn > 0 ? cash / burn : null;
+    })(),
   };
 
   return {

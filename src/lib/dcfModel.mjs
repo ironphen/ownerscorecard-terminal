@@ -73,6 +73,11 @@ export function normalizeInputs(inp = {}) {
     if (b[k] != null && !isNum(b[k])) errors.push(`bridge.${k} must be a number`);
   }
   if (b.debt == null) errors.push("bridge.debt is required (unknown debt is not zero)");
+  // A young or loss-making business may not get there: the reader's chance that it fails, and what a
+  // share is worth if it does (0 by default: equity behind the creditors).
+  const fc = inp.failure?.chance ?? 0, fv = inp.failure?.valuePerShare ?? 0;
+  if (!(isNum(fc) && fc >= 0 && fc < 1)) errors.push("failure.chance must be 0 to <1");
+  if (!(isNum(fv) && fv >= 0)) errors.push("failure.valuePerShare must be 0 or more");
   if (!(isNum(inp.shares) && inp.shares > 0)) errors.push("shares must be a positive number");
   if (errors.length) return { ok: false, errors };
   return {
@@ -81,6 +86,7 @@ export function normalizeInputs(inp = {}) {
       N, F, revenue0: inp.revenue0, r, tax, gT, growth, margin, reMode: re.mode, reinv: reinvPath,
       ronic, tMargin, dilution, bridge: b, shares: inp.shares, midYear: inp.midYear !== false,
       assetValue: isNum(inp.assetValue) ? inp.assetValue : null,
+      failChance: inp.failure?.chance ?? 0, failValue: inp.failure?.valuePerShare ?? 0,
       margin0: isNum(inp.margin0) ? inp.margin0 : margin[0],
     },
   };
@@ -140,7 +146,8 @@ function valueAt(m, r) {
   const epvEquity = epvEv - claims + extras;
   return {
     rows, pvFlows, tv, pvTerminal, ev, equity, claims, extras,
-    perShare: equity / m.shares,
+    perShare: (1 - m.failChance) * (equity / m.shares) + m.failChance * m.failValue,
+    goingConcernPerShare: equity / m.shares,
     terminalShare: ev > 0 ? pvTerminal / ev : null,
     terminalReinvestmentRate: reinvRate,
     layers: {
@@ -456,5 +463,26 @@ export function bookPresets(a = {}, rates = {}, r) {
     ? { roe: a.roeTopQuartile, bookGrowth: Math.max(0, a.bookGrowthTrend), fadeYears: 10, terminal: { roe: a.roeTopQuartile } } : null;
   out.stress = ok(a.roeWorst, r)
     ? { roe: a.roeWorst, bookGrowth: 0, fadeYears: 5, terminal: { roe: null } } : null;
+  return out;
+}
+
+// Presets for a business without positive owner earnings yet (the young-company template). The
+// margin ramps from today's to a mature margin the reader can see in the peers; reinvestment is read
+// as revenue per dollar of new capital (a return on capital means nothing while operating profit is
+// negative). No preset sets a chance of failure: that input is the reader's alone.
+// `a` as dcfAnchors; `a.marginLatest` may be negative.
+export function youngPresets(a = {}, rates = {}, r) {
+  const ok = (...xs) => xs.every(isNum);
+  const s2c = isNum(a.salesToCapital) && a.salesToCapital > 0 ? a.salesToCapital : null;
+  const g0 = isNum(a.trend5) ? Math.min(a.trend5, 0.5) : null;
+  const ramp = (to, yrs) => ({ from: a.marginLatest, to, years: yrs });
+  const out = {};
+  out.reachesPeers = ok(g0, a.marginLatest, a.maturePeerMargin, rates.inflation) && s2c
+    ? { growth: { from: g0, to: rates.inflation, years: 10 }, margin: ramp(a.maturePeerMargin, 7), reinvestment: { mode: "salesToCapital", value: s2c }, fadeYears: 5, terminal: { ronic: r } } : null;
+  out.reachesTopQuartile = ok(g0, a.marginLatest, a.maturePeerTop, rates.inflation) && s2c
+    ? { growth: { from: g0, to: rates.inflation, years: 10 }, margin: ramp(a.maturePeerTop, 7), reinvestment: { mode: "salesToCapital", value: s2c }, fadeYears: 5, terminal: { ronic: r } } : null;
+  // Stalls: growth slows to inflation and the business only reaches break-even over ten years.
+  out.stalls = ok(a.marginLatest, rates.inflation) && s2c
+    ? { growth: rates.inflation, margin: ramp(0, 10), reinvestment: { mode: "salesToCapital", value: s2c }, fadeYears: 5, terminal: { ronic: r } } : null;
   return out;
 }

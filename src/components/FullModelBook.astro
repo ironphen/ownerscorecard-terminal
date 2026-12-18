@@ -227,7 +227,7 @@ const kind = fm.template.key === "insurer" ? "insurer" : "bank";
       if (px && out.place) {
         const er = out.place.expectedReturn;
         parts.push(er && er.none ? `At ${money(px)}, the base case is worth less than the price at any required return above its long-run growth.` : `At ${money(px)}, ${out.place.priceToBook != null ? `${out.place.priceToBook.toFixed(2)}× tangible common book (after preferred), ` : ""}the base case earns ${er ? `${P(er.r)} a year${er.cap ? " or more" : er.floor ? " or less" : ""}` : "no solvable return"}, against ${P(D.rates.bond)} on the ${D.bondName}.`);
-        parts.push(`The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
+        parts.push(out.range.low <= 0 ? "Your lowest case leaves nothing for owners." : `The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
         const ir = bookImpliedRoe(inputsOf("base"), px);
         if (ir) parts.push(`Holding your other base inputs, the price implies a ${P(ir.value)} return on tangible book${ir.cap ? " or more" : ir.floor ? " or less" : ""}.`);
       } else parts.push("Type a price above to set it against your cases.");
