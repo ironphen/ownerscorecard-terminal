@@ -1,0 +1,101 @@
+{
+  "note": "Fiscal years filed before the company's XBRL began, transcribed by hand from the filings named on each row. Values are raw USD (the filings print thousands). Read only by the record table (src/lib/deepHistory.mjs recordCompany), and only for years older than the fetched record.",
+  "companies": {
+    "TTWO": [
+      {
+        "fy": 2007,
+        "periodEnd": "2007-10-31",
+        "sources": {
+          "flows": "https://www.sec.gov/Archives/edgar/data/946581/000104746910010503/a2201436z10-kt.htm",
+          "balance": "https://www.sec.gov/Archives/edgar/data/946581/000104746908013277/a2189731z10-k.htm",
+          "shares": "https://www.sec.gov/Archives/edgar/data/946581/000104746909010820/a2195852z10-k.htm"
+        },
+        "basis": "Income statement and cash flows as adjusted for the distribution business later sold (10-KT, transition period ended 2010-03-31), the same basis as the XBRL years that follow. Balance sheet as filed at 2007-10-31. Fiscal year ended October 31.",
+        "lines": {
+          "revenue": 695828000,
+          "costOfRevenue": 475737000,
+          "grossProfit": 220091000,
+          "sellingMarketing": 115203000,
+          "sgaExpense": 260860000,
+          "researchDevelopment": 48455000,
+          "depreciation": 21206000,
+          "operatingIncome": -127897000,
+          "pretaxIncome": -128526000,
+          "incomeTaxExpense": 9943000,
+          "netIncome": -138406000,
+          "stockBasedComp": 17329000,
+          "stockComp": 17329000,
+          "cashFromOps": -64045000,
+          "capex": 19923000,
+          "acquisitionSpend": 5795000,
+          "buybacks": 0,
+          "cfInvesting": -24611000,
+          "cfFinancing": 25694000,
+          "fxEffect": 8239000,
+          "deltaCash": -54723000,
+          "sharesDiluted": 71860000,
+          "cashAndEquivalents": 77757000,
+          "receivables": 104937000,
+          "inventory": 99331000,
+          "currentAssets": 498523000,
+          "netPPE": 44986000,
+          "goodwill": 204845000,
+          "intangibleAssets": 31264000,
+          "totalAssets": 831143000,
+          "accountsPayable": 128782000,
+          "currentLiabilities": 312161000,
+          "totalDebt": 18000000,
+          "stockholdersEquity": 471154000,
+          "sharesOutstandingEnd": 74273000
+        }
+      },
+      {
+        "fy": 2008,
+        "periodEnd": "2008-10-31",
+        "sources": {
+          "flows": "https://www.sec.gov/Archives/edgar/data/946581/000104746910010503/a2201436z10-kt.htm",
+          "balance": "https://www.sec.gov/Archives/edgar/data/946581/000104746909010820/a2195852z10-k.htm",
+          "shares": "https://www.sec.gov/Archives/edgar/data/946581/000104746909010820/a2195852z10-k.htm"
+        },
+        "basis": "Income statement and cash flows as adjusted for the distribution business later sold (10-KT, transition period ended 2010-03-31), the same basis as the XBRL years that follow; operating income, operating cash flow, capex and stock comp tie to the XBRL comparatives. Balance sheet as filed at 2008-10-31. Fiscal year ended October 31.",
+        "lines": {
+          "revenue": 1231106000,
+          "costOfRevenue": 709719000,
+          "grossProfit": 521387000,
+          "sellingMarketing": 154396000,
+          "sgaExpense": 320624000,
+          "researchDevelopment": 63929000,
+          "depreciation": 21322000,
+          "operatingIncome": 111034000,
+          "pretaxIncome": 107755000,
+          "incomeTaxExpense": 13271000,
+          "netIncome": 97097000,
+          "stockBasedComp": 40387000,
+          "stockComp": 40387000,
+          "cashFromOps": 151426000,
+          "capex": 12123000,
+          "acquisitionSpend": 7503000,
+          "buybacks": 0,
+          "cfInvesting": -16780000,
+          "cfFinancing": 77000000,
+          "fxEffect": -9126000,
+          "deltaCash": 202520000,
+          "sharesDiluted": 75943000,
+          "cashAndEquivalents": 280277000,
+          "receivables": 157458000,
+          "inventory": 104235000,
+          "currentAssets": 723774000,
+          "netPPE": 32361000,
+          "goodwill": 230809000,
+          "intangibleAssets": 26123000,
+          "totalAssets": 1083352000,
+          "accountsPayable": 156167000,
+          "currentLiabilities": 365419000,
+          "totalDebt": 70000000,
+          "stockholdersEquity": 615118000,
+          "sharesOutstandingEnd": 77694000
+        }
+      }
+    ]
+  }
+}
