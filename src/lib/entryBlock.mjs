@@ -112,7 +112,8 @@ export function entryFacts(company, extras = {}) {
   let posture = null;
   if (!isFin) {
     const cp = safe(cashPosition, company);
-    if (cp && cp.tone === "none") posture = debtCaveat(company)?.unrecorded ? "net position not read (interest paid, no debt figure on record)" : "net position not read (debt under-captured)";
+    const debtCv = cp && cp.tone === "none" ? debtCaveat(company) : null;
+    if (cp && cp.tone === "none") posture = debtCv?.unrecorded ? `net position not read (${debtCv.posture})` : "net position not read (debt under-captured)";
     else if (cp) posture = `${cp.label}, ${cp.value}`;
   }
 

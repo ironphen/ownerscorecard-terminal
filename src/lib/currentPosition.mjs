@@ -67,7 +67,11 @@ export function currentPosition(company) {
   const ttmSameDate = company.ttm?.asOf && company.ttm.asOf === q.asOf ? company.ttm.lines || {} : {};
   const A = company.lines || {};
   const recordDebtFree = !(num(A.totalDebt) > 0) && !(num(A.interestExpense) >= 5e6) && !(num(ttmSameDate.interestExpense) >= 5e6) && !debtUnknownAtYearEnd(company);
-  const totalDebt = sum(b.currentDebt, b.longTermDebt) ?? num(ttmSameDate.totalDebt) ?? (recordDebtFree ? 0 : null);
+  // Records fetched after 2026-12-18 carry the quarter's whole debt under its own key, read by the
+  // record's one debt reader (src/lib/debt.mjs), so this section totals what the record totals. An
+  // older record holds only the two chain lines, summed as before.
+  const quarterDebt = "totalDebt" in b ? num(b.totalDebt) : sum(b.currentDebt, b.longTermDebt);
+  const totalDebt = quarterDebt ?? num(ttmSameDate.totalDebt) ?? (recordDebtFree ? 0 : null);
   const leases = sum(b.operatingLeaseCurrent, b.operatingLeaseNoncurrent);
   const debtPlusLeases = totalDebt != null ? totalDebt + (leases ?? 0) : null;
 

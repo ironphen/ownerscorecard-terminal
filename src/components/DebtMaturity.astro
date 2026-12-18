@@ -8,11 +8,16 @@
 // facts; whether the wall is a danger is the reader's to judge. Withheld when no clean schedule exists.
 import language from "../data/language.json";
 import { fmtMoney, ownerEarningsAbs, ownerEarningsBasis } from "../lib/fundamentals.mjs";
+import { debtWallIsCurrent } from "../lib/debt.mjs";
 
 const { company } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 const L = company?.lines || {};
-const dm = language?.companies?.[company?.ticker]?.debtMaturity || null;
+// The schedule belongs to the balance sheet of the 10-K it was read from. Where the record has
+// moved on to a newer fiscal year and the new filing's note has not been read yet, the stored
+// schedule is last year's (its first year is already over) and is withheld until it is.
+const wall = language?.companies?.[company?.ticker]?.debtMaturity || null;
+const dm = wall && debtWallIsCurrent(wall, company) ? wall : null;
 
 // Coverage frame: what the business has on hand and earns in a year, set against the nearest
 // maturities. The cash reads the freshest balance sheet the pipeline holds — the same dated

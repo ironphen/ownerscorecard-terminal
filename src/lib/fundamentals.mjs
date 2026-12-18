@@ -1040,9 +1040,36 @@ export function costStack(L) {
 export function debtReliable(L, company = null) {
   const ie = L?.interestExpense, td = L?.totalDebt;
   if (ie != null && ie > 1e8 && (td == null || td <= 0 || ie / td > 0.5)) return false;
+  if (debtShortOfMaturities(L)) return false;
   // The latest year's lines are judged with what the record has seen since; any other lines
   // (the trailing twelve months) on their own figures.
   return L != null && L === company?.lines ? !debtUnknownAtYearEnd(company) : !debtUnrecorded(L, company);
+}
+
+// THE FILER'S OWN MATURITY TABLE AGAINST THE DEBT LINE (2026-12-18). A 10-K's debt note lists the
+// principal due in each of the next five years and after, and the pipeline stores the sum of that
+// table beside the year's debt figure (lines.debtMaturities; src/lib/debt.mjs reads both). The
+// table covers long-term debt only and is stated before discount and issuance costs, so a debt
+// line somewhat under it is ordinary. A debt line the table exceeds by more than a quarter, or no
+// debt line at all beside a table of $1M or more, is debt the record's lines do not hold: Deere
+// tags its short-term borrowings and none of its long-term notes ($15.1B on the lines, $39.4B in
+// the first five years of the table), Textron and Berkshire tag the table and no balance sheet
+// debt line at all, M/I Homes one $52M note beside $977M of maturities. The figure is then
+// unknown, not low, and every read that rests on it is withheld, in the table's own figures.
+// A partial table (some filers tag five steps and not the sixth) only understates the principal,
+// so the test errs toward trusting the line. The principal the lines miss must also reach 1% of
+// total assets, below which the net position is not in doubt.
+export const DEBT_SHORT_OF_MATURITIES = 1.25;
+export const DEBT_MATURITY_GAP_FLOOR = 0.01;
+export function debtShortOfMaturities(L) {
+  const m = L?.debtMaturities;
+  if (!(m >= 1e6)) return false;
+  const td = L?.totalDebt > 0 ? L.totalDebt : 0;
+  if (td > 0 && !(m > DEBT_SHORT_OF_MATURITIES * td)) return false;
+  // The principal the lines do not hold must matter to the balance sheet it is netted on: Graco's
+  // table lists $25M against a $2M debt line and $3B of assets, and its net cash is not in doubt.
+  const ta = L?.totalAssets;
+  return !(ta > 0) || m - td >= DEBT_MATURITY_GAP_FLOOR * ta;
 }
 
 // AN INTEREST BILL WITH NO DEBT FIGURE BEHIND IT (2026-12-18). The rule above speaks only for a
@@ -1107,12 +1134,20 @@ export function debtTrusted(company) {
 }
 
 // Why the latest year's debt line is not trusted, in the record's own figures; null when it is.
-// `unrecorded` marks the case above; the other is the $100M rule, whose wording each surface keeps.
+// `unrecorded` marks the two cases that state a fact of the record (the filing's maturity table
+// against the debt line, or an interest bill with no debt figure), each with the label and the
+// short posture its surfaces print; the other is the $100M rule, whose wording each surface keeps.
 export function debtCaveat(company) {
   const L = company?.lines || {};
+  const $ = (v) => fmtMoney(v, company?.currency || "USD");
+  const fy = company?.fy != null ? `FY${company.fy} ` : "";
+  if (debtShortOfMaturities(L)) {
+    return L.totalDebt > 0
+      ? { unrecorded: true, label: "Debt line incomplete", posture: "debt line short of the filing's maturity table", fact: `the ${fy}debt note lists ${$(L.debtMaturities)} of principal coming due and the record's debt line reads ${$(L.totalDebt)}` }
+      : { unrecorded: true, label: "Debt unknown, not none", posture: "debt maturities filed, no debt figure on record", fact: `the ${fy}debt note lists ${$(L.debtMaturities)} of principal coming due and the record holds no debt figure for the year` };
+  }
   if (debtUnknownAtYearEnd(company)) {
-    const fy = company?.fy != null ? `FY${company.fy} ` : "";
-    return { unrecorded: true, fact: `${fy}interest expense was ${fmtMoney(L.interestExpense, company?.currency || "USD")} and the record holds no debt figure for the year` };
+    return { unrecorded: true, label: "Debt unknown, not none", posture: "interest paid, no debt figure on record", fact: `${fy}interest expense was ${$(L.interestExpense)} and the record holds no debt figure for the year` };
   }
   return debtReliable(L) ? null : { unrecorded: false, fact: null };
 }
@@ -1123,7 +1158,7 @@ function debtWithheld(c, { label, legacy, what }) {
   const cv = debtCaveat(c);
   if (!cv) return null;
   return cv.unrecorded
-    ? { value: "—", formula: "", tone: "none", label: "Debt unknown, not none", note: `${cv.fact[0].toUpperCase()}${cv.fact.slice(1)}, so ${what}.` }
+    ? { value: "—", formula: "", tone: "none", label: cv.label, note: `${cv.fact[0].toUpperCase()}${cv.fact.slice(1)}, so ${what}.` }
     : { value: "—", formula: "", tone: "none", label, note: legacy };
 }
 

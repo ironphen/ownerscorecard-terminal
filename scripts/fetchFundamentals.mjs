@@ -114,6 +114,10 @@ async function getJSON(url) {
   }
 }
 
+// Total debt is read by one library function for every balance date (the years, the trailing
+// twelve months, the latest quarter), so the three cannot disagree on a rule.
+import { DEBT_TAGS, debtByYear, trailingDebt, liabilitiesWall } from "../src/lib/debt.mjs";
+
 // Concept tags in priority order. Companies report under different tags, so we
 // try each and take the first that yields a usable annual figure.
 const CONCEPTS = {
@@ -1820,9 +1824,6 @@ async function main() {
     const cur = pickInstant(facts, CONCEPTS.currentDebt, "USD", fyEnds);
     const componentDebt = ltd || cur ? (ltd?.val || 0) + (cur?.val || 0) : null;
     const aggInstantVals = CONCEPTS.debtTotal.map((t) => pickInstant(facts, [t], "USD", fyEnds)?.val ?? null);
-    const aggSeriesByTag = CONCEPTS.debtTotal.map((t) => collectInstant(facts, [t], "USD", fyEnds));
-    // (TTM aggregate-debt picks moved into the TTM block itself, tied to its balance date.)
-    const aggYear = (fy) => maxOf(...aggSeriesByTag.map((s) => s[fy] ?? null));
     // Secured + unsecured: many REITs split borrowings into these two buckets and tag no
     // combined total. They are mutually exclusive, so their sum is a valid total estimate
     // (max within each family first, in case a filer tags both a total and a long-term
@@ -1830,10 +1831,10 @@ async function main() {
     // so it lifts a split-tagged filer without ever inflating one already captured whole.
     const SECURED = ["SecuredDebt", "SecuredLongTermDebt"], UNSECURED = ["UnsecuredDebt", "UnsecuredLongTermDebt"];
     const famInstant = (tags) => maxOf(...tags.map((t) => pickInstant(facts, [t], "USD", fyEnds)?.val ?? null));
-    const famSeries = (tags) => { const o = {}; for (const t of tags) { const s = collectInstant(facts, [t], "USD", fyEnds); for (const fy in s) o[fy] = Math.max(o[fy] ?? -Infinity, s[fy]); } return o; };
     const splitInstant = (() => { const s = famInstant(SECURED), u = famInstant(UNSECURED); return s != null || u != null ? (s || 0) + (u || 0) : null; })();
-    const secSeries = famSeries(SECURED), unsecSeries = famSeries(UNSECURED);
-    const splitYear = (fy) => { const s = secSeries[fy], u = unsecSeries[fy]; return s != null || u != null ? (s || 0) + (u || 0) : null; };
+    // Each tag's newest value, whatever its year: read only by a record with no anchor year at
+    // all. Every dated figure (the years, the trailing date, the quarter) comes from the one
+    // reader in src/lib/debt.mjs, set up below beside the balance sheet series it needs.
     const totalDebt = maxOf(componentDebt, splitInstant, ...aggInstantVals);
 
     // Diagnostic: DEBT_DEBUG=DPZ dumps every debt-like us-gaap tag and its latest annual
@@ -2526,7 +2527,57 @@ async function main() {
     // year's. Measured against the debt maturity table in each filer's own 10-K, the year's own
     // figure is the closer one at 50 of the 64 filers that have both; the old one at 7, all filers
     // whose long-term debt left the tag chain (Deere), which their record rows already under-read.
-    const debtOfYear = (fy) => maxOf(hi.ltd[fy] != null || hi.cur[fy] != null ? (hi.ltd[fy] || 0) + (hi.cur[fy] || 0) : null, splitYear(fy), aggYear(fy));
+    //
+    // THE READING ITSELF (2026-12-18, src/lib/debt.mjs). The pair-against-aggregates composition
+    // that stood here is the floor of the library's reading, which moves only on what a filer's
+    // own figures support: LongTermDebt read as the total it is where the filer's balance sheet
+    // lines, maturity table or gross principal say so (the pair counted current maturities twice
+    // at Advanced Energy, Boeing and Verisk), the current maturities of the
+    // debt-and-lease-obligations pair (ExxonMobil, Southern), DebtCurrent where the filer's own
+    // lines prove it the whole of current debt (Johnson & Johnson), short-term borrowings where no
+    // line already read can hold them (Honeywell's commercial paper), the debt note's totals where
+    // the chain reads under 80% of them (Cytokinetics), and a lone instrument tag where nothing
+    // else is tagged. The measured census is in that file. The maturity table's sum is stored
+    // beside the figure as a witness the pages test it against (fundamentals.mjs
+    // debtShortOfMaturities).
+    // A bank, insurer, broker or REIT (SIC 6000-6799) has a lone instrument tag or the note's
+    // gross principal read only where its maturity table repeats the figure.
+    const financialDebt = sicN >= 6000 && sicN <= 6799;
+    const debtTagSeries = Object.fromEntries(DEBT_TAGS.map((t) => [t, collectInstant(facts, [t], "USD", fyEnds)]));
+    const liabSeries = collectInstant(facts, CONCEPTS.totalLiabilities, "USD", fyEnds);
+    const debtYears = {};
+    for (const fy of new Set(Object.values(debtTagSeries).flatMap((s) => Object.keys(s)))) {
+      const v = {};
+      for (const t of DEBT_TAGS) if (debtTagSeries[t][fy] != null) v[t] = debtTagSeries[t][fy];
+      debtYears[fy] = {
+        v,
+        liabilities: liabilitiesWall({ totalLiabilities: liabSeries[fy] ?? null, totalAssets: hi.assets[fy] ?? null, stockholdersEquity: hi.equity[fy] ?? null }),
+        interestExpense: ha.interestExpense[fy] ?? null,
+      };
+    }
+    const debtRead = debtByYear(debtYears, { financial: financialDebt });
+    const debtOfYear = (fy) => debtRead.byYear[fy]?.debt ?? null;
+    const debtMaturitiesOfYear = (fy) => debtRead.byYear[fy]?.ladder ?? null;
+    // The same reading at a later balance date (the trailing twelve months, the latest quarter):
+    // the date's own tags, a balance sheet line the quarter leaves untagged read at the year end
+    // behind it, and the year's reading standing in where the quarter cannot repeat it (lib/debt.mjs
+    // trailingDebt). On the year-end date itself it is the year's own figure, to the dollar.
+    const debtBagAt = (end) => {
+      const o = {};
+      if (end) for (const t of DEBT_TAGS) { const e = tiedInstant(facts, [t], "USD", end); if (e) o[t] = e.val; }
+      return o;
+    };
+    const debtAtYearEnd = anchor?.end ? debtBagAt(anchor.end) : {};
+    const wallAt = (end) => {
+      const at = (tags) => tiedInstant(facts, tags, "USD", end, anchor?.end ?? null)?.val ?? null;
+      return liabilitiesWall({ totalLiabilities: at(CONCEPTS.totalLiabilities), totalAssets: at(CONCEPTS.totalAssets), stockholdersEquity: at(CONCEPTS.stockholdersEquity) });
+    };
+    const debtAtDate = (end, interestExpense) => {
+      const year = anchor?.fy != null ? debtRead.byYear[anchor.fy] ?? null : null;
+      if (!end) return null;
+      if (anchor?.end && end === anchor.end) return year?.debt ?? null;
+      return trailingDebt({ atDate: debtBagAt(end), atYearEnd: debtAtYearEnd, year, liabilities: wallAt(end), interestExpense, holdsCurrent: debtRead.holdsCurrent, financial: financialDebt }).debt;
+    };
     // The insurance desk's Wave A lines (scripts/insuranceLines.mjs): float components, the
     // discipline lines, and the reserve-development honesty meter, each behind its own gate.
     // Only filers carrying premiums data are touched; everyone else pays nothing here. F2: missing
@@ -2627,6 +2678,7 @@ async function main() {
           goodwillImpairment: ha.goodwillImpairment[fy] ?? null,
           assetImpairment: ha.assetImpairment[fy] ?? null,
           totalDebt: debtOfYear(fy),
+          debtMaturities: debtMaturitiesOfYear(fy),
           stockholdersEquity: hi.equity[fy] ?? null,
           minorityInterest: eqGate.minorityInterest[fy] ?? null,
           temporaryEquity: eqGate.temporaryEquity[fy] ?? null,
@@ -2713,9 +2765,7 @@ async function main() {
       }
       return tied?.val ?? null;
     };
-    const ttmLtd = tiedTtm("longTermDebt", CONCEPTS.longTermDebt);
     const ttmCurDebt = tiedTtm("currentDebt", CONCEPTS.currentDebt);
-    const aggTTMVals = ttmRev ? CONCEPTS.debtTotal.map((t) => tiedInstant(facts, [t], "USD", ttmRev.asOf, anchor?.end ?? null)?.val ?? null) : [];
     const ttm = ttmRev
       ? {
           asOf: ttmRev.asOf,
@@ -2789,7 +2839,7 @@ async function main() {
             currentAssets: tiedTtm("currentAssets", CONCEPTS.currentAssets),
             currentLiabilities: tiedTtm("currentLiabilities", CONCEPTS.currentLiabilities),
             currentDebt: ttmCurDebt ?? null,
-            totalDebt: maxOf(ttmLtd != null || ttmCurDebt != null ? (ttmLtd || 0) + (ttmCurDebt || 0) : null, ...aggTTMVals),
+            totalDebt: debtAtDate(ttmRev.asOf, tf(CONCEPTS.interestExpense)),
             sharesDiluted: freshShareScale(freshestShare(latestObservation(facts, CONCEPTS.sharesDiluted, "shares", false), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds))),
             netInterestIncome: tf(CONCEPTS.netInterestIncome),
             noninterestIncome: tf(CONCEPTS.noninterestIncome),
@@ -2858,6 +2908,9 @@ async function main() {
             operatingLeaseCurrent: instq("operatingLeaseCurrent", CONCEPTS.operatingLeaseCurrent),
             currentLiabilities: instq("currentLiabilities", CONCEPTS.currentLiabilities),
             longTermDebt: instq("longTermDebt", CONCEPTS.longTermDebt),
+            // The quarter's whole debt by the record's one reader, so Current Position totals what
+            // the record totals (it used to add the two chain lines above on its own).
+            totalDebt: debtAtDate(lq.end, ttm?.lines?.interestExpense ?? (anchor?.fy != null ? ha.interestExpense[anchor.fy] ?? null : null)),
             deferredRevenueNoncurrent: instq("deferredRevenueNoncurrent", CONCEPTS.deferredRevenueNoncurrent),
             operatingLeaseNoncurrent: instq("operatingLeaseNoncurrent", CONCEPTS.operatingLeaseNoncurrent),
             totalLiabilities: instq("totalLiabilities", CONCEPTS.totalLiabilities),
@@ -2871,6 +2924,20 @@ async function main() {
           series: quarterSeries(facts, revTags, 8, isReitCo || isInsurerCo || isLessorCo || isBrokerCo),
         }
       : null;
+
+    // Diagnostic: DEBT_DEBUG also prints what the reader in src/lib/debt.mjs made of the tags
+    // dumped above: each year's figure and which reading it is, the filer's LongTermDebt
+    // convention, and the trailing and latest-quarter figures.
+    if (process.env.DEBT_DEBUG && process.env.DEBT_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase())) {
+      const mm = (x) => (x == null ? "none" : `${(x / 1e6).toFixed(0)}M`);
+      console.log(`=== DEBT_READ ${ticker}: LongTermDebt holds its current part by convention: ${debtRead.holdsCurrent} ===`);
+      for (const fy of Object.keys(debtRead.byYear).sort()) {
+        const r = debtRead.byYear[fy];
+        console.log(`  FY${fy} debt=${mm(r.debt)} [${r.basis}] gross=${mm(r.gross)} table=${mm(r.ladder)}(${r.ladderSteps ?? 0}) holds=${r.holdsCurrent} shortBeside=${r.shortBeside} wall=${mm(debtYears[fy]?.liabilities)}`);
+      }
+      console.log(`  trailing ${ttm?.asOf ?? "none"} debt=${mm(ttm?.lines?.totalDebt)}  quarter ${quarterly?.asOf ?? "none"} debt=${mm(quarterly?.balance?.totalDebt)}`);
+      console.log("=== end DEBT_READ ===\n");
+    }
 
     const rec = {
       ticker: ticker.toUpperCase(),
@@ -2962,6 +3029,7 @@ async function main() {
         // The record's own series at the anchor year, never the newest value of each tag (see
         // debtOfYear above).
         totalDebt: anchor?.fy != null ? debtOfYear(anchor.fy) : totalDebt,
+        debtMaturities: anchor?.fy != null ? debtMaturitiesOfYear(anchor.fy) : null,
         cashFromOps: pick(CONCEPTS.cashFromOps),
         cfInvesting: anchor?.fy != null ? (ha.cashWalk[anchor.fy]?.cfi ?? null) : null,
         cfFinancing: anchor?.fy != null ? (ha.cashWalk[anchor.fy]?.cff ?? null) : null,
