@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import {
   DEBT_TAGS, DEBT_PAIR, DEBT_LEASE_PAIR, DEBT_GROSS, DEBT_LADDER, DEBT_LADDER_ROLLING, DEBT_SHORT_TERM,
-  debtAt, debtByYear, trailingDebt, liabilitiesWall, debtWallIsCurrent,
+  debtAt, debtByYear, trailingDebt, liabilitiesWall, debtWallIsCurrent, debtWallUnitSlip, debtWallShown,
 } from "../src/lib/debt.mjs";
 import { debtReliable, debtTrusted, debtCaveat, debtShortOfMaturities, debtStillShort, cashPosition, roic, roicValue, roicOfRecord, leaseAdjustedRecord } from "../src/lib/fundamentals.mjs";
 import { entryFacts } from "../src/lib/entryBlock.mjs";
@@ -411,10 +411,16 @@ console.log("the debt wall's date");
   ok(debtWallIsCurrent(wall, { periodEnd: "2025-06-27" }) === true && debtWallIsCurrent(wall, { periodEnd: "2025-07-04" }) === true, "the record's own year end, within a 53-week year's drift");
   ok(debtWallIsCurrent({ asOf: "2025-12-31" }, { periodEnd: "2024-12-31" }) === false, "nor a schedule a year ahead of its record");
   ok(debtWallIsCurrent({ total: 1 }, { periodEnd: "2026-07-03" }) === true && debtWallIsCurrent(wall, {}) === true && debtWallIsCurrent(null, null) === true, "an undated side leaves it as it was");
+  // Plexus FY2026: the schedule's thousands read as millions, $209.0B beside $209M of debt.
+  const plxs = { periodEnd: "2026-10-03", lines: { totalDebt: 209 * M } };
+  const slip = { asOf: "2026-10-03", total: 209000 * M, schedule: [{ year: 2027, amount: 159000 * M }, { year: 2028, amount: 50000 * M }] };
+  ok(debtWallUnitSlip(slip, plxs) === true && debtWallShown(slip, plxs) === false, "Plexus: a schedule a thousandfold off its record's debt is a unit slip, and is withheld");
+  ok(debtWallUnitSlip({ ...slip, total: 209 * M }, plxs) === false && debtWallShown({ ...slip, total: 209 * M }, plxs) === true && debtWallUnitSlip({ total: 4 * M }, { lines: { totalDebt: 967 * M } }) === false, "the same schedule in its unit stands, and so does a partial table 1/228 of its line (American Healthcare REIT)");
+  ok(debtWallUnitSlip({ ...slip, total: 0.209 * M }, plxs) === true && debtWallUnitSlip(slip, { lines: {} }) === false, "a thousandfold below is a slip too (constructed); with no debt line nothing is said");
   const page = readFileSync(new URL("../src/components/DebtMaturity.astro", import.meta.url), "utf8");
-  ok(page.includes("const dm = wall && debtWallIsCurrent(wall, company) ? wall : null;"), "the page withholds a schedule that is not current");
+  ok(page.includes("const dm = debtWallShown(wall, company) ? wall : null;"), "the page withholds a schedule that is not current");
   const audit = readFileSync(new URL("./auditBelievability.mjs", import.meta.url), "utf8");
-  ok(audit.includes("debtWallIsCurrent(dm, c)"), "and the audit tests only the schedule the page renders");
+  ok(audit.includes("debtWallShown(dm, c)"), "and the audit tests only the schedule the page renders");
 }
 
 if (fails) { console.error(`\n❌ debtTest: ${fails} failure(s)`); process.exit(1); }
