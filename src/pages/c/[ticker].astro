@@ -5,6 +5,8 @@ import proxyComp from "../../data/proxyComp.json";
 import Scorecard from "../../components/Scorecard.astro";
 import Portrait from "../../components/Portrait.astro";
 import TenYear from "../../components/TenYear.astro";
+import { recordCompany } from "../../lib/deepHistory.mjs";
+import historyPreXbrl from "../../data/historyPreXbrl.json";
 import SectionBar from "../../components/SectionBar.astro";
 import CapitalAllocation from "../../components/CapitalAllocation.astro";
 import CurrentPosition from "../../components/CurrentPosition.astro";
@@ -311,7 +313,7 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
           </p>
         </div>
       ) : null}
-      <div id="sec-record" class="sec"><TenYear company={fund} /></div>
+      <div id="sec-record" class="sec"><TenYear company={recordCompany(fund, historyPreXbrl)} /></div>
       <div id="sec-drivers" class="sec"><Drivers company={fund} /></div>
       {/* CUT 2026-07-25 (UX audit, docs/ux-audit-findings.md): RecordCharts and
           OwnerEarningsVsIncome redrew rows of the ten-year table immediately above as pictures. A

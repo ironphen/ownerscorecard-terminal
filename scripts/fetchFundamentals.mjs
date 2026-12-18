@@ -24,6 +24,7 @@ import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
 import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual, seamWitnesses, currentStands, besideStanding } from "../src/lib/shareScale.mjs";
 import { reconcileLeaseLadder, operatingLeaseLinesByYear } from "../src/lib/leases.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
+import { historyDepth, splitDeepHistory } from "../src/lib/deepHistory.mjs";
 import { industryLabelOf, sectorOfIndustry } from "../src/lib/shelves.mjs";
 import { buildCikMap, CIK_OVERRIDE, resolveCikLive } from "./cikResolve.mjs";
 import { hasInsuranceData, insuranceLines, fillClaimsFromRollforward, INSURANCE_LINE_NAMES } from "./insuranceLines.mjs";
@@ -1748,7 +1749,12 @@ async function main() {
     // the tag list is named, never a sweep, and a filer with no overlap year proves nothing and
     // fills nothing.
     if (!isBankCo) {
-      for (const altTag of ["RegulatedOperatingRevenue"]) {
+      // A deepened record (src/lib/deepHistory.mjs) reaches years before ASC 606, when the top line
+      // was tagged SalesRevenueNet, an element the chain does not carry. It fills those years under
+      // the same to-the-dollar overlap test (Take-Two: FY2017 and FY2018 agree exactly), and only
+      // for a deepened record, so no ten-year record reads a different top line.
+      const altTags = historyDepth(ticker) > 10 ? ["RegulatedOperatingRevenue", "SalesRevenueNet"] : ["RegulatedOperatingRevenue"];
+      for (const altTag of altTags) {
         const alt = annualByYear(facts, [altTag], "USD");
         const overlap = Object.keys(alt).filter((fy) => revAnnualBy[fy]?.val != null);
         if (!overlap.length) continue;
@@ -2675,7 +2681,7 @@ async function main() {
     const history = Object.keys(ha.revenue)
       .map(Number)
       .sort((a, b) => a - b)
-      .slice(-10)
+      .slice(-historyDepth(ticker))
       .map((fy) => ({
         fy,
         lines: {
@@ -3199,6 +3205,14 @@ async function main() {
       // GATE A last: the vintage-set selection for balance instants (assets restated to the
       // articulating accession; liabilities/mezzanine/NCI stored only as a self-tying set).
       applyVintageBalanceGate(rec, facts, anchor?.fy ?? null, ticker, fyEnds);
+      // A deep record is read and gated as one series, then split: `history` keeps the ten-year
+      // window every median, sum and audit is defined on, and the older rows ride beside it in
+      // `historyEarly`, which only the record table reads (src/lib/deepHistory.mjs).
+      splitDeepHistory(rec);
+      if (process.env.HISTORY_DEBUG && process.env.HISTORY_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase())) {
+        console.log(`  [history] ${ticker} early:`, JSON.stringify(rec.historyEarly || []));
+        console.log(`  [history] ${ticker} window:`, JSON.stringify(rec.history || []));
+      }
       companies.push(rec);
       console.log(`  ✓ ${ticker} (CIK ${cik}, FY${anchor?.fy ?? "?"})`);
     } else {
