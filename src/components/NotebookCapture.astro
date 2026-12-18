@@ -102,6 +102,11 @@ const { ticker, mode, suffix = "", bondDefault = null, bondName = "", bondAsOf =
     main: () => {
       const box = $("valBox");
       const maint = !!$("oeMaint")?.checked;
+      // The base expenses stock comp at rest; the page's switch adds it back. The snapshot keeps
+      // its field's old meaning (true = the base in use is after stock comp), so a note saved
+      // before the switch was turned round still reads correctly.
+      const sbcBack = !!$("oeSbc")?.checked;
+      const sbcExpensed = parseFloat(box?.dataset.sbc) > 0 && !sbcBack;
       return {
         price: $("px")?.value,
         sharesEntered: $("shInput")?.value,
@@ -114,7 +119,7 @@ const { ticker, mode, suffix = "", bondDefault = null, bondName = "", bondAsOf =
         },
         toggles: {
           normalized: !!$("oeNorm")?.checked,
-          sbcExpensed: !!$("oeSbc")?.checked,
+          sbcExpensed,
           steadyState: maint,
           balanceSheet: !!$("evOn")?.checked,
         },
@@ -132,7 +137,7 @@ const { ticker, mode, suffix = "", bondDefault = null, bondName = "", bondAsOf =
           sym: box?.dataset.sym,
           shares: box?.dataset.shares,
           netDebt: box?.dataset.netdebt,
-          deliveredG: maint ? box?.dataset.gdelivMaint : box?.dataset.gdelivTotal,
+          deliveredG: box?.dataset[(maint ? "gdelivMaint" : "gdelivTotal") + (sbcBack ? "Gross" : "")],
         },
       };
     },

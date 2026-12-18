@@ -401,17 +401,26 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
   // OE-BRIDGE BUILD 4 (the two-row bridge): WALK CLOSURE, the test the survey found missing.
   // For every rendered year, the rows shown must sum to cash from operations to the dollar —
   // net income + depreciation row + amortization row + stock comp + residual = CFO — and owner
-  // earnings must equal CFO minus maintenance, on split and bundled filers both. The split is
-  // presentation only: any variant that moves an owner-earnings dollar fails here.
+  // earnings must equal CFO minus maintenance minus the stock comp the walk takes back out (owner
+  // ruling, 2026-12-18: stock comp is deducted everywhere), on split and bundled filers both. The
+  // split is presentation only: any variant that moves an owner-earnings dollar fails here. The
+  // deduction itself is pinned too: on a record read after stock comp it is the add-back row's own
+  // figure (never a negative one), a year of such a record without the line prints no owner
+  // earnings at all, and a record read before stock comp deducts nothing in any year.
   {
-    const { ownerEarningsBridgeSeries } = await import("../src/lib/fundamentals.mjs");
+    const { ownerEarningsBridgeSeries, ownerEarningsBasis } = await import("../src/lib/fundamentals.mjs");
     let walkFails = [];
-    for (const tk of ["DHR", "AVGO", "MSFT", "GOOGL", "GILD", "ABBV", "COHR", "KO", "AMZN", "FI", "CAT", "JNJ"]) {
+    for (const tk of ["DHR", "AVGO", "MSFT", "GOOGL", "GILD", "ABBV", "COHR", "KO", "AMZN", "FI", "CAT", "JNJ", "WMT", "ETSY"]) {
       const c = byT.get(tk); if (!c) continue;
-      for (const y of ownerEarningsBridgeSeries(c, 5)) {
+      const after = ownerEarningsBasis(c).after;
+      for (const y of ownerEarningsBridgeSeries(c, 10)) {
         const depSum = y.depSplit ? (y.depRow ?? 0) + (y.amortRow ?? 0) : (y.depreciation ?? 0);
         if (Math.abs(y.netIncome + depSum + (y.stockBasedComp ?? 0) + y.other - y.cashFromOps) > 2) walkFails.push(`${tk} FY${y.fy} walk`);
-        if (Math.abs(y.cashFromOps - y.maintCapex - y.ownerEarnings) > 2) walkFails.push(`${tk} FY${y.fy} OE`);
+        const want = after ? (y.stockBasedComp == null ? null : Math.max(0, y.stockBasedComp)) : null;
+        if ((y.stockCompExpensed ?? null) !== want) walkFails.push(`${tk} FY${y.fy} deduction`);
+        if (after && want == null) { if (y.ownerEarnings != null || !y.stockCompGap) walkFails.push(`${tk} FY${y.fy} gap year printed`); continue; }
+        if (Math.abs(y.cashFromOps - y.maintCapex - (want ?? 0) - y.ownerEarnings) > 2) walkFails.push(`${tk} FY${y.fy} OE`);
+        if (Math.abs(y.ownerEarnings - y.growthCapex - y.afterAllCapex) > 2) walkFails.push(`${tk} FY${y.fy} after all capex`);
       }
     }
     tEach(`walk closure holds on every rendered year, split and bundled (${walkFails.slice(0, 4).join(", ")})`, walkFails.map((x) => x.split(" ")[0]));

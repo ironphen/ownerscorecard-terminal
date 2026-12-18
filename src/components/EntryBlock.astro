@@ -45,7 +45,7 @@ const line4 = [postureText, ...facts.stewardship].join(" · ");
   </p>
   {facts.lede ? <p class="eLede">{facts.lede}</p> : null}
   <p class="eRow">
-    <span class="eLab">Owner earnings{facts.oe ? ` ${facts.oe.span}` : ""}</span>
+    <span class="eLab">Owner earnings{facts.oe ? `${facts.oe.beforeStockComp ? ", before stock comp," : ""} ${facts.oe.span}` : ""}</span>
     {facts.oe ? (
       <span class="eFigs">
         {facts.oe.figs.map((f) => (

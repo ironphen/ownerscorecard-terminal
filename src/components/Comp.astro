@@ -8,7 +8,7 @@
 // what other executives make but what this management produced — the one form of
 // pay disclosure that disciplines rather than ratchets (docs/organized-owners.md §11).
 import language from "../data/language.json";
-import { fmtMoney, resolveInsiderOwnership, ownerEarningsAbs } from "../lib/fundamentals.mjs";
+import { fmtMoney, resolveInsiderOwnership, ownerEarningsAbs, ownerEarningsBasis } from "../lib/fundamentals.mjs";
 
 const { company, pay = null } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
@@ -40,8 +40,9 @@ const $m = (v) => {
 };
 const showPay = payYears.length >= 3;
 
-// Against revenue (scale) and operating profit (materiality). Not owner earnings:
-// CFO adds SBC back, so it's baked into that denominator, a muddled comparison.
+// Against revenue (scale) and operating profit (materiality). Not owner earnings: that figure is
+// already after stock comp (a latest year that carries this line is read after it), so the charge
+// would be measured against a denominator it has already reduced.
 const pctOf = (n, d, dp = 0) => (n != null && d && d > 0 ? `${((n / d) * 100).toFixed(dp)}%` : null);
 // One decimal, matching the buyback card's own rounding: the same $279M read "1%" here and
 // "0.6%" there on one page (UX survey M-D), which on a correctness publication is a defect.
@@ -96,7 +97,7 @@ const srcUrl = pay?.sourceUrl || comp?.sourceUrl || null;
           Both pay figures are the company&rsquo;s own, from the pay-versus-performance table its proxy statement files.
           &ldquo;As filed&rdquo; is the Summary Compensation Table total: salary, bonus, and equity awards at their value on the day of grant.
           &ldquo;Actually paid&rdquo; is the SEC&rsquo;s prescribed recalculation, which re-marks those equity awards to their value as they vested; it can be negative.
-          {earnLabel === "Owner earnings" ? "Owner earnings are the whole business's, from the record above, for the same fiscal years." : "Net income is the whole business's, as filed, for the same fiscal years."}
+          {earnLabel === "Owner earnings" ? `Owner earnings are the whole business's${ownerEarningsBasis(company).after ? "" : ", before stock comp"}, from the record above, for the same fiscal years.` : "Net income is the whole business's, as filed, for the same fiscal years."}
           {payYears.some((y) => !y.peoName) && anyName ? " A dash under the name means the filing tags the figure without naming the officer." : ""}
         </p>
       </div>
@@ -118,7 +119,7 @@ const srcUrl = pay?.sourceUrl || comp?.sourceUrl || null;
       {sbc != null && rev ? (
         <li>
           <div class="r"><span class="k">Stock-based compensation</span><span class="v">{$(sbc)}</span></div>
-          <p class="n">Fiscal {company.fy ?? "the latest year"}: {sbcRev} of revenue{sbcOI ? `, equal to ${sbcOI} of operating profit` : ""}. The cash-flow statement adds it back, so operating cash and owner earnings are stated before this cost.</p>
+          <p class="n">Fiscal {company.fy ?? "the latest year"}: {sbcRev} of revenue{sbcOI ? `, equal to ${sbcOI} of operating profit` : ""}. The cash-flow statement adds it back, so operating cash is stated before this cost; owner earnings deduct it.</p>
         </li>
       ) : null}
     </ul>

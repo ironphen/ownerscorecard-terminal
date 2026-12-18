@@ -4,7 +4,7 @@
 // carries the reason it was made, so the page can show its work.
 
 // Owner-earnings margin, so the key-figures strip reads the same Buffett figure (operating cash
-// less maintenance capex) the scorecard and tables do. Call-time use only, so the fundamentals ↔
+// less maintenance capex and stock comp) the scorecard and tables do. Call-time use only, so the fundamentals ↔
 // archetype cycle resolves lazily.
 import { ownerEarningsMargin, oiReliable } from "./fundamentals.mjs";
 import TAXONOMY from "../data/taxonomy.json" with { type: "json" };

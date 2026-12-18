@@ -81,7 +81,9 @@ const fxAsOf = rates?.fxAsOf ?? null;
       The return column is the through-cycle median return on invested capital (normalized return
       on tangible equity for a bank), with compound annual per-share growth over the record beneath
       it. Paid-out profit is the year&rsquo;s dividends times your fraction; retained is the
-      remainder. Averaged owner earnings are the last three filed years. Look-through return on
+      remainder. Owner earnings are operating cash less capital spending and stock comp; a holding
+      whose filing carries no stock comp line is marked before stock comp. Averaged owner earnings
+      are the last three filed years. Look-through return on
       equity is your profit over your equity, across holdings carrying both. Each per-currency
       statement is as filed; the combined statement converts at the dated reference rates it
       names.
@@ -338,7 +340,11 @@ const fxAsOf = rates?.fxAsOf ?? null;
           }
           tr.append(retTd);
           for (const k of ["rev", "oe", "ni"]) {
-            tr.append(el("td", "num" + (row[k] == null ? " miss" : ""), row[k] == null ? "—" : money(row[k], row.sym)));
+            const td = el("td", "num" + (row[k] == null ? " miss" : ""), row[k] == null ? "—" : money(row[k], row.sym));
+            // Owner earnings are after stock comp; a holding whose record carries no stock comp
+            // line says so on its own cell, so it is never summed in unmarked.
+            if (k === "oe" && row[k] != null && card.oeBasis && card.oeBasis.gap) td.append(el("span", "growLine", "before stock comp"));
+            tr.append(td);
           }
           const ndTd = el("td", "num" + (row.netDebt == null ? " miss" : ""));
           if (row.netDebt == null) ndTd.textContent = "—";

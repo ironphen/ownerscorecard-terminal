@@ -83,9 +83,13 @@ function censusFrom(cards) {
     if (q.roicThroughCycle?.lo != null && Number.isFinite(q.roicThroughCycle.lo)) worstRoic.push(q.roicThroughCycle.lo);
     if (q.operatingMarginThroughCycle?.median != null) opMargin.push(q.operatingMarginThroughCycle.median);
     if (q.grossMarginLatest != null && Number.isFinite(q.grossMarginLatest)) grossMargin.push(q.grossMarginLatest);
-    if (q.ownerEarningsMarginThroughCycle?.median != null) oeMargin.push(q.ownerEarningsMarginThroughCycle.median);
+    // One footing per median. Owner earnings are after stock comp; a record with no stock comp line
+    // for its latest year is read before it (card.oeBasis) and stays out of the two owner-earnings
+    // distributions, which would otherwise blend the two readings into one median.
+    const oeAfter = card.oeBasis?.after === true;
+    if (oeAfter && q.ownerEarningsMarginThroughCycle?.median != null) oeMargin.push(q.ownerEarningsMarginThroughCycle.median);
     if (cm.revenueGrowthDelivered != null && Number.isFinite(cm.revenueGrowthDelivered)) revGrowth.push(cm.revenueGrowthDelivered);
-    if (cm.ownerEarningsGrowthDelivered != null && Number.isFinite(cm.ownerEarningsGrowthDelivered)) oeGrowth.push(cm.ownerEarningsGrowthDelivered);
+    if (oeAfter && cm.ownerEarningsGrowthDelivered != null && Number.isFinite(cm.ownerEarningsGrowthDelivered)) oeGrowth.push(cm.ownerEarningsGrowthDelivered);
     if (sv.currentRatio != null && Number.isFinite(sv.currentRatio)) currentRatio.push(sv.currentRatio);
     if (sv.interestCoverage != null && Number.isFinite(sv.interestCoverage)) interestCoverage.push(sv.interestCoverage);
 

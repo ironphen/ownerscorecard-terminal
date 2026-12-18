@@ -72,6 +72,11 @@ const returnedSplit = !cap ? ""
   : cap.div > 0 && cap.bb > 0 ? `${$(cap.div)} as dividends and ${$(cap.bb)} as buybacks`
   : cap.div > 0 ? "all as dividends" : "all as buybacks";
 
+// Part of the record's buybacks stood against stock comp that owner earnings already charged.
+const bbOffset = !!cap && cap.bbOnOE > 0 && cap.bbBeyond < cap.bbOnOE;
+// A record with no stock comp line for its latest year is read before stock comp throughout.
+const oeBeforeMark = cap?.oeBefore ? " (before stock comp)" : "";
+
 // The report-card facts, each a value and one plain line of context. No grade: the row
 // states what happened and stops. Rows the data can't fill drop out.
 const facts = cap
@@ -80,8 +85,16 @@ const facts = cap
         key: "returned",
         label: "Returned to owners",
         value: $(cap.returned),
+        // Against owner earnings the buybacks count beyond the stock comp of their years, which owner
+        // earnings has already charged (returnedToOwners); the gross figures stay in the sentence. The
+        // proportion covers the years that carry an owner-earnings figure, and names them where that
+        // is fewer than the section's span.
         note: cap.oeTotal > 0
-          ? `${pct(cap.returnedOfOE)} of the owner earnings the business produced over the span, ${returnedSplit}.`
+          ? (cap.oeSpan || bbOffset
+            ? `${returnedSplit.charAt(0).toUpperCase()}${returnedSplit.slice(1)}. ${cap.oeSpan ? `Over ${cap.oeSpan}, the years with an owner-earnings figure, ` : ""}${bbOffset
+                ? `${cap.bbBeyond > 0 ? $(cap.bbBeyond) : "None"} of the ${cap.oeSpan ? `${$(cap.bbOnOE)} of ` : ""}buybacks went beyond the stock comp of their years; counted that way, the return was`
+                : "the return was"} ${pct(cap.returnedOfOE)} of the owner earnings ${cap.oeSpan ? "of those years" : "the business produced over the span"}${oeBeforeMark}.`
+            : `${pct(cap.returnedOfOE)} of the owner earnings the business produced over the span${oeBeforeMark}, ${returnedSplit}.`)
           : `${returnedSplit.charAt(0).toUpperCase()}${returnedSplit.slice(1)}.`,
         show: cap.returned > 0,
       },
@@ -143,7 +156,9 @@ const facts = cap
         label: "Return on what it retained",
         value: cap.returnOnRetained != null ? pct(cap.returnOnRetained) : "—",
         note: cap.returnOnRetained != null
-          ? `Of the earnings it kept rather than paid out (${$(cap.retainedEarnings)} over the span), annual owner earnings (first three years vs last three) ${cap.incrementalOE >= 0 ? "grew" : "fell"} ${$(Math.abs(cap.incrementalOE))}, so each retained ${sym}1 ${cap.returnOnRetained >= 0 ? "added about" : "gave back about"} ${Math.abs(cap.returnOnRetained).toFixed(2)} of yearly owner earnings.`
+          ? `Of the earnings it kept rather than paid out (${$(cap.retainedEarnings)} over ${cap.oeSpan ? `${cap.oeSpan}, the years with an owner-earnings figure` : "the span"}), annual owner earnings${cap.oeBefore ? " before stock comp" : ""} (first three years vs last three) ${cap.incrementalOE >= 0 ? "grew" : "fell"} ${$(Math.abs(cap.incrementalOE))}, so each retained ${sym}1 ${cap.returnOnRetained >= 0 ? "added about" : "gave back about"} ${Math.abs(cap.returnOnRetained).toFixed(2)} of yearly owner earnings.`
+          : cap.oeYears < 4
+          ? `Not computed: ${cap.oeYears === 1 ? "one year carries" : `${cap.oeYears} years carry`} an owner-earnings figure, too few to read growth across.`
           : "Not computed: owner earnings are negative over the span, or nearly all earnings were paid out, leaving too little retained to measure a return on.",
         show: cap.returnOnRetained != null || cap.retainedEarnings > 0,
       },

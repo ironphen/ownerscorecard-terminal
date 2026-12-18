@@ -168,7 +168,7 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
               {r.industryHref ? <a href={r.industryHref}>{r.industry}</a> : r.industry}
             </td>
             {r.cells.map((cell) => (
-              <td class={`num${cell.sort == null ? " off" : ""}`} data-s={cell.sort}>{cell.text}</td>
+              <td class={`num${cell.sort == null ? " off" : ""}`} data-s={cell.sort}>{cell.text}{cell.mark ? <span class="cmark">{cell.mark}</span> : null}</td>
             ))}
           </tr>
         ))}
@@ -381,6 +381,9 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
 
     table.grp td.num { text-align: right; font-family: var(--sans); font-size: 12.5px; color: var(--ink); }
     table.grp td.num.off { color: var(--faint); }
+    /* A cell read on another footing than its column header (owner earnings before stock comp)
+       says so on its own second line, in the basis line's register. */
+    table.grp td.num .cmark { display: block; font-size: 10px; color: var(--muted); margin-top: 1px; }
     table.grp td.tk { font-family: var(--sans); font-weight: 700; font-size: 12.5px; }
     table.grp td.nm { font-family: var(--serif); font-size: 13px; color: var(--ink-soft); }
     /* The cap lives on the span, not the cell: a 60-character legal name would otherwise set a

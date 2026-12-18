@@ -8,7 +8,7 @@
 // page uses, so the two surfaces can never disagree on the figures behind the answer.
 
 import { classify, financialKind, financialSubtype } from "./archetype.mjs";
-import { liquidAssets, netDebtOf, maintenanceCapex, ownerEarningsAbs, debtReliable } from "./fundamentals.mjs";
+import { liquidAssets, netDebtOf, maintenanceCapex, ownerEarningsAbs, ownerEarningsBeforeStockComp, ownerEarningsBasis, stockCompOf, debtReliable } from "./fundamentals.mjs";
 import { tangibleEquity } from "./financials.mjs";
 import { ffoPerShare } from "./reits.mjs";
 import { earningsPower } from "./normalize.mjs";
@@ -61,7 +61,20 @@ export function valuationModel(company) {
   const shares = (company.sharesForValue?.val > 0 ? company.sharesForValue.val : null)
     ?? L.sharesDiluted ?? company.lines?.sharesDiluted ?? null;
   const cfo = L.cashFromOps, capex = L.capex;
-  const ownerEarnings = cfo != null && capex != null ? cfo - Math.abs(capex) : null;
+  // STOCK COMP IS AN EXPENSE IN EVERY BASE (owner ruling, 2026-12-18), exactly as on the company
+  // page: the latest year, the through-cycle figure and the steady-state figure are all after it,
+  // and `sbc` is the amount a surface may add back, with `gDelivGross` the delivered rate on the
+  // same footing so a base is never set against a record on the other one. A record that carries
+  // no stock comp line for its latest fiscal year (ownerEarningsBasis) deducts nothing in any
+  // year, offers nothing to add back, and says so through `sbcGap`.
+  const oeBasis = ownerEarningsBasis(company);
+  const sbc = oeBasis.after ? (stockCompOf(L) ?? stockCompOf(company.lines) ?? 0) : 0;
+  const sbcOfYear = (l) => (oeBasis.after ? stockCompOf(l) : 0);
+  const fcfOf = (l, gross) => {
+    const sc = gross ? 0 : sbcOfYear(l);
+    return l.cashFromOps != null && l.capex != null && sc != null ? l.cashFromOps - Math.abs(l.capex) - sc : null;
+  };
+  const ownerEarnings = cfo != null && capex != null ? cfo - Math.abs(capex) - sbc : null;
   // The headline net-debt figure: cash + short-term only (netDebtOf), the one definition
   // every surface shares — never liquidAssets, which folds in long-term marketable and would
   // sign-flip a cash-rich name against the grouping table and the company page.
@@ -76,7 +89,7 @@ export function valuationModel(company) {
   const eps3 = niH.length >= 2 && shares ? niH.reduce((a, b) => a + b, 0) / niH.length / shares : null;
   const bvps = L.stockholdersEquity != null && shares ? L.stockholdersEquity / shares : null;
 
-  const oeHist = (company.history || []).map((h) => (h.lines.cashFromOps != null && h.lines.capex != null ? h.lines.cashFromOps - Math.abs(h.lines.capex) : null));
+  const oeHist = (company.history || []).map((h) => fcfOf(h.lines, false));
   // The card's oe3 feeds ONLY /owner's "averaged owner earnings, last three filed years", so
   // it must be a genuine three-year average or absent — a 2-year or single-year figure labeled
   // "three years" is a wrong basis (2026-07-17 correctness sweep). The valuation's own
@@ -84,11 +97,13 @@ export function valuationModel(company) {
   const oe3vals = [...oeHist].reverse().filter((v) => v != null).slice(0, 3);
   const oe3 = oe3vals.length >= 3 ? oe3vals.reduce((a, b) => a + b, 0) / oe3vals.length : null;
   const oeNormalized = earningsPower(company)?.normOE ?? oe3;
-  const sbc = L.stockBasedComp ?? company.lines?.stockBasedComp ?? 0;
 
   const maintCx = maintenanceCapex(company);
-  const ownerEarningsMaint = cfo != null && maintCx != null ? cfo - maintCx : null;
-  const oeHistMaint = (company.history || []).map((h) => (h.lines.cashFromOps != null && h.lines.depreciation != null ? h.lines.cashFromOps - h.lines.depreciation : null));
+  const ownerEarningsMaint = cfo != null && maintCx != null ? cfo - maintCx - sbc : null;
+  // The steady-state history is the site's one owner-earnings series (ownerEarningsAbs), as on the
+  // company page: this read operating cash less raw depreciation until 2026-12, a third quiet
+  // variant that neither the bridge nor the valuation tool printed.
+  const oeHistMaint = (company.history || []).map((h) => ownerEarningsAbs(h.lines, company));
   const oem3vals = [...oeHistMaint].reverse().filter((v) => v != null).slice(0, 3);
   const oe3Maint = oem3vals.length >= 2 ? oem3vals.reduce((a, b) => a + b, 0) / oem3vals.length : ownerEarningsMaint;
   const offerMaint = ownerEarningsMaint != null && ownerEarnings != null && maintCx != null && capex != null && maintCx < Math.abs(capex) * 0.9;
@@ -98,6 +113,16 @@ export function valuationModel(company) {
   const oeAbsHist = (company.history || []).filter((h) => h?.lines?.revenue != null).map((h) => ({ fy: h.fy, v: ownerEarningsAbs(h.lines, company) })).filter((p) => p.v != null);
   const gDeliv5 = oeAbsHist.length > 5 ? deliveredOe(oeAbsHist.slice(-5)) : null;
   const gDeliv = gDeliv5 ?? gDelivTrend; // the reference-value anchor, exactly as Valuation's data-gdeliv
+  // The same anchor with stock comp added back in every year, for a surface whose base adds it
+  // back. Only where there is stock comp to add back.
+  const gDelivGross = (() => {
+    if (!(sbc > 0)) return null;
+    const pts = (company.history || []).filter((h) => h?.lines?.revenue != null)
+      .map((h) => ({ fy: h.fy, v: ownerEarningsBeforeStockComp(h.lines, company) })).filter((q) => q.v != null);
+    const g5 = pts.length > 5 ? deliveredOe(pts.slice(-5)) : null;
+    const series = (company.history || []).map((h) => fcfOf(h.lines, true)).filter((v) => v != null);
+    return g5 ?? trendGrowth(series.slice(-8));
+  })();
 
   const maintBasePos = offerMaint && (((ownerEarningsMaint ?? -1) > 0) || ((oe3Maint ?? -1) > 0));
   const normBasePos = (oeNormalized ?? -1) > 0;
@@ -144,7 +169,8 @@ export function valuationModel(company) {
     mode, offModel, runnable, negMode, bankRunnable, reitRunnable, isBank, isInsurer, isReit, finKind,
     shares, netDebt,
     oe: ownerEarnings, oeNormalized, oeMaint: ownerEarningsMaint, oe3, oe3Maint, sbc, offerMaint, defaultMaint, defaultNorm,
-    eps3, bvps, gDeliv, rev, gRev, ni: niNow,
+    sbcAfter: oeBasis.after, sbcGap: oeBasis.gap,
+    eps3, bvps, gDeliv, gDelivGross, rev, gRev, ni: niNow,
     tbvps, bvpsBank, epsBank, rotce, tbvGrowth,
     ffops, dpsReit, ffoGrowth,
     oeMarginNow, profitableNeg,

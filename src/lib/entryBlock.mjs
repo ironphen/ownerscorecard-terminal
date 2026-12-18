@@ -11,7 +11,7 @@
 // renders ~3,530 of these in one build, and later surfaces (chapters, the punch card) will render
 // the same companies again.
 import { capitalHistory } from "./capital.mjs";
-import { cashPosition, fmtMoney, currencySymbol, ownerEarningsAbs, debtCaveat } from "./fundamentals.mjs";
+import { cashPosition, fmtMoney, currencySymbol, ownerEarningsAbs, ownerEarningsBasis, debtCaveat } from "./fundamentals.mjs";
 import { businessPhrase, weakLede, approvedLede } from "./business.mjs";
 import { compositionSentence } from "./segments.mjs";
 import { classify } from "./archetype.mjs";
@@ -40,19 +40,22 @@ function retainedSentence(cap, cur) {
   const sym = currencySymbol(cur);
   const re = cap.retainedEarnings;
   const inc = cap.incrementalOE;
+  // capitalHistory sums retention over the years that carry an owner-earnings figure, and names
+  // that window (oeSpan) where it is shorter than the section's span.
+  const over = cap.oeSpan || cap.span;
   const grewClause =
     inc != null ? `annual owner earnings ${inc >= 0 ? "grew" : "fell"} ${$(Math.abs(inc))}` : null;
   if (re > 0) {
     const rr = cap.returnOnRetained;
     const per = rr != null ? `, ${sym}${rr.toFixed(2)} per ${sym}1 retained` : "";
     return grewClause
-      ? `Retained ${$(re)} of earnings over ${cap.span}; ${grewClause}${per}.`
-      : `Retained ${$(re)} of earnings over ${cap.span}.`;
+      ? `Retained ${$(re)} of earnings over ${over}; ${grewClause}${per}.`
+      : `Retained ${$(re)} of earnings over ${over}.`;
   }
   // Nothing retained on net: dividends and buybacks exceeded the earnings of the span.
   return grewClause
-    ? `Paid out ${$(-re)} more than it earned over ${cap.span}; ${grewClause}.`
-    : `Paid out ${$(-re)} more than it earned over ${cap.span}.`;
+    ? `Paid out ${$(-re)} more than it earned over ${over}; ${grewClause}.`
+    : `Paid out ${$(-re)} more than it earned over ${over}.`;
 }
 
 const _cache = new WeakMap();
@@ -90,6 +93,8 @@ export function entryFacts(company, extras = {}) {
       .filter((f) => f.v != null && f.fy != null);
     if (figs.length) {
       oe = {
+        // A record with no stock comp line for its latest year is read before stock comp, and the row says so.
+        beforeStockComp: !ownerEarningsBasis(company).after,
         span: figs.length > 1 ? `${figs[0].fy}–${figs[figs.length - 1].fy}` : `FY${figs[0].fy}`,
         figs: figs.map((f) => ({ fy: f.fy, label: fmtMoney(f.v, cur) })),
         series: figs.map((f) => f.v),
