@@ -7,7 +7,8 @@
 // "stranded" on January 1); a refresh that REPLACES a bellwether with a stranded record is an
 // error; one that merely aged in place does not block a refresh and fails the heartbeat instead;
 // the heartbeat ages a quarantined record and a quarantined filing-language entry on their own
-// clocks; and it fails on a European record the source has not been readable for in three weeks.
+// clocks; and it fails on a European record the source has not been readable for in three weeks,
+// and on an ADR record the SEC read has not replaced in forty-five days.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -188,6 +189,21 @@ check("one unread for longer than three weeks fails it, by name", r.status === 1
 build(data);
 r = heartbeat();
 check("with no record marked the heartbeat says nothing about it", r.status === 0 && !/unread since/.test(r.stdout), r.stdout);
+
+// ---- the heartbeat's ADR leg: a record the SEC read could not replace ----
+// The ADR fetch keeps a sound record on file when today's read cannot be shown or nothing came back
+// for the ticker, and marks it the same way (scripts/adrPool.mjs). Six weekly runs and one monthly
+// rebuild of the universe is the line.
+const adrUnreadSince = (since, ticker = "SAP") => { build(data, (pool, companies) => { if (pool === "ADR") companies.find((c) => c.ticker === ticker).unreadSince = since; }); return heartbeat(); };
+r = adrUnreadSince(day(8));
+check("an ADR record unread for 8 days is listed but does not fail the heartbeat", r.status === 0 && /ADR\/SAP\s+unread since \d{4}-\d{2}-\d{2}\s+\(8d\)\s+\[max 45d\]/.test(r.stdout), r.stdout + r.stderr);
+r = adrUnreadSince(day(45));
+check("…nor on the forty-fifth day", r.status === 0 && /ADR\/SAP\s+unread since/.test(r.stdout), r.stdout + r.stderr);
+r = adrUnreadSince(day(46));
+check("one unread for longer than that fails it, by name", r.status === 1 && /ADR\/SAP has not been read from the SEC since \d{4}-\d{2}-\d{2} \(46 days, > 45\)/.test(r.stderr), r.stderr);
+check("…and the European line is not applied to it", !/EU\/SAP/.test(r.stdout + r.stderr) && !/filings\.xbrl\.org/.test(r.stderr), r.stderr);
+r = adrUnreadSince("not a date");
+check("a mark that is not a date is not read as one", r.status === 0 && !/unread since/.test(r.stdout), r.stdout + r.stderr);
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`\nrecordAgeTest: ${pass} passed, ${fail} failed`);

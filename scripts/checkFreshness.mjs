@@ -168,6 +168,29 @@ if (lang?.companies) {
   }
 }
 
+// ---- ADR records the SEC read could not replace ----
+// The ADR fetch keeps a sound record on file when today's read of that company cannot be shown: the
+// read came back below the quality floor, or the SEC returned nothing for the ticker
+// (scripts/adrPool.mjs). It marks the record with the day that began (`unreadSince`) and asks again
+// on every run. Each is listed here daily, because the pool's own stamp moves with the rest and
+// says nothing about them. One that has gone unread for more than ADR_UNREAD_MAX_DAYS (45) fails
+// the heartbeat. That is six weekly runs and one monthly rebuild of the universe. The rebuild is
+// what cures most of them: of the 19 tickers the SEC returned nothing for on 2026-12-18, ten had
+// been renamed by their company and nine had left US listing or filed to, and a rebuilt universe
+// carries neither. A record still marked after it is one the SEC does answer for, with something
+// the fetch cannot show (four that day, Brookfield among them). The run log names the registrant
+// it read, and only a person can say whether that is the company.
+{
+  const UMAX = Number(process.env.ADR_UNREAD_MAX_DAYS || 45);
+  const unreadAdr = (read("fundamentals.adr.json")?.companies || []).filter((c) => typeof c.unreadSince === "string" && /^\d{4}-\d{2}-\d{2}/.test(c.unreadSince));
+  if (unreadAdr.length) console.log("\nADR, not read from the SEC (the record on file is kept, and asked for again each run):");
+  for (const c of unreadAdr) {
+    const a = ageDays(c.unreadSince);
+    console.log(`  ${`ADR/${c.ticker}`.padEnd(26)} unread since ${c.unreadSince}  (${a}d)  [max ${UMAX}d]`);
+    if (a > UMAX) problems.push(`ADR/${c.ticker} has not been read from the SEC since ${c.unreadSince} (${a} days, > ${UMAX}) — its record is frozen at FY${c.fy ?? "?"}. The Fundamentals run log says why: "no CIK" is a ticker that was renamed or delisted, which leaves when the universe is rebuilt (the monthly run, or rebuild_universe on the Fundamentals workflow); "below quality floor as read today (CIK …)" names the registrant the SEC now lists under that ticker, and scripts/cikResolve.mjs holds the override if that is the wrong one`);
+  }
+}
+
 // ---- bellwethers two annual reports behind ----
 // auditIntegrity blocks a refresh that REPLACES a bellwether's record with a stranded one. A
 // bellwether whose published record simply ages past the line (30 months after its fiscal year end,
