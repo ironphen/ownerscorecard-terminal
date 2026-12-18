@@ -565,3 +565,21 @@ export function debtWallIsCurrent(wall, company) {
   const gap = Math.abs(new Date(`${company.periodEnd}T00:00:00Z`) - new Date(`${wall.asOf}T00:00:00Z`)) / 86400000;
   return gap <= 14;
 }
+
+// A schedule read from the filing's text in the wrong unit: the table says "in thousands" and the
+// figures were taken as millions, or the reverse. Plexus's FY2026 schedule read $159.0B and $50.0B
+// against $209M of debt on its balance sheet, a thousandfold exactly, and the audit held the whole
+// record back as "the wrong table". Within a factor of two of a thousandfold either way is a unit
+// slip, not a different table: the 450 current schedules beside a debt line on 2026-12-18 run from
+// 1/228 of it (American Healthcare REIT, a partial table) to 2.2 times it, none near a thousandfold.
+export function debtWallUnitSlip(wall, company) {
+  const debt = company?.lines?.totalDebt, total = wall?.total;
+  if (!(debt > 0) || !(total > 0)) return false;
+  const r = total / debt;
+  return (r >= 500 && r <= 2000) || (r >= 1 / 2000 && r <= 1 / 500);
+}
+
+// The schedule the page renders: the record's own year's, in the record's unit.
+export function debtWallShown(wall, company) {
+  return !!wall && debtWallIsCurrent(wall, company) && !debtWallUnitSlip(wall, company);
+}
