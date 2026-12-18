@@ -25,6 +25,30 @@ const SEC_UA = process.env.SEC_USER_AGENT || "OwnerScorecard research hello@owne
 //    Exxon Mobil record (Revenues FY2011-2025, latest $332B) lives under the classic CIK 34088.
 export const CIK_OVERRIDE = { FI: "0000798354", XOM: "0000034088" };
 
+// A company that reorganizes into a new registrant moves its ticker to the new CIK on the day the
+// new shares list, but the new registrant has no annual report until its first year end, so the
+// SEC holds the company's whole financial history under the old CIK. Read through the
+// predecessor only while the ticker still points at the named successor AND that successor has
+// filed no annual report; the first 20-F/40-F/10-K it files ends the arrangement by itself
+// (it carries the prior-year comparatives), and nothing here needs removing for that.
+//
+// Adjudicated 2026-12-18 from the SEC's own registrant records (submissions API):
+//   BN   Brookfield Corporation (Ontario, 0001001085, NYSE delisting notice 25-NSE 2026-12-03) to
+//        Brookfield Corp Ltd. (0002161815, now listed as BN; insider filings only so far).
+//   BIP  Brookfield Infrastructure Partners L.P. (0001406234, deregistration 15-12G 2026-12-04; its
+//        preferred units stay listed) to Brookfield Infrastructure Partners Inc. (0002155396).
+//   CDLR Cadeler A/S (0001978867, deregistration 15-12G 2026-12-09) to Cadeler plc (0002063345).
+//   NVGS Navigator Holdings Ltd. (0001581804, 25-NSE 2026-12-03, 15-12G 2026-12-14) to Navigator
+//        Gas plc (0002152859, now listed as NVGS).
+// The same business in each case, reorganized in place: the predecessor's history is the company's
+// history. A ticker that changed hands between different companies never belongs here.
+export const PREDECESSOR_CIK = {
+  BN: { successor: "0002161815", predecessor: "0001001085" },
+  BIP: { successor: "0002155396", predecessor: "0001406234" },
+  CDLR: { successor: "0002063345", predecessor: "0001978867" },
+  NVGS: { successor: "0002152859", predecessor: "0001581804" },
+};
+
 // Merge SEC's two ticker files into one upper-case-ticker → 10-digit-CIK map. The exchange file only
 // fills gaps the main file leaves (main wins on any overlap).
 export function buildCikMap(mainJson, exchJson) {
