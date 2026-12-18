@@ -151,6 +151,23 @@ if (lang?.companies) {
   }
 }
 
+// ---- European records the source could not be read for ----
+// The Europe fetch keeps the record on file when a company's filings cannot be downloaded
+// (scripts/fetchEuFundamentals.mjs), marks it with the day that began (`unreadSince`), and asks
+// again on every run. Each is listed here daily. One that has gone unread for more than
+// EU_UNREAD_MAX_DAYS (21: three weekly runs) fails the heartbeat: by then it is not a slow day at
+// the source but a filing the fetch can no longer reach, and that company's page has stopped moving.
+{
+  const UMAX = Number(process.env.EU_UNREAD_MAX_DAYS || 21);
+  const unreadEu = (read("fundamentals.eu.json")?.companies || []).filter((c) => typeof c.unreadSince === "string" && /^\d{4}-\d{2}-\d{2}/.test(c.unreadSince));
+  if (unreadEu.length) console.log("\nEurope, not read from the source (the record on file is kept, and asked for again each run):");
+  for (const c of unreadEu) {
+    const a = ageDays(c.unreadSince);
+    console.log(`  ${`EU/${c.ticker}`.padEnd(26)} unread since ${c.unreadSince}  (${a}d)  [max ${UMAX}d]`);
+    if (a > UMAX) problems.push(`EU/${c.ticker} has not been read from filings.xbrl.org since ${c.unreadSince} (${a} days, > ${UMAX}) — its record is frozen at FY${c.fy ?? "?"}; the Fundamentals (Europe) run log names the download that fails`);
+  }
+}
+
 // ---- bellwethers two annual reports behind ----
 // auditIntegrity blocks a refresh that REPLACES a bellwether's record with a stranded one. A
 // bellwether whose published record simply ages past the line (30 months after its fiscal year end,
