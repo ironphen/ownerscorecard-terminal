@@ -118,6 +118,22 @@ if (lang?.companies) {
   }
 }
 
+// ---- quarantine: companies held at their last published record (scripts/quarantine.mjs) ----
+// A refresh no longer blocks on one bad filer; it holds that company back and publishes the rest.
+// The hold must not become the new silent freeze, so every hold is listed here, and one older than
+// QUARANTINE_MAX_DAYS (default 30) fails the heartbeat: by then the gate or the extraction needs a
+// human, not another week of the prior record.
+{
+  const QMAX = Number(process.env.QUARANTINE_MAX_DAYS || 30);
+  const holds = read("quarantine.json")?.companies || [];
+  for (const q of holds) {
+    const a = ageDays(q.since || "1970-01-01");
+    const why = (q.gates || []).map((g) => g.gate).join(", ");
+    console.log(`⚠ quarantined ${q.pool}/${q.ticker} for ${a} day(s) (${q.action}; ${why})`);
+    if (a > QMAX) problems.push(`${q.pool}/${q.ticker} has been quarantined ${a} days (> ${QMAX}) on ${why} — fix the gate or the extraction; it is still showing its FY${q.heldFy ?? "?"} record`);
+  }
+}
+
 // ---- rates legs: the valuation's bond anchor and every ADR/JP translation's USD basis ----
 // Each leg of fetchRates fails soft and carries its prior value forever, so a permanently
 // broken source (URL change, key requirement) freezes a leg silently while the wire keeps the

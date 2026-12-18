@@ -12,6 +12,7 @@ import { floatYield, FLOAT_YIELD_CAP } from "../src/lib/peers.mjs";
 import { acquisitionRecord } from "../src/lib/acquisitions.mjs";
 import TAXONOMY from "../src/data/taxonomy.json" with { type: "json" };
 import ADR_RATIOS from "../src/data/adrRatios.json" with { type: "json" };
+import { quarantine } from "./quarantine.mjs";
 
 const load = (f) => { try { return JSON.parse(readFileSync("src/data/" + f, "utf8")).companies || []; } catch { return []; } };
 const us = load("fundamentals.json"), adr = load("fundamentals.adr.json"), jp = load("fundamentals.jp.json");
@@ -20,8 +21,30 @@ const byT = new Map(all.map((c) => [c.ticker, c]));
 const lang = (() => { try { return JSON.parse(readFileSync("src/data/language.json", "utf8")).companies || {}; } catch { return {}; } })();
 const card = (t) => { const c = byT.get(t); return c ? buildCompareCard(c, lang[t] || null) : null; };
 
+// A gate that names ONE company passes that ticker as its third argument. In quarantine mode (the
+// data refreshes set QUARANTINE_FILE) such a failure holds that company at its published record and
+// lets the rest of the pool publish; the workflow then re-runs this file strictly, so a hold that
+// does not cure the failure still blocks. Gates about the library or the pool as a whole take no
+// ticker and fail as they always did. See scripts/quarantine.mjs.
+const poolOf = new Map([...jp.map((c) => [c.ticker, "JP"]), ...adr.map((c) => [c.ticker, "ADR"]), ...us.map((c) => [c.ticker, "US"])]);
 let failed = 0;
-const t = (name, ok) => { if (!ok) { failed++; console.error(`✗ ${name}`); } else console.log(`ok ${name}`); };
+const t = (name, ok, tk) => {
+  if (ok) { console.log(`ok ${name}`); return; }
+  if (tk && quarantine({ pool: poolOf.get(tk), ticker: tk, gate: "correctnessGates", reason: name })) return;
+  failed++; console.error(`✗ ${name}`);
+};
+// A pool-wide gate with a list of offending tickers: each offender is quarantined on its own; any
+// that cannot be (quarantine off, unknown pool) fails the gate as before.
+const tEach = (name, offenders) => {
+  if (!offenders.length) { console.log(`ok ${name}`); return; }
+  const unheld = [...new Set(offenders)].filter((tk) => !quarantine({ pool: poolOf.get(tk), ticker: tk, gate: "correctnessGates", reason: name }));
+  if (unheld.length) { failed++; console.error(`✗ ${name}`); }
+};
+// Pins measured on the FY2025 record: a running total (cumAcq, cumAmort) grows every time a filer
+// files a new year, so the pin subtracts whatever fiscal years the record has gained since FY2025
+// rather than going red on the first new 10-K (ADI and AVGO did exactly that in Nov-Dec 2026).
+const sinceFy2025 = (c, line) => (c.history || []).filter((h) => h.fy > 2025).reduce((s, h) => s + (h.lines?.[line] ?? 0), 0);
+const fy2025Years = (c) => (c.history || []).filter((h) => h.fy > 2025).length;
 
 // 1. ONE net-debt definition on every surface: the compare card's figure IS netDebtOf(L), the
 //    same formula the grouping table and company entry block use. No sign-flip across surfaces.
@@ -29,7 +52,7 @@ for (const tk of ["AAPL", "MSFT", "JPM"]) {
   const c = byT.get(tk); if (!c) continue;
   const L = c.ttm?.lines || c.lines || {};
   const cd = card(tk);
-  t(`net debt on the compare card matches netDebtOf for ${tk}`, cd && cd.price && Math.abs((cd.price.netDebt ?? 0) - Math.round(netDebtOf(L))) <= 1);
+  t(`net debt on the compare card matches netDebtOf for ${tk}`, cd && cd.price && Math.abs((cd.price.netDebt ?? 0) - Math.round(netDebtOf(L))) <= 1, tk);
 }
 t("netDebtOf excludes long-term marketable (cash + short-term only)",
   netDebtOf({ totalDebt: 100, cashAndEquivalents: 30, shortTermInvestments: 10, longTermMarketable: 50 }) === 60);
@@ -42,20 +65,20 @@ for (const tk of ["8058", "8001", "8002"]) { // Mitsubishi, Itochu, Marubeni (tr
   if (oiReliable(c)) continue; // only assert where the gate says the operating line is unreliable
   const cd = card(tk);
   t(`compare card withholds ROIC/op-margin for oiReliable-false ${tk}`,
-    cd && cd.quality && cd.quality.roicThroughCycle == null && cd.quality.operatingMarginThroughCycle == null && cd.quality.roeThroughCycle != null);
+    cd && cd.quality && cd.quality.roicThroughCycle == null && cd.quality.operatingMarginThroughCycle == null && cd.quality.roeThroughCycle != null, tk);
 }
 
 // 3. JP companies read their real industry on the compare card, not "Diversified" (industryOf must
 //    consult the taxonomy JP map, the same source the shelf/chapter surfaces use).
 for (const [tk, want] of [["7203", "Automobiles"], ["6758", "Entertainment & Studios"], ["1332", "Food Products"]]) {
   const c = byT.get(tk); if (!c) continue;
-  t(`JP ${tk} industry is "${want}", not Diversified`, industryOf(c).label === want);
+  t(`JP ${tk} industry is "${want}", not Diversified`, industryOf(c).label === want, tk);
 }
 
 // 4. The per-ticker taxonomy overrides the sweep added resolve correctly (override beats SIC).
 for (const [tk, want] of [["GLW", "Electronic Components & Instruments"], ["CAE", "Aerospace & Defense"], ["HUBB", "Electrical Equipment"], ["MRCY", "Aerospace & Defense"]]) {
   const c = byT.get(tk); if (!c) continue;
-  t(`override ${tk} → ${want}`, industryOf(c).label === want);
+  t(`override ${tk} → ${want}`, industryOf(c).label === want, tk);
 }
 t("SIC 3670 maps to Information Technology / Electronic Components & Instruments",
   TAXONOMY.sic["3670"]?.sector === "Information Technology" && TAXONOMY.sic["3670"]?.industry === "Electronic Components & Instruments");
@@ -77,7 +100,7 @@ t("oe3 is the mean with three owner-earnings years", (() => {
 const ttmName = us.find((c) => c.ttm?.lines && c.ticker);
 if (ttmName) {
   const cd = card(ttmName.ticker);
-  t(`price.vintage.ttm true for a TTM-stitched filer (${ttmName.ticker})`, cd?.price?.vintage?.ttm === true && !!cd.price.vintage.asOf);
+  t(`price.vintage.ttm true for a TTM-stitched filer (${ttmName.ticker})`, cd?.price?.vintage?.ttm === true && !!cd.price.vintage.asOf, ttmName.ticker);
 }
 
 // ---- sweep #2 gates ----
@@ -93,8 +116,8 @@ t("FLOAT_YIELD_CAP is 15%", FLOAT_YIELD_CAP === 0.15);
 for (const tk of ["JPM", "ACGL", "O"]) { // bank, insurer, REIT
   const cd = card(tk); if (!cd) continue;
   const gr = cd.survival?.graham;
-  t(`${tk} (financial) carries no Graham defensive tests on the card`, Array.isArray(gr) && gr.length === 0);
-  t(`${tk} (financial) has no interest-coverage on the card`, cd.survival?.interestCoverage == null);
+  t(`${tk} (financial) carries no Graham defensive tests on the card`, Array.isArray(gr) && gr.length === 0, tk);
+  t(`${tk} (financial) has no interest-coverage on the card`, cd.survival?.interestCoverage == null, tk);
 }
 
 // 9. The ADR ratios the sweep corrected stay corrected (parser-error regression guard), and no
@@ -114,7 +137,7 @@ t("no ADS ratio is comma-truncated (quote thousands-number matches the ratio)", 
 
 // 10. Sony's net income is the continuing-ops (positive) figure, not the discontinued-ops sign-flip.
 const sony = jp.find((c) => c.ticker === "6758");
-if (sony) t("Sony (6758) net income is positive continuing-ops, not the discontinued-ops loss", sony.lines.netIncome > 0);
+if (sony) t("Sony (6758) net income is positive continuing-ops, not the discontinued-ops loss", sony.lines.netIncome > 0, "6758");
 
 // ---- sweep #3 gates ----
 
@@ -160,10 +183,10 @@ const DUAL_CLASS_DEFERRED = new Set(["BRK-A", "BRK-B"]);
     if (staleShareDays(sfv.asOf, pe) > 460) stale.push(`${c.ticker}(${sfv.asOf} vs ${pe})`);
   }
   if (stale.length) console.error(`  stale sharesForValue: ${stale.slice(0, 20).join(", ")}${stale.length > 20 ? ` +${stale.length - 20} more` : ""}`);
-  t("no US filer prices on a share count >460 days older than its own financials", stale.length === 0);
+  tEach("no US filer prices on a share count >460 days older than its own financials", stale.map((x) => x.slice(0, x.indexOf("("))));
   const visa = us.find((c) => c.ticker === "V");
   if (visa && visa.sharesForValue?.val != null)
-    t("Visa (V) prices on the current ~1.9B share base, not the 2010 cover ~469M", visa.sharesForValue.val > 1.2e9);
+    t("Visa (V) prices on the current ~1.9B share base, not the 2010 cover ~469M", visa.sharesForValue.val > 1.2e9, "V");
 }
 
 // 13. Berkshire dual-class equivalence: BRK-A prices on A-equivalents (~1.4M) and BRK-B on
@@ -173,8 +196,8 @@ const DUAL_CLASS_DEFERRED = new Set(["BRK-A", "BRK-B"]);
 {
   const a = us.find((c) => c.ticker === "BRK-A")?.sharesForValue;
   const b = us.find((c) => c.ticker === "BRK-B")?.sharesForValue;
-  if (a?.val != null) t("BRK-A prices on A-equivalents (1.3–1.6M)", a.val > 1.3e6 && a.val < 1.6e6 && /A-equivalent/.test(a.basis || ""));
-  if (b?.val != null) t("BRK-B prices on B-equivalents (1.9–2.4B)", b.val > 1.9e9 && b.val < 2.4e9 && /B-equivalent/.test(b.basis || ""));
+  if (a?.val != null) t("BRK-A prices on A-equivalents (1.3–1.6M)", a.val > 1.3e6 && a.val < 1.6e6 && /A-equivalent/.test(a.basis || ""), "BRK-A");
+  if (b?.val != null) t("BRK-B prices on B-equivalents (1.9–2.4B)", b.val > 1.9e9 && b.val < 2.4e9 && /B-equivalent/.test(b.basis || ""), "BRK-B");
   if (a?.val != null && b?.val != null)
     t("the two Berkshire records agree through the 1,500:1 conversion", Math.abs(b.val - a.val * 1500) / b.val < 0.01);
 }
@@ -184,7 +207,7 @@ const DUAL_CLASS_DEFERRED = new Set(["BRK-A", "BRK-B"]);
 //     subsidiary). The convention is the company's own presentation — we print the cover.
 {
   const p = us.find((c) => c.ticker === "PAGP")?.sharesForValue;
-  if (p?.val != null) t("PAGP prices on the Class A cover count (~198M)", p.val > 1.85e8 && p.val < 2.15e8);
+  if (p?.val != null) t("PAGP prices on the Class A cover count (~198M)", p.val > 1.85e8 && p.val < 2.15e8, "PAGP");
 }
 
 // 15. A filer whose diluted share tagging lapsed while the basic series continues carries
@@ -192,7 +215,7 @@ const DUAL_CLASS_DEFERRED = new Set(["BRK-A", "BRK-B"]);
 //     concept stops in 2013; basic runs to the present).
 {
   const x = us.find((c) => c.ticker === "XOM");
-  if (x) t("XOM carries sharesBasis 'basic' (diluted tagging lapsed 2013)", x.sharesBasis === "basic");
+  if (x) t("XOM carries sharesBasis 'basic' (diluted tagging lapsed 2013)", x.sharesBasis === "basic", "XOM");
 }
 
 // 16. The valuation page quotes the ONE net-debt definition (sweep #1, extended 2026-07-19): its
@@ -233,7 +256,7 @@ const DUAL_CLASS_DEFERRED = new Set(["BRK-A", "BRK-B"]);
 for (const [tk, lo, hi] of [["BILI", 3.8e8, 4.6e8], ["IQ", 6.2e9, 7.3e9], ["RNW", 3.3e8, 4.0e8]]) {
   const c = adr.find((x) => x.ticker === tk);
   const v = c?.sharesForValue?.val ?? null;
-  if (c) t(`${tk} cover-text count is in the verified band (or honestly withheld)`, v == null || (v >= lo && v <= hi));
+  if (c) t(`${tk} cover-text count is in the verified band (or honestly withheld)`, v == null || (v >= lo && v <= hi), tk);
 }
 
 // 19. THE UTILITY CAPEX KEYHOLES (2026-08-01), each pinned to the figure printed on the filer's own
@@ -253,9 +276,9 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
   const c = byT.get(tk);
   if (!c) continue;
   const v = c.lines?.capex ?? null;
-  t(`${tk} FY2025 capex is the printed figure (or honestly withheld), never another number`, v == null || v === want);
+  t(`${tk} FY2025 capex is the printed figure (or honestly withheld), never another number`, v == null || v === want, tk);
   const hy = (c.history || []).find((h) => h.fy === 2025);
-  t(`${tk} FY2025 capex agrees between the current line and the history row`, !hy || hy.lines?.capex == null || hy.lines.capex === (v ?? hy.lines.capex));
+  t(`${tk} FY2025 capex agrees between the current line and the history row`, !hy || hy.lines?.capex == null || hy.lines.capex === (v ?? hy.lines.capex), tk);
 }
 
 // 20. THE TTM CAPEX VINTAGE GUARD (2026-08-01): the trailing block may never carry a capex older
@@ -292,8 +315,8 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
   // gate is removed, since KR stopped filing the tag the ladder reads sixteen years ago.
   const kr = byT.get("KR");
   if (kr) {
-    t("KR TTM inventory is never the 2010 relic $5,256M (tie gate)", kr.ttm?.lines?.inventory !== 5256000000);
-    t("KR quarterly inventory is never the 2010 relic $5,256M (tie gate)", kr.quarterly?.balance?.inventory !== 5256000000);
+    t("KR TTM inventory is never the 2010 relic $5,256M (tie gate)", kr.ttm?.lines?.inventory !== 5256000000, "KR");
+    t("KR quarterly inventory is never the 2010 relic $5,256M (tie gate)", kr.quarterly?.balance?.inventory !== 5256000000, "KR");
   }
   // Roper's capex line was retagged to OtherProductiveAssets at FY2019 (identical dollars in the
   // 2017-18 overlap years prove a rename); without the named-filer ladder the OwnerEarnings
@@ -302,7 +325,7 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
   if (rop) {
     const ropFy25 = (rop.history || []).find((h) => h.fy === 2025);
     t("ROP FY2025 capex reads the retagged line ($47.4M), not a pre-2019 relic",
-      ropFy25?.lines?.capex === 47400000);
+      ropFy25?.lines?.capex === 47400000, "ROP");
   }
   // Coherent files DepreciationAndAmortization at exactly 1000x, and the bridge rendered a
   // +$681.7B add-back on a ~$5B-revenue filer until the scale arbitration (oe-bridge survey
@@ -312,9 +335,9 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
   const cohr = byT.get("COHR");
   if (cohr) {
     const dep = Object.fromEntries((cohr.history || []).filter((h) => h.lines?.depreciation != null).map((h) => [h.fy, h.lines.depreciation]));
-    t("COHR FY2023 D&A is the parts sum $681.7M, never the 1000x bundle", dep[2023] === 681687000);
-    t("COHR FY2024 D&A is the parts sum $559.8M, never the 1000x bundle", dep[2024] === 559761000);
-    t("COHR FY2025 D&A unchanged by the arbitration ($553.6M as filed)", dep[2025] === 553598000);
+    t("COHR FY2023 D&A is the parts sum $681.7M, never the 1000x bundle", dep[2023] === 681687000, "COHR");
+    t("COHR FY2024 D&A is the parts sum $559.8M, never the 1000x bundle", dep[2024] === 559761000, "COHR");
+    t("COHR FY2025 D&A unchanged by the arbitration ($553.6M as filed)", dep[2025] === 553598000, "COHR");
   }
   // OE-BRIDGE BUILD 2 (docs/oe-bridge-survey.md): the intangibleAmortization line and per-year
   // depreciation provenance, both value-neutral by construction (measured: zero depreciation
@@ -325,18 +348,18 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
   if (dhr?.lines?.intangibleAmortization != null) {
     const am = Object.fromEntries((dhr.history || []).filter((h) => h.lines?.intangibleAmortization != null).map((h) => [h.fy, h.lines.intangibleAmortization]));
     t("DHR amortization series FY2021-25 ties the filings ($1,388/1,434/1,491/1,631/1,697M)",
-      am[2021] === 1388000000 && am[2022] === 1434000000 && am[2023] === 1491000000 && am[2024] === 1631000000 && am[2025] === 1697000000);
+      am[2021] === 1388000000 && am[2022] === 1434000000 && am[2023] === 1491000000 && am[2024] === 1631000000 && am[2025] === 1697000000, "DHR");
     t("DHR depTags shows the seam healed: FY2023 bundled as filed, FY2024 the parts-sum composite",
-      dhr.depTags?.["2023"] === "DepreciationDepletionAndAmortization" && dhr.depTags?.["2024"] === "Depreciation+AmortizationOfIntangibleAssets");
+      dhr.depTags?.["2023"] === "DepreciationDepletionAndAmortization" && dhr.depTags?.["2024"] === "Depreciation+AmortizationOfIntangibleAssets", "DHR");
   }
   if (avgo?.history?.length && (avgo.lines?.intangibleAmortization != null)) {
     const am = new Map((avgo.history || []).map((h) => [h.fy, h.lines?.intangibleAmortization]));
-    t("AVGO FY2024 amortization is the latest-filed $9,267M", am.get(2024) === 9267000000);
+    t("AVGO FY2024 amortization is the latest-filed $9,267M", am.get(2024) === 9267000000, "AVGO");
     t("AVGO FY2020-22 amortization holes store ABSENT, never zero",
-      [2020, 2021, 2022].every((fy) => am.get(fy) == null && am.get(fy) !== 0));
+      [2020, 2021, 2022].every((fy) => am.get(fy) == null && am.get(fy) !== 0), "AVGO");
   }
   if (msft?.depTags) t("MSFT's uniform component record compresses to depTags {all: Depreciation}",
-    msft.depTags.all === "Depreciation");
+    msft.depTags.all === "Depreciation", "MSFT");
 
   // OE-BRIDGE BUILD 3 (the seam gate): depreciation tag families never mix per-year. DHR's
   // bundled DDA died with FY2023 and the old ladder's 3x collapse INVERTED the rendered
@@ -349,29 +372,29 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
     if (dhr) {
       const d = (fy) => dhr.history?.find((h) => h.fy === fy);
       t("DHR parts-sum continuity: FY2024 $2,352M / FY2025 $2,447M on the bundled basis",
-        d(2024)?.lines?.depreciation === 2352000000 && d(2025)?.lines?.depreciation === 2447000000);
+        d(2024)?.lines?.depreciation === 2352000000 && d(2025)?.lines?.depreciation === 2447000000, "DHR");
       const b23 = d(2023) && ownerEarningsBridgeFor(d(2023).lines, 2023, dhr);
       const b24 = d(2024) && ownerEarningsBridgeFor(d(2024).lines, 2024, dhr);
       t("DHR maintenance flip killed: FY2024 maint is full capex, not the seam's dep",
-        b24 && b24.maintCapex === b24.capex);
+        b24 && b24.maintCapex === b24.capex, "DHR");
       t("DHR owner-earnings direction FY2023→FY2024 reads DOWN (the seam said up — that WAS the artifact)",
-        b23 && b24 && b24.ownerEarnings < b23.ownerEarnings);
+        b23 && b24 && b24.ownerEarnings < b23.ownerEarnings, "DHR");
     }
     const tmo = byT.get("TMO");
     if (tmo?.depParts) t("TMO FY2019 restored to the bundled basis ($2,277M, continuous with FY2018's $2,267M)",
-      tmo.history?.find((h) => h.fy === 2019)?.lines?.depreciation === 2277000000);
+      tmo.history?.find((h) => h.fy === 2019)?.lines?.depreciation === 2277000000, "TMO");
     const fi = byT.get("FI");
     if (fi?.depWithheld?.length) {
       const y24 = fi.history?.find((h) => h.fy === 2024);
       t("FI post-seam years are withheld with the flag, never served on the component basis",
-        y24?.lines?.depreciation == null && y24?.lines?.depWithheld === true);
+        y24?.lines?.depreciation == null && y24?.lines?.depWithheld === true, "FI");
       const bfi = y24 && ownerEarningsBridgeFor(y24.lines, 2024, fi);
       t("FI withheld year falls through to full-capex maintenance — the backfill never guesses a gated year",
-        bfi && bfi.maintCapex === bfi.capex && bfi.depreciation == null);
+        bfi && bfi.maintCapex === bfi.capex && bfi.depreciation == null, "FI");
     }
     const amzn = byT.get("AMZN");
     if (amzn?.lines?.depreciation != null) t("AMZN stays on its full bundled line (~$65.8B) — no silent re-basing, ever",
-      amzn.lines.depreciation >= 60000000000);
+      amzn.lines.depreciation >= 60000000000, "AMZN");
   }
 
   // OE-BRIDGE BUILD 4 (the two-row bridge): WALK CLOSURE, the test the survey found missing.
@@ -390,27 +413,27 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
         if (Math.abs(y.cashFromOps - y.maintCapex - y.ownerEarnings) > 2) walkFails.push(`${tk} FY${y.fy} OE`);
       }
     }
-    t(`walk closure holds on every rendered year, split and bundled (${walkFails.slice(0, 4).join(", ")})`, walkFails.length === 0);
+    tEach(`walk closure holds on every rendered year, split and bundled (${walkFails.slice(0, 4).join(", ")})`, walkFails.map((x) => x.split(" ")[0]));
     const avgo = byT.get("AVGO");
     if (avgo) {
       const rows = ownerEarningsBridgeSeries(avgo, 5);
       const y24 = rows.find((y) => y.fy === 2024), y22 = rows.find((y) => y.fy === 2022);
       t("AVGO renders the dialect split: FY2024 amortization row $9,267M beside property depreciation",
-        y24?.depSplit === "dialect" && y24.amortRow === 9267000000 && y24.depRow != null && y24.depRow < 1000000000);
+        y24?.depSplit === "dialect" && y24.amortRow === 9267000000 && y24.depRow != null && y24.depRow < 1000000000, "AVGO");
       t("AVGO's FY2022 amortization gap renders as a stated absence, never zero",
-        !y22 || (y22.amortRow == null && y22.amortGap === true));
+        !y22 || (y22.amortRow == null && y22.amortGap === true), "AVGO");
     }
     const dhrC = byT.get("DHR");
     if (dhrC?.depParts) {
       const rows = ownerEarningsBridgeSeries(dhrC, 5);
       t("DHR renders the parts split, and the two rows sum to the served line in every year",
-        rows.length > 0 && rows.every((y) => y.depSplit === "parts" && Math.abs((y.depRow + y.amortRow) - y.depreciation) < 2));
+        rows.length > 0 && rows.every((y) => y.depSplit === "parts" && Math.abs((y.depRow + y.amortRow) - y.depreciation) < 2), "DHR");
     }
     // Financial sets never split — bundled real-estate D&A is the disputed charge itself.
     for (const tk of ["O", "PLD", "JPM", "CB"]) {
       const c = byT.get(tk); if (!c) continue;
       const rows = ownerEarningsBridgeSeries(c, 5);
-      t(`${tk} (financial set) never renders a split bridge`, rows.every((y) => !y.depSplit));
+      t(`${tk} (financial set) never renders a split bridge`, rows.every((y) => !y.depSplit), tk);
     }
   }
 
@@ -423,33 +446,39 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
   {
     const { acquisitionRecord } = await import("../src/lib/acquisitions.mjs");
     const dhrA = byT.get("DHR");
-    if (dhrA?.acqFlows) t("DHR cumAcq reads the full history: $79,202,181,000 since FY2007 over 19 years",
-      dhrA.acqFlows.cumAcq === 79202181000 && dhrA.acqFlows.fromFy === 2007 && dhrA.acqFlows.years === 19);
+    if (dhrA?.acqFlows) t("DHR cumAcq reads the full history: $79,202,181,000 since FY2007 over 19 years (through FY2025)",
+      dhrA.acqFlows.cumAcq - sinceFy2025(dhrA, "acquisitionSpend") === 79202181000 && dhrA.acqFlows.fromFy === 2007 && dhrA.acqFlows.years >= 19 && dhrA.acqFlows.years <= 19 + fy2025Years(dhrA), "DHR");
     const amd = byT.get("AMD");
     if (amd?.acqFlows) {
       t("AMD's cash figure stays honest ($281M) and the consideration caveat fires",
-        amd.acqFlows.cumAcq === 281000000 && acquisitionRecord(amd)?.considerationCaveat === true);
+        amd.acqFlows.cumAcq - sinceFy2025(amd, "acquisitionSpend") === 281000000 && acquisitionRecord(amd)?.considerationCaveat === true, "AMD");
     }
     const adi = byT.get("ADI");
-    if (adi?.acqFlows) t("ADI's cumAcq is the SIGNED sum ($9,389M — the negative Maxim year subtracts, never inflates)",
-      adi.acqFlows.cumAcq === 9389088000);
+    if (adi?.acqFlows) t("ADI's cumAcq is the SIGNED sum ($9,389M through FY2025 — the negative Maxim year subtracts, never inflates)",
+      adi.acqFlows.cumAcq - sinceFy2025(adi, "acquisitionSpend") === 9389088000, "ADI");
     const avgoA = byT.get("AVGO");
-    if (avgoA?.acqFlows?.cumAmort != null) t("AVGO's amortization aggregate states its 3-year hole",
-      avgoA.acqFlows.amortGaps === 3 && avgoA.acqFlows.cumAmort === 36307000000);
+    if (avgoA?.acqFlows?.cumAmort != null) t("AVGO's amortization aggregate states its 3-year hole ($36,307M through FY2025)",
+      avgoA.acqFlows.amortGaps === 3 && avgoA.acqFlows.cumAmort - sinceFy2025(avgoA, "intangibleAmortization") === 36307000000, "AVGO");
     const ko = byT.get("KO");
     if (ko) t("KO stays outside the acquisitions panel — display change never moves gate membership",
-      acquisitionRecord(ko) === null);
+      acquisitionRecord(ko) === null, "KO");
   }
 
   // THE DERIVED FISCAL Q4 (the Fabrinet gap, 2026-08-19): a 10-K arriving on the wire now
   // produces its fourth quarter in the series — FY minus the nine-month YTD, the filer's own
   // arithmetic, hand-verified against EDGAR to the dollar ($4,641,097,000 − $3,325,309,000).
   // The pin holds the whole path: extraction, series, and the Latest-quarter read upstream.
+  // The pin was "the LATEST quarter is that Q4", which went red the day FN's next 10-Q landed
+  // (Nov 2026). It now holds the derived quarter itself for as long as the series carries it, and
+  // asserts the latest usable quarter never falls back before it.
   const fn = byT.get("FN");
   if (fn?.quarterly?.series?.length) {
+    const q4 = fn.quarterly.series.find((e) => e.end === "2026-06-26");
     const lastQ = [...fn.quarterly.series].reverse().find((e) => e.revenue != null);
-    t("FN's latest usable quarter is the 10-K's fiscal Q4 (2026-06-26, $1,315,788,000 revenue)",
-      lastQ?.end === "2026-06-26" && lastQ.revenue === 1315788000 && lastQ.netIncome === 139260000);
+    t("FN's derived fiscal Q4 (2026-06-26) carries the 10-K's own arithmetic ($1,315,788,000 revenue)",
+      !q4 || (q4.revenue === 1315788000 && q4.netIncome === 139260000), "FN");
+    t("FN's latest usable quarter is that Q4 or newer, never an older one",
+      lastQ?.end != null && lastQ.end >= "2026-06-26", "FN");
   }
 
   // Structural legs, pool-wide and permanent: no TTM or quarterly node may sit OLDER than the
@@ -463,7 +492,7 @@ for (const [tk, want] of [["D", 12653000000], ["ED", 4764000000], ["HTO", 519753
     if (c.ttm?.asOf && new Date(c.ttm.asOf).getTime() < floor) staleNodes.push(`${c.ticker} ttm@${c.ttm.asOf}`);
     if (c.quarterly?.asOf && new Date(c.quarterly.asOf).getTime() < floor) staleNodes.push(`${c.ticker} q@${c.quarterly.asOf}`);
   }
-  t(`no TTM or quarterly node predates its own annual record (${staleNodes.length}: ${staleNodes.slice(0, 5).join(", ")})`, staleNodes.length === 0);
+  tEach(`no TTM or quarterly node predates its own annual record (${staleNodes.length}: ${staleNodes.slice(0, 5).join(", ")})`, staleNodes.map((x) => x.split(" ")[0]));
 }
 
 if (failed) { console.error(`\n❌ correctnessGatesTest: ${failed} failure(s).`); process.exit(1); }

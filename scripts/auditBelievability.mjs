@@ -28,6 +28,7 @@ import {
 } from "../src/lib/fundamentals.mjs";
 import { earningsPower } from "../src/lib/normalize.mjs";
 import { financialProfile } from "../src/lib/archetype.mjs";
+import { quarantine } from "./quarantine.mjs";
 
 const dataDir = path.join(process.cwd(), "src", "data");
 const load = (f) => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); } catch { return {}; } };
@@ -239,6 +240,10 @@ for (const code of codes) {
 // A confirmed contradiction (error) blocks: it is a visibly wrong number on a real page. Warnings
 // are softer reads that want a human eye but don't on their own make the page false. --strict fails
 // on either, for the pre-ship check.
-const fail = errs.length > 0 || (STRICT && warns.length > 0);
-console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"}  (${errs.length} contradictions, ${warns.length} warnings${STRICT ? ", strict" : ""})\n`);
+// In quarantine mode (QUARANTINE_FILE set, the data refreshes) a contradiction belongs to one
+// company, so that company is held at its published record and the rest of the pool publishes;
+// the workflow re-runs this audit strictly afterwards. See scripts/quarantine.mjs.
+const unheld = errs.filter((f) => !quarantine({ pool: f.pool, ticker: f.ticker, gate: `believability:${f.code}`, reason: f.msg }));
+const fail = unheld.length > 0 || (STRICT && warns.length > 0);
+console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"}  (${errs.length} contradictions${errs.length > unheld.length ? `, ${errs.length - unheld.length} quarantined` : ""}, ${warns.length} warnings${STRICT ? ", strict" : ""})\n`);
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) process.exit(fail ? 1 : 0);

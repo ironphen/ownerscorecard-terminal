@@ -124,6 +124,7 @@ jobs:
         if: ${{ github.event.inputs.probe_segments != 'true' }}
         run: npm run audit:continuity && npm run audit:believe
         env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
           POOLS: JP
       # The full test suite against the fresh data, before the push: a workflow-token push does
       # not trigger CI, so this is the only test gate a data refresh ever passes. Red blocks the
@@ -131,6 +132,28 @@ jobs:
       - name: Test against the fresh data
         if: ${{ github.event.inputs.probe_segments != 'true' }}
         run: npm test
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+      # ONE bad filer no longer freezes the whole refresh (scripts/quarantine.mjs). The gates above
+      # ran in quarantine mode: a failure that names a single company was recorded instead of
+      # failing the step. This puts each such company back on its last published record (or
+      # withholds it), lists it in src/data/quarantine.json for the heartbeat to age, and fails if
+      # more than QUARANTINE_MAX companies tripped (that is a systemic break, which still blocks).
+      - name: Quarantine the companies that failed a gate
+        id: quarantine
+        if: ${{ github.event.inputs.probe_segments != 'true' }}
+        run: node scripts/applyQuarantine.mjs
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+          PRIOR_DIR: ${{ runner.temp }}/prior
+      # Then every gate again, strictly, on the pool as it will be committed. A hold that did not
+      # cure its failure (or anything systemic) blocks the commit exactly as before.
+      - name: Re-verify with the quarantined companies held back
+        if: ${{ steps.quarantine.outputs.held != '0' && github.event.inputs.probe_segments != 'true' }}
+        run: npm run audit:continuity && npm run audit:believe && npm test
+        env:
+          PRIOR_DIR: ${{ runner.temp }}/prior
+          POOLS: JP
       - name: Commit if changed
         if: ${{ github.event.inputs.probe_segments != 'true' }}
         run: |
@@ -138,7 +161,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Stage first, then check the index: git diff alone ignores untracked files, so a
           # brand-new fundamentals.jp.json (the first run) would otherwise read as no change.
-          git add src/data/fundamentals.jp.json src/data/edinet-index.json src/data/segments.json
+          git add src/data/fundamentals.jp.json src/data/edinet-index.json src/data/segments.json src/data/quarantine.json
           if git diff --cached --quiet; then
             echo "No change."
           else

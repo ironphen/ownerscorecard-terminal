@@ -252,6 +252,7 @@ jobs:
         if: ${{ github.event.inputs.debug == '' }}
         run: npm run audit:believe
         env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
           POOLS: US,ADR
       # Ingestion guardrail: across all three pools (US, ADR, Japan), is the data GBM analysis needs
       # actually PRESENT and FRESH — owner-earnings inputs, depreciation, a through-cycle record, a
@@ -278,6 +279,7 @@ jobs:
         if: ${{ github.event.inputs.debug == '' }}
         run: npm run audit:continuity
         env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
           POOLS: US,ADR
       # The full test suite, against the freshly fetched data, BEFORE the push. A push made with
       # the workflow token does not trigger the CI workflow (GitHub suppresses recursive runs), so
@@ -287,6 +289,28 @@ jobs:
       - name: Test against the fresh data
         if: ${{ github.event.inputs.debug == '' }}
         run: npm test
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+      # ONE bad filer no longer freezes the whole refresh (scripts/quarantine.mjs). The gates above
+      # ran in quarantine mode: a failure that names a single company was recorded instead of
+      # failing the step. This puts each such company back on its last published record (or
+      # withholds it), lists it in src/data/quarantine.json for the heartbeat to age, and fails if
+      # more than QUARANTINE_MAX companies tripped (that is a systemic break, which still blocks).
+      - name: Quarantine the companies that failed a gate
+        id: quarantine
+        if: ${{ github.event.inputs.debug == '' }}
+        run: node scripts/applyQuarantine.mjs
+        env:
+          QUARANTINE_FILE: ${{ runner.temp }}/quarantine.jsonl
+          PRIOR_DIR: ${{ runner.temp }}/prior
+      # Then every gate again, strictly, on the pool as it will be committed. A hold that did not
+      # cure its failure (or anything systemic) blocks the commit exactly as before.
+      - name: Re-verify with the quarantined companies held back
+        if: ${{ steps.quarantine.outputs.held != '0' && github.event.inputs.debug == '' }}
+        run: npm run audit:believe && npm run audit:continuity && npm test
+        env:
+          PRIOR_DIR: ${{ runner.temp }}/prior
+          POOLS: US,ADR
       - name: Commit if changed
         if: ${{ github.event.inputs.debug == '' }}
         run: |
@@ -297,6 +321,7 @@ jobs:
           git add src/data/universe.adr.json src/data/fundamentals.adr.json 2>/dev/null || true
           git add src/data/upcoming.json 2>/dev/null || true
           git add src/data/dimensional.json 2>/dev/null || true
+          git add src/data/quarantine.json 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
