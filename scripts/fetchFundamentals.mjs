@@ -1411,6 +1411,16 @@ function ttmPayables(facts, anchorEnd, fallbackEnd = null) {
   return comb.val * (pureM[end] / combM[end]);
 }
 
+// The quarterly balance's payables, by the same pair rule as ttmPayables but without the
+// decomposition: the Current Position shows a balance as filed, so a combined-only quarter is
+// shown as the combined line under its own name rather than scaled into a pure estimate.
+export function quarterPayables(facts, anchorEnd, fallbackEnd = null) {
+  const pure = tiedInstant(facts, ["AccountsPayableCurrent", "AccountsPayableTradeCurrent"], "USD", anchorEnd, fallbackEnd);
+  const comb = tiedInstant(facts, ["AccountsPayableAndAccruedLiabilitiesCurrent"], "USD", anchorEnd, fallbackEnd);
+  if (pure && (!comb || pure.end >= comb.end)) return { accountsPayable: pure.val, accountsPayableAndAccrued: null };
+  return { accountsPayable: null, accountsPayableAndAccrued: comb ? comb.val : null };
+}
+
 // ---- quarterly series (for the Current Position trend + recent-quarter momentum) ----
 // A balance-sheet line over the recent quarter-ends: every instant observation (10-K + 10-Q),
 // keyed by period end, latest filing winning a restatement. Map of end-date -> value.
@@ -2771,7 +2781,12 @@ async function main() {
             receivables: instq("receivables", CONCEPTS.receivables),
             inventory: instq("inventory", CONCEPTS.inventory),
             currentAssets: instq("currentAssets", CONCEPTS.currentAssets),
-            accountsPayable: instq("accountsPayable", CONCEPTS.accountsPayable),
+            // The pure trade-payables concept and the combined payables-and-accrued concept are kept
+            // apart: the ladder used to walk both, so Coca-Cola's quarter showed $15.6B of "accounts
+            // payable" (payables AND accrued expenses) beside a $6.0B record line (2026-12-18). The
+            // pure line stands when it sits on the same-or-fresher date; else the combined one is
+            // carried under its own key and labelled as such on the page.
+            ...quarterPayables(facts, lq.end, anchor?.end ?? null),
             currentDebt: instq("currentDebt", CONCEPTS.currentDebt),
             deferredRevenueCurrent: instq("deferredRevenueCurrent", CONCEPTS.deferredRevenueCurrent),
             operatingLeaseCurrent: instq("operatingLeaseCurrent", CONCEPTS.operatingLeaseCurrent),
