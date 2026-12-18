@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { topLineRevenue, roicValue, fmtUSD, debtReliable } from "../src/lib/fundamentals.mjs";
+import { topLineRevenue, roicValue, fmtUSD, debtReliable, debtCaveat } from "../src/lib/fundamentals.mjs";
 import { classify, financialProfile } from "../src/lib/archetype.mjs";
 import { returnOnEquity } from "../src/lib/financials.mjs";
 import { combinedRatio } from "../src/lib/insurers.mjs";
@@ -121,10 +121,13 @@ for (const c of companies) {
   // (Ford reports its ~$150B only under segment dimensions the companyfacts API strips).
   const debtRelevant = kind == null || kind === "reit";
   if (debtRelevant && !debtReliable(L, c)) {
-    const ie = L.interestExpense, td = L.totalDebt;
-    WARN("debt-under-captured", t, td == null || td <= 0
-      ? `pays ${fmtUSD(ie)} of interest but no debt is tagged; leverage shown as unknown`
-      : `${fmtUSD(ie)} interest on ${fmtUSD(td)} debt implies a ${(100 * ie / td).toFixed(0)}% rate; leverage shown as unknown`);
+    // In the page's own words where it states a fact of the record (the maturity table against the
+    // debt line, or an interest bill with no debt figure); the $100M rule's arithmetic otherwise.
+    const ie = L.interestExpense, td = L.totalDebt, fact = debtCaveat(c)?.fact;
+    WARN("debt-under-captured", t, fact ? `${fact}; leverage shown as unknown`
+      : td == null || td <= 0
+        ? `pays ${fmtUSD(ie)} of interest but no debt is tagged; leverage shown as unknown`
+        : `${fmtUSD(ie)} interest on ${fmtUSD(td)} debt implies a ${(100 * ie / td).toFixed(0)}% rate; leverage shown as unknown`);
   }
 
   // Segments: the gate should never let an aggregate subtotal lead the shown breakdown,

@@ -5,11 +5,15 @@
 // and the teaching that makes a sub-1 ratio honest. Derivation lives in lib/currentPosition.mjs; this
 // presents and never grades. Withheld for financials (no current/non-current split).
 import { currentPosition } from "../lib/currentPosition.mjs";
-import { fmtMoney } from "../lib/fundamentals.mjs";
+import { fmtMoney, debtStillShort } from "../lib/fundamentals.mjs";
 import { leaseObligations } from "../lib/leases.mjs";
 
 const { company } = Astro.props;
 const cp = currentPosition(company);
+// The debt total is withheld where the quarter's debt figure is still short of the latest year's own
+// maturity table (debtStillShort): Dillard's quarter read $146M of debt beside a table of $322M, and
+// the tile printed "Debt incl. operating leases $179M".
+const debtOk = !debtStillShort(company, cp?.totalDebt);
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 
 // Two lease-inclusive totals can appear on one page: this section's figure reads the QUARTERLY
@@ -155,7 +159,7 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
       <div class="dgrid">
         {cp.tangibleBook != null ? <div class="d"><span>Tangible book value</span><b>{$(cp.tangibleBook)}</b><i>equity less goodwill and intangibles</i></div> : null}
         {cp.ncav != null ? <div class="d"><span>Net current asset value</span><b>{$(cp.ncav)}</b><i>Graham's net-net: current assets less all liabilities</i></div> : null}
-        {cp.debtPlusLeases != null && cp.debtPlusLeases > 0 ? <div class="d"><span>Debt incl. operating leases</span><b>{$(cp.debtPlusLeases)}</b><i>{cp.leases ? `${$(cp.leases)} of it operating leases` : "no operating-lease liability tagged this quarter, so debt alone"}{leaseSectionShown && totalFixed != null ? `; with finance leases, “total fixed claims” below reaches ${$(totalFixed)} (annual-report basis)` : ""}</i></div> : null}
+        {debtOk && cp.debtPlusLeases != null && cp.debtPlusLeases > 0 ? <div class="d"><span>Debt incl. operating leases</span><b>{$(cp.debtPlusLeases)}</b><i>{cp.leases ? `${$(cp.leases)} of it operating leases` : "no operating-lease liability tagged this quarter, so debt alone"}{leaseSectionShown && totalFixed != null ? `; with finance leases, “total fixed claims” below reaches ${$(totalFixed)} (annual-report basis)` : ""}</i></div> : null}
         {cp.deferredRevenue != null && cp.deferredRevenue > 0 ? <div class="d"><span>Deferred revenue</span><b>{$(cp.deferredRevenue)}</b><i>customer cash collected before delivery</i></div> : null}
       </div>
     </div>

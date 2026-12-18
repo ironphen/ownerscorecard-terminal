@@ -27,6 +27,7 @@ import {
   liquidAssets, debtTrusted, fmtMoney, corruptGrossMarginYears,
 } from "../src/lib/fundamentals.mjs";
 import { earningsPower } from "../src/lib/normalize.mjs";
+import { debtWallIsCurrent } from "../src/lib/debt.mjs";
 import { financialProfile } from "../src/lib/archetype.mjs";
 import { quarantine } from "./quarantine.mjs";
 
@@ -202,8 +203,12 @@ for (const c of companies) {
   // ties to the schedule, the near figure bounded by the total, and the whole wall in the same world as
   // the balance-sheet debt — a wall several times the debt on the books is a mis-parse the reconciliation
   // gate should already have refused, so seeing one is the regression alarm.
+  // A wall read from an older 10-K than the record's latest year is not rendered (debtWallIsCurrent):
+  // it is reconciled to that older balance sheet, so set against this one it proves nothing. Western
+  // Digital's FY2025 schedule ($4.2B) against FY2026's $1.05B of debt read as "the wrong table" and
+  // held the whole record back on 2026-12-18, with a stale debt figure, until this line.
   const dm = c._pool === "US" ? language?.companies?.[String(c.ticker).toUpperCase()]?.debtMaturity : null;
-  if (dm?.schedule?.length) {
+  if (dm?.schedule?.length && debtWallIsCurrent(dm, c)) {
     const yrs = dm.schedule.map((s) => s.year);
     const schedSum = dm.schedule.reduce((a, s) => a + s.amount, 0) + (dm.thereafter || 0);
     if (yrs.some((y, i) => i > 0 && y !== yrs[i - 1] + 1))

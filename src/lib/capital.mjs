@@ -4,7 +4,7 @@
 // price), or to the balance sheet. Pure arithmetic on figures the pipeline pulls; the
 // report lays the facts in a row and never grades, the owner judges.
 
-import { ownerEarningsAbs, ownerEarningsBasis, returnedToOwners } from "./fundamentals.mjs";
+import { ownerEarningsAbs, ownerEarningsBasis, returnedToOwners, debtStillShort } from "./fundamentals.mjs";
 
 // Diluted share counts come straight from each filing, and a stock split restates them: the
 // years a later 10-K still covers are reported on the new basis, while older years (no later
@@ -152,7 +152,12 @@ export function capitalHistory(company) {
   const retained = cfo - capex - div - bb; // debt paydown / cash build / acquisitions (residual)
 
   const endL = company.ttm?.lines || H[H.length - 1].lines;
-  const debtChange = H[0].lines.totalDebt != null && endL.totalDebt != null ? endL.totalDebt - H[0].lines.totalDebt : null;
+  // The change in debt is not told where the end figure is still short of the latest year's own
+  // maturity table (debtStillShort). Such a line can report a paydown that never happened: Deere's
+  // holds its short-term borrowings and none of its notes, and read "debt fell $10.8B" while the
+  // first five years of its maturity table alone grew from $29.6B to $39.4B (FY2022 to FY2026).
+  const debtKnown = !debtStillShort(company, endL.totalDebt);
+  const debtChange = debtKnown && H[0].lines.totalDebt != null && endL.totalDebt != null ? endL.totalDebt - H[0].lines.totalDebt : null;
   // Funds an owner watches being drawn down are cash PLUS the short-term portfolio — a company
   // "spends" by selling T-bills as readily as by letting the bank line fall, and the two slosh
   // into each other (Apple's cash rose while its short-term investments fell). The long-term
@@ -341,7 +346,7 @@ export function capitalHistory(company) {
     pReinvest: p(capex), pDiv: p(div), pBB: p(bb), pReturn: p(returned), pRetained: Math.max(0, p(retained)),
     overspent: retained < 0,
     debtChange, cashChange, ltInvestChange, character,
-    debtStart: H[0].lines.totalDebt ?? null, debtEnd: endL.totalDebt ?? null,
+    debtStart: debtKnown ? H[0].lines.totalDebt ?? null : null, debtEnd: debtKnown ? endL.totalDebt ?? null : null,
     // report-card facts
     oeTotal, oeSpan, oeYears: oePer.length, bbOnOE, bbBeyond,
     // The record carries no stock comp line for its latest year, so every owner-earnings figure in
