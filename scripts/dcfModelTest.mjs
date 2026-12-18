@@ -183,6 +183,15 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("young: no preset without sales-to-capital", youngPresets({ trend5: 0.3, marginLatest: -0.1, maturePeerMargin: 0.1 }, { inflation: 0.025 }, 0.09).reachesPeers === null);
 }
 
+// ---- Utilities: the allowed return on a base that grows with the plant.
+{
+  const ps = bookPresets({ roeMedian: 0.11, roeWorst: 0.06, bookGrowthTrend: 0.05, allowedRoe: 0.0975, plantGrowth5: 0.07 }, { inflation: 0.025 }, 0.09);
+  check("utility: allowed-return preset grows book with the plant and keeps the allowed return", ps.earnsAllowed && ps.earnsAllowed.bookGrowth === 0.07 && ps.earnsAllowed.terminal.roe === 0.0975);
+  check("utility: no allowed-return preset without the plant record", bookPresets({ roeMedian: 0.11, allowedRoe: 0.0975 }, { inflation: 0.025 }, 0.09).earnsAllowed === null);
+  const u = runBookCase({ book0: 1000, shares: 10, roe: 0.0975, bookGrowth: 0.07, explicitYears: 10, fadeYears: 10, requiredReturn: 0.09, terminal: { growth: 0.025, roe: 0.0975 } });
+  check("utility: a return above the required one, kept, is worth more than book", u.ok && u.perShare > 100);
+}
+
 // ---- REITs: distributable cash and asset value.
 {
   const p = { cash0: 1000, growth: 0.05, explicitYears: 10, fadeYears: 5, investReturn: 0.09, requiredReturn: 0.09, terminal: { growth: 0.02 }, shares: 100, midYear: false };

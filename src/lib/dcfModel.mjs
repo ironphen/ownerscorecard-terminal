@@ -463,6 +463,12 @@ export function bookPresets(a = {}, rates = {}, r) {
     ? { roe: a.roeTopQuartile, bookGrowth: Math.max(0, a.bookGrowthTrend), fadeYears: 10, terminal: { roe: a.roeTopQuartile } } : null;
   out.stress = ok(a.roeWorst, r)
     ? { roe: a.roeWorst, bookGrowth: 0, fadeYears: 5, terminal: { roe: null } } : null;
+  // A regulated utility: earns the return its regulator allows (`a.allowedRoe`, the reader's chip)
+  // on a base that grows with its plant. Book growth faster than retained earnings is equity the
+  // owners put in, which the engine already shows. The allowed return is kept in the long run: a
+  // regulated monopoly's return does not compete away, it is reset by the regulator.
+  out.earnsAllowed = ok(a.allowedRoe, a.plantGrowth5, r)
+    ? { roe: a.allowedRoe, bookGrowth: Math.max(0, a.plantGrowth5), fadeYears: 10, terminal: { roe: a.allowedRoe } } : null;
   return out;
 }
 

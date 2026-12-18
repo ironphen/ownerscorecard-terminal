@@ -41,9 +41,23 @@ export function templateOf(company) {
   // Fee businesses (asset managers, brokers, exchanges) and managed care run on operating profit and
   // little balance-sheet capital, so the general engine reads them as it reads any other business.
   if (fk && fk !== "fee" && fk !== "managedCare") return { key: fk, supported: false, reason: "This kind of financial company has its own template (a later phase)." };
+  // Regulated utilities: the regulator sets the return on the rate base, so the business is its
+  // equity in that base times the return it earns there. Read on the book engine; the rate base
+  // itself is not tagged, and tangible common equity stands in for the owners' share of it.
+  if (isRegulatedUtility(company)) return { key: "utility", engine: "book", supported: true, reason: null };
   if (!oiReliable(company)) return { key: "affiliates", supported: false, reason: "The operating line is not this company's earning power (it earns through affiliates)." };
   const sector = classify(company)?.sector?.key ?? classify(company)?.sectorKey ?? null;
   return { key: fk === "managedCare" ? "managedCare" : fk === "fee" ? "fee" : "general", engine: "earnings", sector, supported: true, reason: null };
+}
+
+// A regulated utility: an electric, gas-distribution, combination or water SIC (not gas pipelines,
+// not "other" power producers) whose latest balance sheet carries regulatory assets or liabilities
+// or a utility plant line. The tag is the regulator's fingerprint: Vistra, Constellation and the
+// LNG exporters share the SICs and carry none.
+const UTILITY_SIC = new Set([4900, 4911, 4923, 4924, 4931, 4932, 4939, 4941]);
+export function isRegulatedUtility(company) {
+  const L = company?.lines || {};
+  return UTILITY_SIC.has(Number(company?.sic)) && (L.regulatoryAssets > 0 || L.regulatoryLiabilities > 0 || L.utilityPlant > 0);
 }
 
 // The operating margin of one year on the model's footing: with the interest inside the rent added
@@ -237,6 +251,12 @@ export function bookAnchors(company, { peers = [] } = {}) {
     return median(ph.map((h, i) => roeOf(h.lines, i > 0 ? ph[i - 1].lines : null)).filter((v) => isNum(v) && v > -1 && v < 1));
   }).filter(isNum);
   const book0 = tangibleCommon(L);
+  // A utility's book grows with its plant: each year the larger of the utility plant line and net
+  // PP&E (filers move between the two tags, and a year tagged only on a small subsidiary line would
+  // read as the plant collapsing). A year below half the one before ends the series there.
+  const plantAll = hist.map((h) => Math.max(h.lines.utilityPlant > 0 ? h.lines.utilityPlant : 0, h.lines.netPPE > 0 ? h.lines.netPPE : 0)).map((v) => (v > 0 ? v : null));
+  let plantV = [];
+  for (const v of plantAll) { if (!isNum(v)) continue; if (plantV.length && v < plantV[plantV.length - 1] / 2) plantV = []; plantV.push(v); }
   const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
   return {
     template,
@@ -250,6 +270,8 @@ export function bookAnchors(company, { peers = [] } = {}) {
       bookGrowthTrend: trendGrowth(books.slice(-10)),
       bookGrowth5: trendGrowth(books.slice(-6)),
       payoutMedian: payouts.length >= 3 ? median(payouts) : null,
+      plantGrowth10: template.key === "utility" ? trendGrowth(plantV.slice(-11)) : null,
+      plantGrowth5: template.key === "utility" ? trendGrowth(plantV.slice(-6)) : null,
       cet1: isNum(L.cet1Ratio) ? (L.cet1Ratio > 1 ? L.cet1Ratio / 100 : L.cet1Ratio) : null,
       // A life insurer's benefits exceed premiums by design, so a combined ratio says nothing there.
       combinedRatioMedian: financialSubtype(company) !== "life-insurer" && crs.length >= 3 ? median(crs) : null,

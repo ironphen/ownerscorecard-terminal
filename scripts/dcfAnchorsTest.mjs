@@ -6,7 +6,7 @@
 //      margin; a light one carries neither.
 //   4. Banks and insurers go to the book engine; fee businesses stay on the earnings engine.
 //   5. An incremental-return window too thin to read is skipped, not capped.
-import { dcfAnchors, templateOf, bookAnchors, propertyAnchors } from "../src/lib/dcfAnchors.mjs";
+import { dcfAnchors, templateOf, bookAnchors, propertyAnchors, isRegulatedUtility } from "../src/lib/dcfAnchors.mjs";
 import { chips, presets, runCase } from "../src/lib/dcfModel.mjs";
 
 let pass = 0, fail = 0;
@@ -102,6 +102,14 @@ function co({ sic = "3571", years = 10, debt = 2e9, interest = 1e8, lease = null
     check("REIT cash growth is read per share", near(a.anchors.cashGrowth10, 1.1 / 1.05 - 1, 1e-9));
     check("REIT return on owners' money in the buildings = cash / (gross cost - debt)", near(a.anchors.yieldOnCost, median10(r), 1e-9));
   } else check("sic 6798 classifies as a REIT", false);
+}
+{
+  const u = co({ sic: "4911", extra: { regulatoryAssets: 5e9, utilityPlant: 50e9 } });
+  u.history.forEach((h, i) => { h.lines.utilityPlant = 40e9 * Math.pow(1.06, i); });
+  check("a regulated utility goes to the book engine", isRegulatedUtility(u) && templateOf(u).key === "utility" && templateOf(u).engine === "book");
+  check("a power producer in the same SIC without regulatory tags does not", !isRegulatedUtility(co({ sic: "4911" })) && templateOf(co({ sic: "4911" })).engine === "earnings");
+  check("utility book growth anchor reads the plant", near(bookAnchors(u).anchors.plantGrowth10, 0.06, 1e-9));
+  check("gas pipelines are not utilities", !isRegulatedUtility(co({ sic: "4922", extra: { regulatoryAssets: 1e9 } })));
 }
 function median10(r) { const v = r.history.slice(-10).map((h) => h.lines.cashFromOps / 20e9).sort((x, y) => x - y); return (v[4] + v[5]) / 2; }
 
