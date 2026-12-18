@@ -66,6 +66,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # to ask whether a wire run is in flight (scripts/runsInFlight.mjs)
 
 # One run of THIS workflow at a time (a dispatch overlapping its own cron). Deliberately NOT a
 # group shared across the data workflows: GitHub keeps a single pending slot per group and
@@ -87,6 +88,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The filing wire rewrites src/data/fundamentals.json too (the day's filers), and that file is
+      # one line, so two changes to it can never be rebased: if a wire run publishes it while this
+      # run is working, this run's push fails after its retries and hours of fetching are lost at the
+      # last step. The rebase loop in the commit step only settles pushes that touch different files.
+      # So the two workflows give way to each other (scripts/runsInFlight.mjs). A wire run that
+      # reaches its filers while this run exists leaves the file alone. A wire run already in flight
+      # may have looked before this run existed, so wait for it to finish, then start from what it
+      # published. A wire run takes about a quarter of an hour; the wait stops at thirty minutes
+      # because it comes out of this job's six hours. Before npm ci, so the install matches the
+      # checkout the run ends up on.
+      - name: Let a running wire publish first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/runsInFlight.mjs wire.yml --wait 30
+          for i in 1 2 3; do
+            git pull --ff-only origin "$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          echo "::warning title=Could not take the latest data::git pull failed three times; carrying on from the checkout. If a wire run published src/data/fundamentals.json in the meantime, this run's push will fail."
       - run: npm ci
       # Keep the pre-fetch data as the delta baseline: auditIntegrity's cross-refresh check reads
       # PRIOR_DIR to flag a top line that swung >60% or a currency that flipped between refreshes —
