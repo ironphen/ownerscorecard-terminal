@@ -7,6 +7,7 @@ import { capitalHistory } from "./capital.mjs";
 // because every use sits inside a function body rather than at module load.
 import { softwareSection } from "./software.mjs";
 import { oilGasSection } from "./oilgas.mjs";
+import { impliedLeaseRate, leaseLadders, leaseRateOf, leaseScaleOk } from "./leases.mjs";
 
 // The headline top line. For most companies this is reported revenue, but banks and
 // insurers tag "Revenues" erratically (often a sliver, or not at all: Regions reports
@@ -482,6 +483,11 @@ export function roic(c) {
   if (r == null && tc == null) return null;
   const j = tc ? tc.median : r;
   const pct = (x) => `${(x * 100).toFixed(0)}%`;
+  // Why the latest year carries no figure, stated as the guard that actually fired: the non-operating
+  // distortion (roicParts) or a capital base too thin against revenue to carry a ratio (roicValue).
+  const leftOut = roicParts(L) == null
+    ? "large non-operating charges put its operating line well above pretax profit"
+    : `invested capital of ${$(invested)} is ${L.revenue > 0 ? "under 6% of revenue" : "too thin a base for a ratio"}`;
   const tone = j < 0.08 ? "warn" : j < 0.15 ? "ok" : "good";
   const label = (j < 0.08 ? "Below average" : j < 0.15 ? "Solid" : j < 0.25 ? "High" : "Very high (≥25%)") + (tc ? " through the cycle" : "");
   return {
@@ -489,7 +495,7 @@ export function roic(c) {
     formula: tc
       ? `${tc.n}-yr median, range ${pct(tc.lo)}–${pct(tc.hi)}` + (r != null
           ? `; ${pct(r)} latest = NOPAT ${$(nopat)} ÷ invested capital ${$(invested)}`
-          : `; the latest year is left out — large non-operating charges put its operating line well above pretax profit`)
+          : `; the latest year is left out — ${leftOut}`)
       : `NOPAT ${$(nopat)} ÷ invested capital ${$(invested)} (debt + equity − cash)`,
     tone,
     label,
@@ -909,7 +915,10 @@ export function oiReliable(c) {
   return true;
 }
 
-export function roicValue(L) {
+// The pieces of a year's return on invested capital — the operating profit, the tax rate it bears and
+// the capital it is earned on — shared by the as-filed figure and the lease-adjusted one below, so the
+// two can never drift apart on a guard. Null when the year cannot be read honestly at all.
+function roicParts(L) {
   if (!L) return null;
   const oi = L.operatingIncome, eq = L.stockholdersEquity;
   if (oi == null || eq == null) return null;
@@ -919,7 +928,6 @@ export function roicValue(L) {
   if (!debtReliable(L)) return null;
   const debt = L.totalDebt || 0;
   const invested = debt + eq - (L.cashAndEquivalents || 0);
-  if (invested <= 0) return null;
   const tax = L.incomeTaxExpense, ni = L.netIncome;
   // The numerator is the after-tax operating profit available to ALL capital. The operating line
   // should exceed pretax income by roughly the interest bill (interest being debt's share of the
@@ -933,14 +941,163 @@ export function roicValue(L) {
   if (pretax != null && ie != null && ie > 0 && oi > 0 && oi - Math.abs(ie) > pretax * 1.5) return null;
   let t = 0.21;
   if (tax != null && ni != null && ni + tax > 0) t = Math.min(Math.max(tax / (ni + tax), 0), 0.5);
-  const r = (oi * (1 - t)) / invested;
+  return { oi, t, invested };
+}
+
+export function roicValue(L) {
+  const p = roicParts(L);
+  if (!p || p.invested <= 0) return null;
+  const r = (p.oi * (1 - p.t)) / p.invested;
   // When invested capital is a thin sliver — a distributor running on negative working capital, or a
   // company whose buybacks have driven equity near zero — the denominator is unstable and the ratio
   // explodes into a figure no owner could underwrite (McKesson printing ~230%, not a real return on
   // capital). Decline it; the asset-light story still shows in the margins. A genuinely high-return
   // franchise (Apple, Mastercard) tops out well under this, on a base that is a real fraction of sales.
-  if (r > 1.0 && (!L.revenue || invested < 0.06 * L.revenue)) return null;
+  if (r > 1.0 && (!L.revenue || p.invested < 0.06 * L.revenue)) return null;
   return r;
+}
+
+// ---- ROIC with operating leases counted as capital ----
+// A store, an aircraft or a warehouse rented on a long lease is capital the business runs on,
+// financed by the landlord instead of a lender. US GAAP has put the obligation on the balance sheet
+// since 2019 (ASC 842) but keeps it out of debt, and keeps the whole rent — the financing cost
+// inside it included — in operating expenses. A return on debt-plus-equity therefore leaves the
+// leased capital out of the denominator: Chipotle reads 60% on $2.5B of capital while running on a
+// further $5.1B of leased restaurants. The adjustment is the one the rating agencies make:
+//   capital  + the operating lease liability (the present value the filing itself reports)
+//   profit   + the interest inside the rent (liability × the discount rate the filing discloses)
+// Depreciation of the leased asset stays an operating cost, exactly as it would for an owned one.
+// Finance leases are left as filed: their interest is already below the operating line, and many
+// filers already carry the liability inside debt.
+
+// The implied-rate band. A schedule's implied rate stands in for a disclosed one only inside the
+// range disclosed rates themselves occupy: among the 417 lease-heavy pool filers that disclose one,
+// the rate runs 3.1%–13.0% from the 1st to the 99th percentile (2.4%–15.0% at the extremes). An
+// implied rate outside 2%–15% is a schedule whose buckets and liability describe different scopes.
+const IMPLIED_RATE_BAND = [0.02, 0.15];
+
+// The lease terms for one year's lines: the liability and the rate to charge on it, with the basis
+// of the rate named so the page can say where it came from.
+//   liability — the year's own stored line. A record extracted before that line existed has none,
+//               and for its anchor year the reconciled lease ladder stands in. A record that does
+//               carry the lines says so (leases.liabilityByYear), and then a year without one was
+//               withheld at extraction and the ladder does not overrule that.
+//   rate      — the filing's disclosed weighted-average discount rate; failing that, for the anchor
+//               year only, the rate its own payment schedule implies, when the schedule ties to
+//               the liability being charged.
+// Null when either is missing — a lease-adjusted figure on a guessed rate is not offered — and
+// null when the liability fails the scale wall (leases.mjs).
+export function operatingLeaseTerms(L, company) {
+  if (!L) return null;
+  const isAnchor = !!company && (L === company.lines || (Array.isArray(company.history) && company.history.some((h) => h?.lines === L && h.fy === company.fy)));
+  const ladder = isAnchor ? company?.leases?.operating ?? null : null;
+  const byYear = company?.leases?.liabilityByYear === true;
+  const liability = L.operatingLeaseLiability > 0 ? L.operatingLeaseLiability : !byYear && ladder?.liability > 0 ? ladder.liability : null;
+  if (liability == null || !leaseScaleOk(liability, { totalAssets: L.totalAssets, rouAsset: L.operatingLeaseAsset })) return null;
+  const filed = leaseRateOf(L.operatingLeaseDiscountRate);
+  if (filed != null) return { liability, rate: filed, rateBasis: "filed" };
+  if (!ladder || !(ladder.liability > 0)) return null;
+  // The schedule speaks for a rate only when it ties to the liability being charged.
+  if (Math.abs(ladder.liability - liability) > Math.max(0.01 * liability, 2e6)) return null;
+  const implied = impliedLeaseRate(ladder);
+  return implied != null && implied >= IMPLIED_RATE_BAND[0] && implied <= IMPLIED_RATE_BAND[1] ? { liability, rate: implied, rateBasis: "schedule" } : null;
+}
+
+// ROIC with the operating lease liability counted as capital and the interest inside the rent
+// counted as profit. Same guards as roicValue, applied to the fuller base — including the thin-
+// sliver guard in both directions, since a base that only turns positive on a small lease book can
+// print an absurd negative as easily as an absurd positive.
+export function roicWithLeasesValue(L, company) {
+  const p = roicParts(L);
+  const lease = p ? operatingLeaseTerms(L, company) : null;
+  if (!lease) return null;
+  const invested = p.invested + lease.liability;
+  if (invested <= 0) return null;
+  const r = ((p.oi + lease.liability * lease.rate) * (1 - p.t)) / invested;
+  if (Math.abs(r) > 1.0 && (!L.revenue || invested < 0.06 * L.revenue)) return null;
+  return r;
+}
+
+// How much of the capital the business runs on is leased: the operating lease liability as a
+// share of invested capital with that liability counted in. Null where the base is not positive.
+export function leaseShareOfCapital(L, company) {
+  const p = roicParts(L);
+  const lease = p ? operatingLeaseTerms(L, company) : null;
+  if (!lease) return null;
+  const invested = p.invested + lease.liability;
+  return invested > 0 ? lease.liability / invested : null;
+}
+
+// WHERE THE LEASE-ADJUSTED FIGURE IS SHOWN. For most companies leases are a rounding error in
+// capital — 4% at the median non-financial pool filer — and a second ROIC that repeats the first
+// is noise. The figure earns its place where the leases are at least a tenth of the capital the
+// business runs on (429 of 1,699 measurable non-financial filers on FY2025 figures), read on the
+// latest year. Financials and the affiliate-earners whose operating line is not their earning
+// power are out for the same reasons the plain figure is.
+export const LEASE_CAPITAL_FLOOR = 0.1;
+export function leaseHeavy(company) {
+  if (!company || financialKind(company) || !oiReliable(company)) return false;
+  const share = leaseShareOfCapital(company.lines || {}, company);
+  return share != null && share >= LEASE_CAPITAL_FLOOR;
+}
+
+// The scorecard tile. Headlines the median across the years that carry lease terms once there are
+// three of them, the latest year until then, and always sets the figure beside the as-filed one
+// read on the SAME years — the plain tile above headlines a median over the whole record, which
+// for most filers reaches back before leases were on the balance sheet at all, and a lease-
+// adjusted 2025 beside an as-filed 2014–2025 median would compare two different things.
+//
+// Offered only where there is a return to report. When the figure is at or below zero in the
+// latest year and across the record, operating profit does not cover even the interest inside the
+// rent; the as-filed tile above is then negative too, or has no base to stand on (the adjustment
+// only ever adds profit and capital), and a second negative beside it says nothing the first has
+// not. Of the 413 lease-heavy filers with a figure on FY2025 data, 128 are in that position.
+export function roicWithLeases(c) {
+  if (!leaseHeavy(c)) return null;
+  const $ = (v) => fmtMoney(v, c?.currency || "USD");
+  const pct = (x) => `${(x * 100).toFixed(0)}%`;
+  const L = c.lines || {};
+  const p = roicParts(L);
+  const lease = p ? operatingLeaseTerms(L, c) : null;
+  const latest = roicWithLeasesValue(L, c);
+  if (!p || !lease || latest == null) return null;
+  const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  // The years of the record that carry a lease-adjusted figure, each with its as-filed twin.
+  const years = (Array.isArray(c.history) ? c.history : []).slice(-12)
+    .map((h) => ({ fy: h.fy, adj: roicWithLeasesValue(h?.lines, c), plain: roicValue(h?.lines) }))
+    .filter((y) => y.adj != null && Number.isFinite(y.adj));
+  const cycle = years.length >= 3;
+  const j = cycle ? median(years.map((y) => y.adj)) : latest;
+  if (!(j > 0) && !(latest > 0)) return null;
+  const plains = years.map((y) => y.plain).filter((v) => v != null && Number.isFinite(v));
+  const plainLatest = roicValue(L);
+  const plain = cycle ? (plains.length >= 3 ? median(plains) : null) : plainLatest;
+  const interest = lease.liability * lease.rate;
+  const invested = p.invested + lease.liability;
+  const nopat = (p.oi + interest) * (1 - p.t);
+  // The as-filed base is "thin" in roicValue's sense: positive, but under 6% of the year's revenue.
+  const thin = p.invested > 0 && L.revenue > 0 && p.invested < 0.06 * L.revenue;
+  const finance = leaseLadders(c).finance?.liability ?? null;
+  const first = cycle ? years[0].fy : null, last = cycle ? years[years.length - 1].fy : null;
+  const sameYears = cycle ? (plains.length === years.length ? `the same ${years.length} years` : `${plains.length} of the same ${years.length} years`) : `FY${c.fy}`;
+  const arithmetic = `NOPAT ${$(nopat)} incl. ${$(interest * (1 - p.t))} of after-tax lease interest ÷ capital ${$(invested)} incl. ${$(lease.liability)} of operating leases`;
+  return {
+    value: pct(j),
+    formula: cycle
+      ? `${years.length}-yr median FY${first}–FY${last}, range ${pct(Math.min(...years.map((y) => y.adj)))}–${pct(Math.max(...years.map((y) => y.adj)))}; ${pct(latest)} latest = ${arithmetic}`
+      : `FY${c.fy}: ${arithmetic}`,
+    tone: j < 0.08 ? "warn" : j < 0.15 ? "ok" : "good",
+    label: plain != null ? `${pct(plain)} on debt and equity alone, ${sameYears}` : `No figure on debt and equity alone, ${cycle ? `FY${first}–FY${last}` : `FY${c.fy}`}`,
+    // The latest year's arithmetic in the company's own figures: the leases against the rest of the
+    // capital, why the as-filed base carries no ratio of its own where it does not, the rate charged
+    // and where it came from, and the finance leases this figure leaves where the filing put them.
+    note: (p.invested > 0
+      ? `In FY${c.fy} operating leases are ${$(lease.liability)}, ${pct(lease.liability / invested)} of the ${$(invested)} of capital counted here; debt and equity net of cash are the other ${$(p.invested)}`
+        + (plainLatest == null && thin ? ", under 6% of revenue, so no return on that base alone is computed. " : ". ")
+      : `In FY${c.fy} operating leases are ${$(lease.liability)}; debt and equity net of cash come to ${$(p.invested)}, so no return on that base alone is computed, and the capital counted here is ${$(invested)}. `)
+      + `Lease interest of ${$(interest)} is that liability at ${(lease.rate * 100).toFixed(1)}%, ${lease.rateBasis === "filed" ? "the weighted-average discount rate the filing discloses" : "the rate the filing's own payment schedule implies"}.`
+      + (finance > 0 ? ` Finance leases of ${$(finance)} are left as filed.` : ""),
+  };
 }
 
 export function operatingMargin(L) {
@@ -1280,6 +1437,8 @@ export function buildScorecard(company) {
     ? { title: "How heavy is the debt, net of cash?", concept: "net-debt", value: `${cp.value}${netYears}`, formula: cp.formula, tone: cp.tone, label: cp.label, note: cp.note }
     : wrap("How heavy is the debt, net of cash?", "net-debt", lev);
 
+  const leaseRoic = roicWithLeases(company);
+
   return {
     sections: [
       {
@@ -1294,6 +1453,9 @@ export function buildScorecard(company) {
         heading: "Is it a good business?",
         checks: [
           wrap("Return on invested capital", "roic", roic(company)),
+          // Present only where leases are a tenth or more of the capital (leaseHeavy): a tile where
+          // it says something, nothing at all where it would only repeat the line above.
+          ...(leaseRoic ? [{ title: "ROIC including operating leases", concept: "roic-with-leases", ...leaseRoic }] : []),
           wrap("Owner-earnings margin", "owner-earnings", ownerCash(company)),
           wrap("Are earnings backed by cash?", "free-cash-flow", earningsQuality(company)),
         ],
