@@ -13,7 +13,8 @@
 //
 // Tiering, deliberately: structural impossibilities (duplicate fy, future fy, ttm older than the
 // record it sits beside, fy/history desync, a record with no fiscal year at all, share
-// scale-mistags ≥250× across ADJACENT years) are ERRORS; discontinuities that have legitimate
+// scale-mistags ≥250× across ADJACENT years that the filer's own per-share arithmetic does not
+// bear out) are ERRORS; discontinuities that have legitimate
 // causes (splits, real collapses, divestitures, multi-year gaps) are WARNINGS — they are the
 // campaign's suspect list, each to be verified against the filing before it counts, never
 // auto-"fixed".
@@ -36,6 +37,7 @@ import { pathToFileURL } from "node:url";
 import { topLineRevenue } from "../src/lib/fundamentals.mjs";
 import { financialKind } from "../src/lib/archetype.mjs";
 import { quarantine } from "./quarantine.mjs";
+import { SHARE_SEAM_STEP, seamBorneOut } from "../src/lib/shareScale.mjs";
 
 const dataDir = path.join(process.cwd(), "src", "data");
 const STRICT = process.argv.includes("--strict");
@@ -60,7 +62,7 @@ const SWING = 0.7;          // |YoY change| beyond this warns
 const SWING_FLOOR = 5e7;    // prior-year value must be at least this to judge a swing
 const SWING_MAX_GAP = 3;    // compare across a history gap up to this many years (a re-tag often IS the gap)
 const SHARE_STEP = 2.5;     // adjacent-year share ratio beyond this (or under 1/this) warns: split, or a basis seam
-const SHARE_MISTAG = 250;   // beyond this, between ADJACENT years, it is a scale mistag: error
+const SHARE_MISTAG = SHARE_SEAM_STEP; // 250×: beyond this, between ADJACENT years, it is a scale mistag (error) unless the filer's own per-share arithmetic bears the step out
 // The core lines a record states twice: once as its current figures, once in the row for the same
 // fiscal year. They are one figure, so they must agree (C6).
 const CURRENT_VS_RECORD = ["revenue", "operatingIncome", "netIncome", "totalDebt", "stockholdersEquity", "cashAndEquivalents"];
@@ -133,6 +135,15 @@ for (const P of POOLS) {
     // arithmetic across that seam is wrong either way) and warns. Across a GAP even a huge step
     // only warns: BRCC's FY2019→FY2021 853× is a real SPAC recapitalization spanning a missing
     // year, and the error tier must never cry wolf on as-filed truth.
+    // The same holds between adjacent years when the filer's own arithmetic bears the step out. A
+    // record whose count steps this far carries the witness of both years (shareWitness: net
+    // income ÷ printed EPS, the count the filer divided by; src/lib/shareScale.mjs). Where each
+    // year's count sits on the scale its own witness names, the step is a real seam in the
+    // company's history, as filed, and warns: GeneDx's 5,131 shares before its merger with a
+    // shell and 108 million after, Loar's 204 units before its IPO. A year tagged in thousands
+    // does not pass this way, because its witness names the count it should have been; and one
+    // side alone proves nothing, because the correct year beside a mistag stands on its witness
+    // too. A step with a witness missing on either side stays an error.
     const shares = hist
       .map((h) => ({ fy: Number(h.fy), v: h.lines?.sharesDiluted ?? null }))
       .filter((s) => s.v != null && s.v > 0)
@@ -141,7 +152,9 @@ for (const P of POOLS) {
       const r = shares[i].v / shares[i - 1].v;
       const step = r > 1 ? r : 1 / r;
       const adjacent = shares[i].fy - shares[i - 1].fy === 1;
-      if (step >= SHARE_MISTAG && adjacent) {
+      if (step >= SHARE_MISTAG && adjacent && seamBorneOut(shares[i - 1], shares[i], c.shareWitness)) {
+        note("warn", "share-step", P.key, t, `share count steps ${step.toFixed(0)}× FY${shares[i - 1].fy}→FY${shares[i].fy} (${shares[i - 1].v.toExponential(2)}→${shares[i].v.toExponential(2)}), and each year's count is the one its own net income ÷ printed EPS names (${Number(c.shareWitness[shares[i - 1].fy]).toExponential(2)}, ${Number(c.shareWitness[shares[i].fy]).toExponential(2)}) — a seam in the company's own history (an IPO, a merger with a shell, a reverse split restated on one side), as filed`);
+      } else if (step >= SHARE_MISTAG && adjacent) {
         note("error", "share-scale-mistag", P.key, t, `share count steps ${step.toFixed(0)}× FY${shares[i - 1].fy}→FY${shares[i].fy} (${shares[i - 1].v.toExponential(2)}→${shares[i].v.toExponential(2)}) — a units-vs-thousands mistag, no real split is this large`);
       } else if (step >= SHARE_STEP) {
         note("warn", "share-step", P.key, t, `share count steps ${step.toFixed(1)}× FY${shares[i - 1].fy}→FY${shares[i].fy}${adjacent ? "" : " (across a history gap)"} — a split, a recapitalization, or a split-adjusted/as-filed basis seam; verify against the filings`);
