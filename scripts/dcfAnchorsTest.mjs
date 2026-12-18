@@ -6,7 +6,7 @@
 //      margin; a light one carries neither.
 //   4. Banks and insurers go to the book engine; fee businesses stay on the earnings engine.
 //   5. An incremental-return window too thin to read is skipped, not capped.
-import { dcfAnchors, templateOf, bookAnchors, propertyAnchors, isRegulatedUtility, runOffAnchors } from "../src/lib/dcfAnchors.mjs";
+import { dcfAnchors, templateOf, bookAnchors, propertyAnchors, isRegulatedUtility, runOffAnchors, capitalizeRd, sotpParts } from "../src/lib/dcfAnchors.mjs";
 import { chips, presets, runCase } from "../src/lib/dcfModel.mjs";
 
 let pass = 0, fail = 0;
@@ -116,6 +116,23 @@ function co({ sic = "3571", years = 10, debt = 2e9, interest = 1e8, lease = null
   const a = runOffAnchors(o);
   check("run-off decline = production over developed reserves at the start of the year", near(a.decline, 0.1, 1e-12) && a.declineBasis === "developed");
   check("run-off anchors only for oil and gas producers", runOffAnchors(co()) === null);
+}
+{
+  // R&D of 1bn a year, flat: with a 5-year life amortization equals the spend, so income is
+  // unchanged and the research asset is 3bn (5/5 + 4/5 + ... + 1/5 of a year's spend).
+  const c = co({ extra: { researchDevelopment: 1e9 } });
+  const k = capitalizeRd(c, 5);
+  check("R&D flat: capitalizing leaves operating income unchanged", near(k.lines.operatingIncome, c.lines.operatingIncome, 1e-12) && near(k.lines.researchAsset, 3e9, 1e-12));
+  check("R&D capitalized raises the capital: sales-to-capital falls", dcfAnchors(c, { rdLife: 5 }).anchors.salesToCapital < dcfAnchors(c).anchors.salesToCapital);
+  const g = co(); g.history.forEach((h, i) => { h.lines.researchDevelopment = 1e9 * Math.pow(1.2, i); }); g.lines = g.history[g.history.length - 1].lines;
+  check("R&D growing: capitalizing raises the margin", dcfAnchors(g, { rdLife: 5 }).anchors.marginLatest > dcfAnchors(g).anchors.marginLatest);
+  check("no R&D record: nothing to capitalize", capitalizeRd(co(), 5) === null);
+}
+{
+  const c = co(); const seg = { fy: c.fy, bySegment: { hasOperatingIncome: true, items: [{ label: "A Segment", qname: "x:AMember", revenue: 10, operatingIncome: c.lines.operatingIncome * 0.7 }, { label: "B", qname: "x:BMember", revenue: 5, operatingIncome: c.lines.operatingIncome * 0.5 }] } };
+  const p = sotpParts(c, seg);
+  check("sotp parts: unallocated is the record less the segments", p && near(p.corporateOi, -0.2 * c.lines.operatingIncome, 1e-9) && p.parts[0].label === "A");
+  check("sotp parts: a segment table from another year is refused", sotpParts(c, { ...seg, fy: c.fy - 1 }) === null);
 }
 function median10(r) { const v = r.history.slice(-10).map((h) => h.lines.cashFromOps / 20e9).sort((x, y) => x - y); return (v[4] + v[5]) / 2; }
 

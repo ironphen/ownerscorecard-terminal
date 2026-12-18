@@ -11,19 +11,16 @@
 import { propertyAnchors } from "../lib/dcfAnchors.mjs";
 import { chips } from "../lib/dcfModel.mjs";
 import rates from "../data/rates.json";
+import { localBond } from "../lib/localBond.mjs";
 import "../styles/fullModel.css";
 
 const { company, sym = "$" } = Astro.props;
 const fm = propertyAnchors(company);
 const A = fm.anchors, S = fm.start;
 const ccy = S.currency;
-const useJgb = ccy === "JPY" && rates?.jp10y != null;
-const bond = useJgb ? rates.jp10y / 100 : rates?.tenYear != null ? rates.tenYear / 100 : null;
-const bondName = useJgb ? "10-year JGB" : "10-year Treasury";
-const bondAsOfRaw = useJgb ? rates?.jp10yAsOf : rates?.asOf;
-const bondAsOf = bondAsOfRaw ? new Date(bondAsOfRaw).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null;
-const bondNote = !useJgb && ccy !== "USD" ? `No ${ccy} 10-year yield is on file yet; the Treasury stands in.` : null;
-const rateCtx = { bond, inflation: 0.025, nominalGdp: 0.04 };
+const LB = localBond(ccy, rates);
+const bond = LB.bond, bondName = LB.name, bondAsOf = LB.asOf, bondNote = LB.note;
+const rateCtx = { bond, bondShort: LB.short, inflation: 0.025, nominalGdp: 0.04 };
 const general = chips({}, rateCtx);
 const c = (label, value) => (typeof value === "number" && Number.isFinite(value) ? { label, value } : null);
 const chipSet = {

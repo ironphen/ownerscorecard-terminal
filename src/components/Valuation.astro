@@ -24,6 +24,7 @@ import FullModel from "./FullModel.astro";
 import FullModelBook from "./FullModelBook.astro";
 import FullModelReit from "./FullModelReit.astro";
 import FullModelRunOff from "./FullModelRunOff.astro";
+import FullModelSotp from "./FullModelSotp.astro";
 import { isRegulatedUtility } from "../lib/dcfAnchors.mjs";
 
 // The series behind a delivered-growth anchor: the same window the CAGR above is read over
@@ -746,13 +747,17 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
     </div>
   )}
   {/* The optional full model (FullModel.astro): the reader's own three-stage DCF, beneath the
-      reverse read and reading the same price field. Banks and insurers get the book form
-      (FullModelBook), and so do regulated utilities; equity REITs the property form (FullModelReit, with its own price box).
-      Oil and gas producers also get the run-off lens (FullModelRunOff): the developed reserves if
-      drilling stopped today. A record without positive owner earnings opens the young-company form: a margin ramp to a mature margin and the reader's chance that it fails. */}
+      reverse read and reading the same price field. Banks, insurers and regulated utilities get
+      the book form (FullModelBook); equity REITs the property form (FullModelReit, with its own
+      price box). Records whose 10-K reports operating income for two or more segments also get
+      the sum-of-the-parts lens (FullModelSotp); oil and gas producers the run-off lens
+      (FullModelRunOff), the developed reserves if drilling stopped today. A record without
+      positive owner earnings opens the young-company form: a margin ramp to a mature margin and
+      the reader's chance that it fails. */}
   {!offModel && (runnable || negMode) ? (isUtility
     ? <FullModelBook company={co} peers={peers} sym={sym} priceInputId={runnable ? "px" : "pxn"} />
     : <FullModel company={co} peers={peers} sym={sym} priceInputId={runnable ? "px" : "pxn"} young={!runnable} />) : null}
+  {!offModel && (runnable || negMode) && !isUtility ? <FullModelSotp company={co} sym={sym} priceInputId={runnable ? "px" : "pxn"} /> : null}
   {!offModel && (runnable || negMode) && Number(co.sic) === 1311 ? <FullModelRunOff company={co} sym={sym} priceInputId={runnable ? "px" : "pxn"} /> : null}
   {bankRunnable ? <FullModelBook company={co} peers={peers} sym={sym} priceInputId="pxb" /> : null}
   {isReit && !isMReit && !reitRunnable ? <FullModelReit company={co} sym={sym} /> : null}
