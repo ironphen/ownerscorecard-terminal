@@ -240,10 +240,12 @@ for (const code of codes) {
 // A confirmed contradiction (error) blocks: it is a visibly wrong number on a real page. Warnings
 // are softer reads that want a human eye but don't on their own make the page false. --strict fails
 // on either, for the pre-ship check.
-// In quarantine mode (QUARANTINE_FILE set, the data refreshes) a contradiction belongs to one
-// company, so that company is held at its published record and the rest of the pool publishes;
-// the workflow re-runs this audit strictly afterwards. See scripts/quarantine.mjs.
-const unheld = errs.filter((f) => !quarantine({ pool: f.pool, ticker: f.ticker, gate: `believability:${f.code}`, reason: f.msg }));
+// In quarantine mode (QUARANTINE_FILE set: collectQuarantine, before a data refresh's gate steps) a
+// contradiction belongs to one company, so that company is recorded, put back on its published
+// state, and the rest of the pool publishes. This audit's own workflow step then runs strictly on
+// the held data. See scripts/quarantine.mjs.
+const isMain = import.meta.url === pathToFileURL(process.argv[1] || "").href;
+const unheld = isMain ? errs.filter((f) => !quarantine({ pool: f.pool, ticker: f.ticker, gate: `believability:${f.code}`, reason: f.msg })) : errs;
 const fail = unheld.length > 0 || (STRICT && warns.length > 0);
 console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"}  (${errs.length} contradictions${errs.length > unheld.length ? `, ${errs.length - unheld.length} quarantined` : ""}, ${warns.length} warnings${STRICT ? ", strict" : ""})\n`);
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) process.exit(fail ? 1 : 0);
+if (isMain) process.exit(fail ? 1 : 0);

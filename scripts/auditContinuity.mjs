@@ -231,9 +231,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
         for (const tk of set) if (!known.has(`${k}/${tk}`)) prunable.push(`${k}/${tk}`);
       }
     }
-    // In quarantine mode (the data refreshes) a new break belongs to one company: that company is
-    // held at its published record and the rest of the pool publishes; the workflow then re-runs
-    // this gate strictly. See scripts/quarantine.mjs.
+    // In quarantine mode (collectQuarantine, before a data refresh's gate steps) a new break
+    // belongs to one company: that company is recorded, put back on its published record, and the
+    // rest of the pool publishes. This gate's own workflow step then runs strictly on the held
+    // data. See scripts/quarantine.mjs.
     const unheld = fresh.filter((f) => !quarantine({ pool: f.pool, ticker: f.ticker, gate: `continuity:${f.code}`, reason: f.msg }));
     if (unheld.length) {
       console.error(`\n❌ auditContinuity: ${unheld.length} NEW break(s) not in the baseline:`);

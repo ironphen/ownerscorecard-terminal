@@ -30,6 +30,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { isStranded } from "./recordAge.mjs";
 
 const dataDir = path.join(process.cwd(), "src", "data");
 const load = (f) => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); } catch { return {}; } };
@@ -85,11 +86,13 @@ for (const P of POOLS) {
   const langCount = P.hasLanguage ? companies.filter((c) => language[c.ticker]).length : 0;
   const segCount = P.hasSegments ? companies.filter((c) => segments[c.ticker]).length : 0;
 
-  // Stale: a company three or more years behind the calendar — it has missed two-plus annual filing
-  // cycles, the signature of a fetch that has quietly stopped refreshing it while carry-over keeps it
-  // on the page. (Foreign 20-F filers legitimately lag a year, so the threshold is generous: only a
-  // genuinely stranded name trips it, not a normal filing delay.)
-  const stale = companies.filter((c) => { const fy = latestFy(c); return fy != null && nowYear - fy >= 3; });
+  // Stale: a company that has missed two-plus annual filing cycles, the signature of a fetch that
+  // has quietly stopped refreshing it while carry-over keeps it on the page. (Foreign 20-F filers
+  // legitimately lag a year, so the threshold is generous: only a genuinely stranded name trips it,
+  // not a normal filing delay.) Measured from the record's fiscal year end — 30 months — and not by
+  // calendar year: nowYear − fy ≥ 3 turned every December-year-end record a year behind into
+  // "stranded" on January 1, months before the second report is even due (scripts/recordAge.mjs).
+  const stale = companies.filter((c) => isStranded(c));
 
   // Hard floors (a cliff fails the run); soft floors (a known-thin reality, warns only).
   const checks = [
@@ -113,8 +116,8 @@ for (const P of POOLS) {
   // listings worth pruning, surfaced as a warning.
   if (lead && lead < nowYear - 2) note("error", P.key, "pool-stale", `the freshest fiscal year in the pool is FY${lead}, ${nowYear - lead} years behind ${nowYear} — the fetch has stopped`);
   else if (lead && lead < nowYear - 1) note("warn", P.key, "pool-stale", `the freshest fiscal year is FY${lead}, over a year behind ${nowYear} — check the fetch`);
-  if (frac(stale.length, n) > 0.25) note("error", P.key, "coverage-cliff", `${stale.length} of ${n} companies are 3+ years behind the calendar — a broad refresh failure`);
-  else if (stale.length) note("warn", P.key, "stranded", `${stale.length} compan${stale.length === 1 ? "y" : "ies"} 3+ years stale (likely delisted/abandoned, worth pruning): ${stale.slice(0, 8).map((c) => `${c.ticker} (FY${latestFy(c)})`).join(", ")}${stale.length > 8 ? ", …" : ""}`);
+  if (frac(stale.length, n) > 0.25) note("error", P.key, "coverage-cliff", `${stale.length} of ${n} companies are two or more annual reports behind (fiscal year ended 30+ months ago) — a broad refresh failure`);
+  else if (stale.length) note("warn", P.key, "stranded", `${stale.length} compan${stale.length === 1 ? "y" : "ies"} two or more annual reports behind (likely delisted/abandoned, worth pruning): ${stale.slice(0, 8).map((c) => `${c.ticker} (FY${latestFy(c)})`).join(", ")}${stale.length > 8 ? ", …" : ""}`);
 
   report.push({ pool: P.key, n, lead, checks, stale: stale.length });
 }

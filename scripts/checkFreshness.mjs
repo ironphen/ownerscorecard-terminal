@@ -16,6 +16,9 @@
 //   node scripts/checkFreshness.mjs            # MAX_FRESH_DAYS defaults to 6 (covers a long weekend)
 import fs from "node:fs";
 import path from "node:path";
+import { readHolds, describeHold } from "./quarantine.mjs";
+import { ANCHORS } from "./bellwethers.mjs";
+import { isStranded, fiscalYearEnd, monthsBehind, latestFy } from "./recordAge.mjs";
 
 const dataDir = path.join(process.cwd(), "src", "data");
 const MAX_FRESH_DAYS = Number(process.env.MAX_FRESH_DAYS || 6);
@@ -99,7 +102,11 @@ if (poolAges.length === POOL_FILES.length) {
 const MAX_LANG_DAYS = Number(process.env.MAX_LANG_DAYS || 45);
 const lang = read("language.json");
 if (lang?.companies) {
-  const entries = Object.values(lang.companies);
+  // An entry held in quarantine (scripts/quarantine.mjs) is old ON PURPOSE: its fresh extraction
+  // failed a gate and the published one was kept. It says nothing about whether the full pass
+  // landed, so it is left out of this leg and aged by the quarantine leg below instead — otherwise
+  // one held company would read as "the monthly re-extraction has not landed" for everyone.
+  const entries = Object.values(lang.companies).filter((e) => !e?.quarantine);
   const stamped = entries.filter((e) => typeof e?.builtAt === "string" && /^\d{4}-\d{2}-\d{2}/.test(e.builtAt));
   const unstamped = entries.length - stamped.length;
   if (!stamped.length) {
@@ -118,19 +125,46 @@ if (lang?.companies) {
   }
 }
 
-// ---- quarantine: companies held at their last published record (scripts/quarantine.mjs) ----
-// A refresh no longer blocks on one bad filer; it holds that company back and publishes the rest.
-// The hold must not become the new silent freeze, so every hold is listed here, and one older than
-// QUARANTINE_MAX_DAYS (default 30) fails the heartbeat: by then the gate or the extraction needs a
-// human, not another week of the prior record.
+// ---- quarantine: companies held at their last published state (scripts/quarantine.mjs) ----
+// A refresh no longer blocks on one bad filer; it holds that company back and publishes the rest,
+// so the pool stamps above stay fresh while the held company's page does not move. The hold must
+// not become the new silent freeze: every hold is listed here daily, and an old one fails the
+// heartbeat — by then the gate or the extraction needs a human, not another run of the prior data.
+// A held record (or a name withheld from the pool) gets QUARANTINE_MAX_DAYS, default 30: the pools
+// refetch weekly, so that is four failed attempts. A hold on the filing-language entry alone gets
+// the monthly leg's own line (MAX_LANG_DAYS, 45): the language pass is monthly, so one that was only
+// held alongside a record clears on the next pass, and one that fails two passes running cannot hide.
 {
   const QMAX = Number(process.env.QUARANTINE_MAX_DAYS || 30);
-  const holds = read("quarantine.json")?.companies || [];
+  const holds = readHolds(dataDir);
+  if (holds.length) console.log("\nQuarantine (held at the last published state while the rest of the pool refreshes):");
   for (const q of holds) {
-    const a = ageDays(q.since || "1970-01-01");
-    const why = (q.gates || []).map((g) => g.gate).join(", ");
-    console.log(`⚠ quarantined ${q.pool}/${q.ticker} for ${a} day(s) (${q.action}; ${why})`);
-    if (a > QMAX) problems.push(`${q.pool}/${q.ticker} has been quarantined ${a} days (> ${QMAX}) on ${why} — fix the gate or the extraction; it is still showing its FY${q.heldFy ?? "?"} record`);
+    // The record (or the withheld name) and the language entry age on their own clocks: a record
+    // that is held again today must not hide a language entry that has been held for two passes.
+    const recAge = (q.record || q.action === "withheld") && q.since ? ageDays(q.since) : null;
+    const langAge = q.language && q.languageSince ? ageDays(q.languageSince) : null;
+    const gates = [...new Set((q.gates || []).map((g) => g.gate))].join(", ") || "gate not recorded";
+    const ages = [recAge != null ? `${recAge}d [max ${QMAX}d]` : null, langAge != null ? `language ${langAge}d [max ${MAX_LANG_DAYS}d]` : null].filter(Boolean).join(", ");
+    console.log(`  ${`${q.pool}/${q.ticker}`.padEnd(26)} ${describeHold(q)}, ${ages}  (${gates})`);
+    const over = [recAge != null && recAge > QMAX ? `${recAge} days (> ${QMAX})` : null, langAge != null && langAge > MAX_LANG_DAYS ? `its filing-language entry ${langAge} days (> ${MAX_LANG_DAYS})` : null].filter(Boolean);
+    if (over.length) problems.push(`${q.pool}/${q.ticker} has been quarantined ${over.join(", ")}: ${describeHold(q)}, on ${gates} — fix the gate or the extraction (node scripts/applyQuarantine.mjs --list shows the reason)`);
+  }
+}
+
+// ---- bellwethers two annual reports behind ----
+// auditIntegrity blocks a refresh that REPLACES a bellwether's record with a stranded one. A
+// bellwether whose published record simply ages past the line (30 months after its fiscal year end,
+// scripts/recordAge.mjs) is a different event: blocking every refresh over a record that is already
+// live protects nothing, so the audit only warns — and this is where it becomes an alarm, daily,
+// until that company's fetch picks up its newer filings.
+{
+  const POOL_OF = { US: "fundamentals.json", ADR: "fundamentals.adr.json", JP: "fundamentals.jp.json", EU: "fundamentals.eu.json" };
+  for (const [pool, tickers] of Object.entries(ANCHORS)) {
+    const by = new Map((read(POOL_OF[pool])?.companies || []).map((c) => [String(c.ticker).toUpperCase(), c]));
+    for (const t of tickers) {
+      const c = by.get(t);
+      if (c && isStranded(c)) problems.push(`bellwether ${pool}/${t} is stranded at FY${latestFy(c) ?? "?"}: its fiscal year ended ${fiscalYearEnd(c)}, ${monthsBehind(c)} months ago, so two annual reports are missing — its fetch is not picking up the newer filings`);
+    }
   }
 }
 

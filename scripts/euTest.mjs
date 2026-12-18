@@ -7,8 +7,9 @@ import { quarantine } from "./quarantine.mjs";
 
 let pass = 0, fail = 0;
 const check = (name, cond, got) => { const ok = !!cond; console.log((ok ? "ok   " : "FAIL ") + name + (ok ? "" : " -> " + JSON.stringify(got))); ok ? pass++ : fail++; };
-// A real-pool canary names one EU company: in quarantine mode (the data refreshes) its failure holds
-// that company at its published record instead of blocking the whole EU refresh. See quarantine.mjs.
+// A real-pool canary names one EU company: in quarantine mode (collectQuarantine, before the EU
+// refresh's gate steps) its failure holds that company at its published record instead of blocking
+// the whole EU refresh. The test step then runs this file strictly. See quarantine.mjs.
 const canary = (ticker, name, cond, got) => {
   if (!cond && quarantine({ pool: "EU", ticker, gate: "euTest", reason: `${name} -> ${JSON.stringify(got)}` })) { console.log("held " + name); return; }
   check(name, cond, got);
@@ -95,7 +96,11 @@ if (tefRec) canary("TEF", "TEF prices on no share count or one near the real ~5.
 const mcRec = findEu("MC");
 // LVMH tags operating profit only under the …AfterShareOfProfitLoss… concept (€18,907M); before the
 // concept was listed the derivation returned a wrong €17,707M that matched no line in the filing.
-if (mcRec) canary("MC", "LVMH operating income is the filed €18,907M, not the mis-derived €17,707M", Math.abs((mcRec.lines?.operatingIncome ?? 0) - 18907000000) < 5e6, mcRec.lines?.operatingIncome);
+// €18,907M is the FY2024 figure, so it is read from the FY2024 row wherever that row sits. As first
+// written the pin read the record's current line: true only while FY2024 heads the record, and red
+// from the day the FY2025 report replaces it (the same trap as Telefónica's above).
+const mcFy24 = mcRec ? (mcRec.fy === 2024 ? mcRec.lines : (mcRec.history || []).find((h) => h.fy === 2024)?.lines) : null;
+if (mcFy24) canary("MC", "LVMH FY2024 operating income is the filed €18,907M, not the mis-derived €17,707M", Math.abs((mcFy24.operatingIncome ?? 0) - 18907000000) < 5e6, mcFy24.operatingIncome);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -21,11 +21,12 @@ const byT = new Map(all.map((c) => [c.ticker, c]));
 const lang = (() => { try { return JSON.parse(readFileSync("src/data/language.json", "utf8")).companies || {}; } catch { return {}; } })();
 const card = (t) => { const c = byT.get(t); return c ? buildCompareCard(c, lang[t] || null) : null; };
 
-// A gate that names ONE company passes that ticker as its third argument. In quarantine mode (the
-// data refreshes set QUARANTINE_FILE) such a failure holds that company at its published record and
-// lets the rest of the pool publish; the workflow then re-runs this file strictly, so a hold that
-// does not cure the failure still blocks. Gates about the library or the pool as a whole take no
-// ticker and fail as they always did. See scripts/quarantine.mjs.
+// A gate that names ONE company passes that ticker as its third argument. In quarantine mode
+// (QUARANTINE_FILE set: collectQuarantine, before a data refresh's gate steps) such a failure is
+// recorded, the company is put back on its published record, and the rest of the pool publishes.
+// The refresh's test step then runs this file strictly on the held data, so a hold that does not
+// cure the failure still blocks. Gates about the library or the pool as a whole take no ticker and
+// fail as they always did. See scripts/quarantine.mjs.
 const poolOf = new Map([...jp.map((c) => [c.ticker, "JP"]), ...adr.map((c) => [c.ticker, "ADR"]), ...us.map((c) => [c.ticker, "US"])]);
 let failed = 0;
 const t = (name, ok, tk) => {
