@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 // paused parser instead of asserting. See fetchWire.mjs for the full story.
 import { fetch } from "undici";
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
-import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual } from "../src/lib/shareScale.mjs";
+import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual, seamWitnesses, currentStands, besideStanding } from "../src/lib/shareScale.mjs";
 import { reconcileLeaseLadder, operatingLeaseLinesByYear } from "../src/lib/leases.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 import { industryLabelOf, sectorOfIndustry } from "../src/lib/shelves.mjs";
@@ -1032,12 +1032,13 @@ const collectInstant = (facts, tags, unit = "USD", fyEnds = null) => valuesByYea
 //      period average, not an instant, so the basis is carried for the page to disclose.
 // Returns { val, asOf, form, basis } or null; sharesDiluted stays untouched everywhere else
 // (record tables, per-share history, dilution trend), where it is the right denominator.
-function sharesForValueOf(facts, shareRef, periodEnd = null, freshScale = null) {
+function sharesForValueOf(facts, shareRef, periodEnd = null, freshScale = null, coverScale = null) {
   const avg = latestObservation(facts, ["WeightedAverageNumberOfSharesOutstandingBasic", ...CONCEPTS.sharesDiluted], "shares", false);
   // An average or an instant from the statements can carry the statements' units slip, and is
   // read beside the record's annual count (freshScale, see scaleBesideAnnual). The cover count
-  // is raw units by definition and keeps the older rule alone.
-  const pick = (o, basis) => ({ val: basis !== "cover" && freshScale ? freshScale(o.val) : fixShareScale(o.val, shareRef), asOf: o.end, form: o.form || null, basis });
+  // is raw units by definition and keeps the older rule alone, except beside a current count
+  // that stands on its own witness (coverScale), where the older rule is not asked either.
+  const pick = (o, basis) => ({ val: basis !== "cover" ? (freshScale ? freshScale(o.val) : fixShareScale(o.val, shareRef)) : (coverScale ? coverScale(o.val) : fixShareScale(o.val, shareRef)), asOf: o.end, form: o.form || null, basis });
   // Absolute recency guard: a share count must belong to roughly the record's period. A
   // dual-class dimensional filer (Visa, Berkshire...) can carry an un-dimensioned dei cover
   // observation stranded a decade back — Visa shipped a 2010 count (469M vs ~1.9B) that the old
@@ -2442,13 +2443,19 @@ async function main() {
     // Tempus AI's and Repay's, where that witness is the only testimony there is).
     const sharesAsFiled = { ...ha.sharesDiluted };
     const epsAsFiled = collectAnnual(facts, ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic"], "USD/shares");
-    ha.sharesDiluted = normalizeShareScale(ha.sharesDiluted, coverByYear, perShareWitness(ha.netIncome, epsAsFiled));
+    const shareWitness = perShareWitness(ha.netIncome, epsAsFiled);
+    ha.sharesDiluted = normalizeShareScale(ha.sharesDiluted, coverByYear, shareWitness);
     // The witness moves a count on the filer's arithmetic alone, and pass 4 moves a whole record
-    // that way, so every year it moves is named in the log: that should never happen unseen.
+    // that way, so every year it moves is named in the log: that should never happen unseen. The
+    // same for a year it keeps as filed against the neighbour and cover passes (a count that
+    // stands: Loar's 204 units before its IPO, which those passes alone would make 204,000).
     {
       const unwitnessed = normalizeShareScale(sharesAsFiled, coverByYear);
-      const moved = Object.keys(sharesAsFiled).filter((y) => ha.sharesDiluted[y] !== unwitnessed[y]);
+      const differs = Object.keys(sharesAsFiled).filter((y) => ha.sharesDiluted[y] !== unwitnessed[y]);
+      const moved = differs.filter((y) => ha.sharesDiluted[y] !== sharesAsFiled[y]);
+      const stood = differs.filter((y) => ha.sharesDiluted[y] === sharesAsFiled[y]);
       if (moved.length) console.warn(`  ! ${ticker} shares: rescaled on the filer's own net income ÷ EPS — ${moved.map((y) => `FY${y} ${unwitnessed[y]} → ${ha.sharesDiluted[y]}`).join(", ")}`);
+      if (stood.length) console.warn(`  ! ${ticker} shares: left as filed on the filer's own net income ÷ EPS — ${stood.map((y) => `FY${y} ${sharesAsFiled[y]} (not ${unwitnessed[y]})`).join(", ")}`);
     }
     // Repurchased shares are a fraction of outstanding — the cover count does not arbitrate them.
     ha.repurchasedShares = normalizeShareScale(ha.repurchasedShares);
@@ -2463,13 +2470,20 @@ async function main() {
     // figure. Loar's FY2025 read 95,893 here beside 95,893,000 in its own row, and fourteen more
     // records with it (2026-12-18).
     const sharesNowAsFiled = freshestShare(pickAnnual(facts, CONCEPTS.sharesDiluted, "shares"), pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds));
-    const sharesNowClimbed = fixShareScale(sharesNowAsFiled, shareRef);
+    // Where that row stands on its own witness, the current count stands with it and the
+    // single-value fix is not asked: it climbs toward the record's median, and a count restated
+    // after a reverse split of several thousand to one sits a thousandfold under a median made of
+    // older years (currentStands; no record in the pool meets it as of 2026-12-18).
+    const sharesNowStands = currentStands(sharesNowAsFiled, sharesAsFiled, shareWitness);
+    const sharesNowClimbed = sharesNowStands ? sharesNowAsFiled : fixShareScale(sharesNowAsFiled, shareRef);
     const sharesNow = sharesNowClimbed === sharesNowAsFiled ? settledShareCount(sharesNowAsFiled, sharesAsFiled, ha.sharesDiluted) : sharesNowClimbed;
     // A fresh single count (the trailing average, the average or instant a price is multiplied by)
     // read beside that annual count: see scaleBesideAnnual. It climbs to the annual count, or
     // comes down in step with it where the annual fact itself was filed too high (Repay). Never
-    // applied to a cover count, which is raw units by definition.
-    const freshShareScale = (v) => scaleBesideAnnual(fixShareScale(v, shareRef), sharesNow, shareMajority, sharesNowAsFiled);
+    // applied to a cover count, which is raw units by definition. And beside a current count that
+    // stands, a fresh count on the same scale is left as filed too.
+    const freshShareScale = (v) => (sharesNowStands && besideStanding(v, sharesNow) ? v : scaleBesideAnnual(fixShareScale(v, shareRef), sharesNow, shareMajority, sharesNowAsFiled));
+    const coverShareScale = (v) => (sharesNowStands && besideStanding(v, sharesNow) ? v : fixShareScale(v, shareRef));
     // GATE B (record-table accounting survey, 2026-07-31, scripts/equityGate.mjs): the equity
     // line ships only corroborated by the filer's own arithmetic. Twelve issuer-years of bogus
     // equity were live when it was built — National Fuel Gas printed −$625.7M against a true
@@ -2996,7 +3010,7 @@ async function main() {
       // so neither the tagged average nor the summed cover is its count — see the table above.
       sharesForValue: DUAL_CLASS_EQUIV[ticker]
         ? await dualClassCoverShares(cik, DUAL_CLASS_EQUIV[ticker])
-        : (sharesForValueOf(facts, shareRef, anchor?.end ?? null, freshShareScale) ?? await coverShareCount(cik)),
+        : (sharesForValueOf(facts, shareRef, anchor?.end ?? null, freshShareScale, coverShareScale) ?? await coverShareCount(cik)),
       // Which weighted-average concept the share series ACTUALLY runs on: a filer whose diluted
       // tagging lapsed years back while the basic series continues (Exxon's diluted stops in 2013;
       // basic runs to the present) fills its recent record from the BASIC average, and the
@@ -3142,6 +3156,15 @@ async function main() {
       ttm,
       quarterly,
     };
+    // Where two adjacent years of the record's share count step by 250× or more, the record
+    // carries the witness of both: net income ÷ printed EPS, the count the filer divided by. A
+    // count that stands on its witness is now left as filed, so a company's real seam (GeneDx:
+    // 5,131 shares before its merger with a shell, 108 million after) reaches the record as filed,
+    // and the continuity audit, which fails a record on such a step and has no EPS of its own,
+    // reads the step against this (src/lib/shareScale.mjs seamWitnesses, seamBorneOut). Nearly
+    // every record carries none.
+    const shareSeam = seamWitnesses(rec.history, shareWitness);
+    if (shareSeam) rec.shareWitness = shareSeam;
     // SHARES_DEBUG, second half: what the record settled on, to read beside the as-filed tags the
     // first half dumps above (a scale correction is only ever visible as the difference).
     if (process.env.SHARES_DEBUG && process.env.SHARES_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase())) {

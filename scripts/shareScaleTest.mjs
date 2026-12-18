@@ -23,8 +23,8 @@
 //     corrected by the witness after pass 1 scaled 2019–2020 and stopped.
 //   - Red River (first year ×1000 HIGH, before its IPO and so before any cover): corrected DOWN.
 //   - Twist (first year ×1000 HIGH, second ×1000 LOW, both before its covers begin): both corrected.
-//   - Loar (a pre-IPO year of 204 units that pass 1 climbs to 204,000): the witness may NOT move
-//     it back, away from the record's scale. A known as-filed loss, frozen so it is a decision.
+//   - Loar (a pre-IPO year of 204 units that pass 1 climbed to 204,000): see "the witness is heard
+//     first" below. It now stands as filed.
 //   - Bicycle (genuine small counts its own witness confirms) and BRC (a genuine small count in
 //     a year with no printed EPS): untouched.
 //   - Phreesia, Hayward, Peabody (a witness that disagrees oddly): untouched.
@@ -35,7 +35,24 @@
 //     moves the whole record, and only on unanimity: one year that agrees with its witness as it
 //     stands, a cover count that agrees, too few witnessed years or witnesses that disagree with
 //     each other each leave the record as filed.
-import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual } from "../src/lib/shareScale.mjs";
+//
+// The witness heard FIRST (2026-12-18, the same day): a year whose as-filed count sits on the scale
+// its own witness names stands, and no pass moves it. Each named case is that company's series:
+//   - Loar, GeneDx, Hagerty, AlTi, Ranpak (a company before its IPO or its merger with a shell):
+//     pass 1 read the step up as a change of reporting unit and climbed the early years.
+//   - Avalo (counts restated after a 1-for-240 reverse split, beside cover pages that still count
+//     the old shares): the cover pass and pass 2 climbed them.
+//   - Chiron (three years of a non-traded shell inside the record): pass 2 climbed two of them.
+//   - Aspen Aerogels (a witness six times off, which is still the same thousand) and its
+//     neighbour year with no witness; SmartStop's 42 shares; Next Technology's count restated
+//     after a 1-for-200 reverse split: a year with no witness of its own stays with a neighbour
+//     that stands.
+//   - Viant (1,000 "units" beside 1,000,000 the next year, a witness near 310,000 for both): the
+//     later year stands, and the earlier one still climbs, because its own witness does not bear
+//     it out.
+//   - A year in thousands whose witness says so is corrected exactly as before (McDonald's,
+//     Amerant, ConocoPhillips with witnesses added).
+import { normalizeShareScale, majorityShareRef, perShareWitness, settledShareCount, scaleBesideAnnual, standsOnWitness, seamWitnesses, seamBorneOut, currentStands, besideStanding, SHARE_SEAM_STEP } from "../src/lib/shareScale.mjs";
 
 let failed = 0;
 const t = (name, input, expectChangedKeys, cover) => {
@@ -152,11 +169,11 @@ const TWST = {
 t("twist-without-the-witness-keeps-both-edge-years", TWST.shares, [], TWST.cover);
 tw("twist-one-high-one-low-before-its-covers", TWST.shares, [2017, 2018], { cover: TWST.cover, ni: TWST.ni, eps: TWST.eps, exact: { 2017: 2422243, 2018: 2793000 } });
 // Loar: 204 units before the IPO, as filed, with a printed loss of $22,620.18 a unit. The cover
-// counts settle 2024 and 2025; pass 1 then climbs 204 to 204,000, and the witness must not move
-// it again: back to 204 would be away from the record's scale.
-tw("loar-pre-ipo-units-witness-does-not-undo-pass-1", { 2023: 204, 2024: 91684, 2025: 95893 }, [2023, 2024, 2025],
-  { cover: { 2024: 89703571, 2025: 93622471, 2026: 93690471 }, ni: { 2023: -4615000, 2024: 22231000, 2025: 72146000 }, eps: { 2023: -22620.18, 2024: 0.24, 2025: 0.75 },
-    exact: { 2023: 204000, 2024: 91684000, 2025: 95893000 } });
+// counts settle 2024 and 2025. Without the witness pass 1 then climbs 204 to 204,000, a count no
+// filing states. With it the year stands: $4,615,000 ÷ $22,620.18 is 204.
+const LOAR = { shares: { 2023: 204, 2024: 91684, 2025: 95893 }, cover: { 2024: 89703571, 2025: 93622471, 2026: 93690471 }, ni: { 2023: -4615000, 2024: 22231000, 2025: 72146000 }, eps: { 2023: -22620.18, 2024: 0.24, 2025: 0.75 } };
+t("loar-without-the-witness-climbs-its-pre-ipo-units", LOAR.shares, ["2023", "2024", "2025"], LOAR.cover);
+tw("loar-pre-ipo-units-stand-as-filed", LOAR.shares, [2024, 2025], { cover: LOAR.cover, ni: LOAR.ni, eps: LOAR.eps, exact: { 2023: 204, 2024: 91684000, 2025: 95893000 } });
 // Genuine small counts at the record's edge: the witness agrees with the as-filed count, so there
 // is nothing to correct (Bicycle: 16,259,000 ÷ 48.81 = 333,108 beside 333,125 as filed).
 tw("bicycle-genuine-early-counts-confirmed-by-their-witness",
@@ -243,6 +260,167 @@ tw("ordinary-record-with-agreeing-witnesses-untouched", { 2019: 11045370, 2020: 
 eq("witness-refuses-an-eps-under-five-cents", JSON.stringify(perShareWitness({ 2020: 3390000, 2021: 43300000 }, { 2020: 0.04, 2021: 0.25 })), JSON.stringify({ 2021: 173200000 }));
 eq("witness-refuses-opposite-signs", JSON.stringify(perShareWitness({ 2019: 3390000, 2024: 28000000 }, { 2019: -0.07, 2024: -0.11 })), "{}");
 eq("witness-needs-both-figures", JSON.stringify(perShareWitness({ 2020: 5 }, { 2021: 1, 2022: null })), "{}");
+
+// ---- the witness is heard first: a count that stands ----
+// GeneDx (Sema4 before its merger with a shell): 124 and 5,131 shares, with printed losses of
+// $264,056 and $47,036 a share. Pass 1 made them 124,000 and 5,131,000.
+const WGS = {
+  shares: { 2019: 124, 2020: 5131, 2021: 108077439, 2022: 10236960, 2023: 24311989, 2024: 26891213, 2025: 28641734 },
+  cover: { 2021: 241261362, 2022: 386795130, 2023: 25884279, 2024: 27471397, 2025: 28904590, 2026: 29972493 },
+  ni: { 2019: -29704000, 2020: -241340000, 2021: -245390000, 2022: -548980000, 2023: -175767000, 2024: -52286000, 2025: -21021000 },
+  eps: { 2019: -264056, 2020: -47036, 2021: -2.27, 2022: -53.63, 2023: -7.23, 2024: -1.94, 2025: -0.73 },
+};
+t("genedx-without-the-witness-climbs-both-pre-merger-years", WGS.shares, ["2019", "2020"], WGS.cover);
+tw("genedx-pre-merger-shares-stand-as-filed", WGS.shares, [], { cover: WGS.cover, ni: WGS.ni, eps: WGS.eps });
+// Hagerty's 100,000 units of 2020 (a printed $101.66 a unit), which pass 1 made 100 million.
+const HGTY = { shares: { 2020: 100000, 2021: 82327000, 2022: 338961435, 2023: 340087700, 2024: 345210737 }, ni: { 2020: 10166000, 2021: -46358000, 2022: 32078000, 2023: 28179000, 2024: 78303000 }, eps: { 2020: 101.66, 2021: -0.56, 2022: 0.39 } };
+t("hagerty-without-the-witness-climbs-its-pre-merger-units", HGTY.shares, ["2020"]);
+tw("hagerty-pre-merger-units-stand-as-filed", HGTY.shares, [], { ni: HGTY.ni, eps: HGTY.eps });
+// AlTi (6,956 and 7,007 shares of the predecessor) and Ranpak (995 shares of its predecessor in
+// both years, with a period-end count filling the year between).
+const ALTI = { shares: { 2021: 6956, 2022: 7007, 2023: 115815247, 2024: 79692659, 2025: 99868230 }, ni: { 2021: 3939000, 2022: -5885000, 2023: -165584000, 2024: -103034000, 2025: -119699000 }, eps: { 2021: 566.27, 2022: -839.87, 2023: -2.7, 2024: -1.59 } };
+tw("alti-predecessor-shares-stand-as-filed", ALTI.shares, [], { ni: ALTI.ni, eps: ALTI.eps });
+const PACK = {
+  shares: { 2017: 995, 2018: 995, 2019: 70805034, 2020: 72434802, 2021: 78542734, 2022: 81877334, 2023: 82374605, 2024: 83059187, 2025: 84181939 },
+  cover: { 2019: 47357632, 2020: 70862247, 2025: 84375870, 2026: 85786446 },
+  ni: { 2017: 27700000, 2018: -8600000, 2020: -23400000, 2021: -2800000, 2022: -41400000, 2023: -27100000, 2024: -21500000, 2025: -38300000 },
+  eps: { 2017: 27801.44, 2018: -8697.61, 2020: -0.32, 2021: -0.04, 2022: -0.51, 2023: -0.33, 2024: -0.26, 2025: -0.45 },
+};
+t("ranpak-without-the-witness-climbs-its-predecessor-shares", PACK.shares, ["2017", "2018"], PACK.cover);
+tw("ranpak-predecessor-shares-stand-as-filed", PACK.shares, [], { cover: PACK.cover, ni: PACK.ni, eps: PACK.eps });
+// Avalo: a 1-for-240 reverse split at the end of 2023. The 10-K restates 2022 and 2023 (39,202
+// and 277,727 shares, losses of $1,063 and $113.58 a share), and the cover pages keyed to those
+// years count other shares altogether. The cover pass took 2023 to 277,727,000 (within 2× of
+// its cover) and pass 2 took 2022 to 39,202,000.
+const AVTX = {
+  shares: { 2013: 633669, 2014: 642052, 2015: 2226023, 2016: 8830396, 2017: 18754799, 2018: 34773613, 2019: 44384222, 2020: 75004127, 2021: 9399517, 2022: 39202, 2023: 277727, 2024: 7496389, 2025: 13404830 },
+  cover: { 2015: 8630143, 2016: 9264141, 2017: 26054857, 2018: 40806053, 2019: 44106794, 2020: 74910047, 2021: 112317829, 2022: 9414104, 2023: 192382419, 2024: 10393954, 2025: 18133968, 2026: 57823083 },
+  ni: { 2013: -13045008, 2014: -16055591, 2015: -10490103, 2016: -16471603, 2017: 11869823, 2018: -40052810, 2019: -16072547, 2020: -63500000, 2021: -84376000, 2022: -41658000, 2023: -31544000, 2024: -35129000, 2025: -78259000 },
+  eps: { 2013: -20.72, 2014: -5.48, 2015: -4.71, 2016: -1.87, 2017: 0.42, 2018: -1.2, 2022: -1063, 2023: -113.58, 2024: -20.91, 2025: -5.84 },
+};
+t("avalo-without-the-witness-climbs-its-restated-years", AVTX.shares, ["2022", "2023"], AVTX.cover);
+tw("avalo-counts-restated-after-a-reverse-split-stand-as-filed", AVTX.shares, [], { cover: AVTX.cover, ni: AVTX.ni, eps: AVTX.eps });
+// Chiron: three years as a non-traded shell (19,572, 48,356 and 250,000 shares) inside a record
+// of millions. Pass 2 read 2013 and 2014 as an interior run of mistags.
+const XRN = {
+  shares: { 2011: 5500000, 2012: 5500000, 2013: 19572, 2014: 48356, 2015: 250000, 2016: 9302000, 2017: 19617000, 2018: 21971000, 2019: 33865000, 2020: 46256000, 2021: 60640000, 2022: 65462000, 2023: 13110000, 2024: 13187000, 2025: 13379000 },
+  cover: { 2012: 8000000, 2013: 8000000, 2014: 250000, 2015: 250000, 2016: 17605675, 2017: 21630675, 2018: 22027122, 2019: 36371564, 2020: 48188327, 2021: 64207923, 2022: 65518306, 2023: 65564943, 2024: 66803348, 2025: 13407358, 2026: 13246683 },
+  ni: { 2012: -50108, 2013: -45338, 2014: -652206, 2015: -1609000, 2016: -6353000, 2017: -87000, 2018: 14561000, 2019: 9588000, 2020: -2499000, 2021: 18342000, 2022: 13320000, 2023: 14790000, 2024: 811000, 2025: -12116000 },
+  eps: { 2012: 0.01, 2013: -2.32, 2014: -13.49, 2015: -6.44, 2016: -0.68, 2017: -0.09, 2018: 0.35, 2019: 0.1, 2020: -0.17, 2021: 0.19, 2022: 0.2, 2023: 1.13, 2024: 0.06, 2025: -0.91 },
+};
+t("chiron-without-the-witness-climbs-two-shell-years", XRN.shares, ["2013", "2014"], XRN.cover);
+tw("chiron-shell-years-inside-the-record-stand-as-filed", XRN.shares, [], { cover: XRN.cover, ni: XRN.ni, eps: XRN.eps });
+// Aspen Aerogels before its IPO: 3,136 common shares in 2012 beside a witness of 19,691 (preferred
+// stock, so the two are six times apart and still the same thousand), and 3,259 in 2013, a year
+// with no witness at all (a profit per share printed beside a net loss). 2012 stands on its own
+// witness; 2013 has none, sits on the same side of the step, and stays with it.
+const ASPN = {
+  shares: { 2012: 3136, 2013: 3259, 2014: 12349456, 2015: 22986931, 2016: 23139807, 2017: 23390235, 2018: 23738852, 2019: 24099438 },
+  cover: { 2014: 22992273, 2015: 23106727, 2016: 23366937, 2017: 23637115, 2018: 23970487, 2019: 24300264 },
+  ni: { 2012: -56142000, 2013: -47611000, 2014: -66324000, 2015: -6417000, 2016: -12023000, 2017: -19321000, 2018: -34440000, 2019: -14565000 },
+  eps: { 2012: -2851.08, 2013: 410.56, 2014: -5.37, 2015: -0.28, 2016: -0.52, 2017: -0.83, 2018: -1.45, 2019: -0.6 },
+};
+t("aspen-without-the-witness-climbs-both-pre-ipo-years", ASPN.shares, ["2012", "2013"], ASPN.cover);
+tw("aspen-a-witness-six-times-off-is-still-the-same-thousand", ASPN.shares, [], { cover: ASPN.cover, ni: ASPN.ni, eps: ASPN.eps });
+// SmartStop: 42 weighted shares in the year its sponsor bought the first hundred, which pass 1
+// climbed twice, to 42 million. The year prints no EPS; 2014 stands (522,223 beside 522,088).
+const SMA = { shares: { 2013: 42, 2014: 522223, 2020: 59616407, 2021: 79438374, 2022: 92056438, 2025: 55359250 }, cover: { 2014: 1288582, 2025: 55363743, 2026: 55367820 }, ni: { 2013: 0, 2014: -2396385, 2020: -54354394, 2021: -29401595, 2022: 6322000, 2025: -8758000 }, eps: { 2013: 0, 2014: -4.59, 2020: -0.91, 2021: -0.37, 2022: 0.07 } };
+tw("smartstop-forty-two-shares-stay-with-the-year-that-stands", SMA.shares, [], { cover: SMA.cover, ni: SMA.ni, eps: SMA.eps });
+eq("smartstop-without-the-witness-made-them-42-million", normalizeShareScale(SMA.shares, SMA.cover)[2013], 42000000);
+// Next Technology: a 1-for-200 reverse split in 2025. The FY2025 10-K restates 2024's 5,775,647
+// weighted shares as 28,878 and prints no EPS for the year; 2022 stands (1,208,057 beside a
+// witness of 1,635,610). Pass 1 made the restated count 28,878,000.
+const NXTT = { shares: { 2019: 300222000, 2020: 304166073, 2021: 305451498, 2022: 1208057, 2023: 1541650, 2024: 28878, 2025: 2317684 }, cover: { 2019: 100074000, 2020: 305451498, 2021: 305451498, 2022: 195057503, 2023: 2625130, 2024: 6976410, 2025: 2865730, 2026: 2820947 }, ni: { 2019: -417407, 2020: 2675037, 2021: 5175675, 2022: -9159415, 2023: -9919700, 2024: 21543250, 2025: 143164948 }, eps: { 2019: 0, 2020: 0.01, 2021: 0.02, 2022: -5.6, 2023: 2.1 } };
+t("next-technology-without-the-witness-climbs-the-restated-year", NXTT.shares, ["2024"], NXTT.cover);
+tw("next-technology-restated-count-stays-with-the-year-that-stands", NXTT.shares, [], { cover: NXTT.cover, ni: NXTT.ni, eps: NXTT.eps });
+// Viant, the other way round: 1,000 "units" for 2019 and 1,000,000 for 2020, with a witness near
+// 310,000 for both (earnings per unit of one class). 2020 stands on it; 2019 sits three hundred
+// times under its own, so it is the same count in thousands and climbs as it always did.
+const DSP = { shares: { 2019: 1000, 2020: 1000000, 2021: 12364000, 2022: 14185000, 2023: 15224000, 2024: 20466000, 2025: 66976000 }, ni: { 2019: 8579000, 2020: 6255000, 2021: -7742000, 2022: -11913000, 2023: -3443000, 2024: 2362000, 2025: 8352000 }, eps: { 2019: 27.37, 2020: 20.64, 2021: -0.63, 2022: -0.84, 2023: -0.23, 2024: 0.14, 2025: 0.36 } };
+tw("viant-a-year-its-own-witness-does-not-bear-out-still-climbs", DSP.shares, [2019], { ni: DSP.ni, eps: DSP.eps, exact: { 2019: 1000000, 2020: 1000000 } });
+// A year in thousands whose witness says so is corrected exactly as before, by every pass.
+// McDonald's switch to millions (pass 1), with the witnesses its filings give.
+tw("mcdonalds-switch-with-witnesses-is-still-undone", { 2016: 8.2e8, 2017: 8.1e8, 2018: 7.9e8, 2019: 7.7e8, 2020: 7.5e8, 2021: 7.52e2, 2022: 7.4e2, 2023: 7.3e2, 2024: 7.2e2, 2025: 7.2e2 }, [2021, 2022, 2023, 2024, 2025],
+  { ni: { 2019: 6.0e9, 2020: 4.7e9, 2021: 7.5e9, 2022: 6.2e9, 2023: 8.5e9, 2024: 8.2e9, 2025: 8.6e9 }, eps: { 2019: 7.88, 2020: 6.31, 2021: 10.04, 2022: 8.33, 2023: 11.56, 2024: 11.39, 2025: 11.95 } });
+// Amerant's bounded run (pass 2) and a cover count (pass 0), each with a witness that says "thousands".
+tw("amerant-bounded-run-with-witnesses-is-still-corrected", { 2016: 4.2e7, 2017: 4.25e4, 2018: 4.25e4, 2019: 4.29e4, 2020: 4.17e7, 2021: 4.1e7, 2022: 4.1e7 }, [2017, 2018, 2019],
+  { ni: { 2016: 2.4e7, 2017: 4.3e7, 2018: 4.6e7, 2019: 5.1e7, 2020: -1.7e6, 2021: 1.13e8 }, eps: { 2016: 0.56, 2017: 1.01, 2018: 1.08, 2019: 1.2, 2021: 2.74 } });
+tw("a-year-in-thousands-beside-its-cover-and-witness-is-still-corrected", { 2020: 4.2e7, 2021: 4.3e4, 2022: 4.3e7 }, [2021], { cover: { 2021: 4.3e7 }, ni: { 2021: 8.6e7 }, eps: { 2021: 2.0 } });
+// The cover count does not outrank a count that stands: one year restated after a reverse split,
+// its cover page counting the old shares at a clean thousandfold.
+tw("a-cover-does-not-move-a-count-that-stands", { 2020: 4.2e7, 2021: 4.3e4, 2022: 4.4e4 }, [], { cover: { 2021: 4.3e7 }, ni: { 2021: -8.6e7, 2022: -9.0e7 }, eps: { 2021: -2000, 2022: -2045 } });
+t("...which-without-the-witness-it-does", { 2020: 4.2e7, 2021: 4.3e4, 2022: 4.4e4 }, ["2021"], { 2021: 4.3e7 });
+// An interior run with one year that stands and one with no witness: both stay. And a run whose
+// witnessed year says "thousands" beside an unwitnessed one: both are corrected, as before.
+tw("an-unwitnessed-year-in-a-run-that-holds-a-standing-year-stays", { 2016: 4.2e7, 2017: 4.25e4, 2018: 4.3e4, 2019: 4.17e7, 2020: 4.1e7, 2021: 4.1e7 }, [], { ni: { 2017: -8.5e7 }, eps: { 2017: -2000 } });
+tw("an-unwitnessed-year-in-a-run-whose-witness-says-thousands-is-corrected", { 2016: 4.2e7, 2017: 4.25e4, 2018: 4.3e4, 2019: 4.17e7, 2020: 4.1e7, 2021: 4.1e7 }, [2017, 2018], { ni: { 2017: 8.5e7 }, eps: { 2017: 2.0 } });
+// The one shape the rule cannot see through, frozen so it is a decision: a count in thousands
+// beside a printed EPS that is itself a thousandfold high. Both slips at once, and the year stands.
+tw("a-count-in-thousands-beside-an-eps-a-thousandfold-high-stands", { 2018: 4.1e7, 2019: 4.2e7, 2020: 4.25e4, 2021: 4.3e7, 2022: 4.4e7 }, [], { ni: { 2020: 8.5e7 }, eps: { 2020: 2000 } });
+
+// The question itself, and what the record carries for the audit.
+eq("stands-within-one-scale-band", standsOnWitness(3136, 19691), true);
+eq("stands-not-a-thousandfold-off", standsOnWitness(1000, 313445), false);
+eq("stands-needs-a-witness", standsOnWitness(204, undefined), false);
+eq("stands-needs-a-count", standsOnWitness(null, 204), false);
+const rowsOf = (by) => Object.entries(by).map(([fy, v]) => ({ fy: Number(fy), lines: { sharesDiluted: v } }));
+// GeneDx: one step of 250× or more between adjacent years (2020 to 2021), so the record carries
+// the witness of those two years and no other.
+{
+  const w = perShareWitness(WGS.ni, WGS.eps);
+  const seam = seamWitnesses(rowsOf(normalizeShareScale(WGS.shares, WGS.cover, w)), w);
+  eq("genedx-carries-the-witness-of-the-two-years-at-its-seam", JSON.stringify(seam), JSON.stringify({ 2020: 5131, 2021: 108101322 }));
+  eq("genedx-seam-is-borne-out-on-both-sides", seamBorneOut({ fy: 2020, v: 5131 }, { fy: 2021, v: 108077439 }, seam), true);
+  // The same step with the early year climbed, as it was published: not borne out.
+  eq("genedx-climbed-year-is-not-borne-out", seamBorneOut({ fy: 2020, v: 5131000 }, { fy: 2021, v: 108077439 }, seam), false);
+}
+// Loar and Hagerty are borne out the same way; AlTi's later side sits 1.9× off its witness (two
+// share classes), which is still the same thousand.
+for (const [name, c, a, b] of [["loar", LOAR, 2023, 2024], ["hagerty", HGTY, 2020, 2021], ["alti", ALTI, 2022, 2023]]) {
+  const w = perShareWitness(c.ni, c.eps);
+  const rows = normalizeShareScale(c.shares, c.cover || {}, w);
+  const seam = seamWitnesses(rowsOf(rows), w);
+  eq(`${name}-seam-is-borne-out-on-both-sides`, seamBorneOut({ fy: a, v: rows[a] }, { fy: b, v: rows[b] }, seam), true);
+}
+// Ranpak's step spans a missing year (the published rows skip 2019), so it is no adjacent step
+// and the record carries nothing. Nor does an ordinary record.
+eq("a-step-across-a-missing-year-carries-nothing", seamWitnesses(rowsOf({ 2017: 995, 2018: 995, 2020: 72434802, 2021: 78542734 }), perShareWitness(PACK.ni, PACK.eps)), null);
+{
+  const w = perShareWitness(HUBG.ni, HUBG.eps);
+  eq("a-record-the-passes-have-settled-carries-nothing", seamWitnesses(rowsOf(normalizeShareScale(HUBG.shares, HUBG.cover, w)), w), null);
+  // Hub Group as filed, had no pass run: the step into its years in thousands is carried, and it
+  // is not borne out, because 33,480 is a thousandfold under what $107M ÷ $3.20 names.
+  const asFiled = seamWitnesses(rowsOf(HUBG.shares), w);
+  eq("hub-group-as-filed-would-carry-its-step", Object.keys(asFiled).join(","), "2018,2019");
+  eq("hub-group-as-filed-would-not-be-borne-out", seamBorneOut({ fy: 2018, v: 33560000 }, { fy: 2019, v: 33480 }, asFiled), false);
+}
+eq("a-step-just-under-the-line-carries-nothing", seamWitnesses(rowsOf({ 2021: 9399517, 2022: 39202 }), { 2021: 9399517, 2022: 39189 }), null);
+eq("the-line-is-the-audit's", SHARE_SEAM_STEP, 250);
+// One side proves nothing. A year in thousands beside a correct one: the correct year stands on
+// its witness, the mistagged one does not, and the step is not borne out.
+{
+  const seam = seamWitnesses(rowsOf({ 2021: 50000, 2022: 50000000 }), { 2021: 50000000, 2022: 50000000 });
+  eq("a-mistag-beside-a-correct-year-carries-both-witnesses", JSON.stringify(seam), JSON.stringify({ 2021: 50000000, 2022: 50000000 }));
+  eq("a-mistag-beside-a-correct-year-is-not-borne-out", seamBorneOut({ fy: 2021, v: 50000 }, { fy: 2022, v: 50000000 }, seam), false);
+}
+// A side with no witness is not borne out either (American Bitcoin's 2023 prints four cents).
+{
+  const w = perShareWitness({ 2022: -79057610, 2023: 39613000 }, { 2022: -546.56, 2023: 0.04 });
+  const seam = seamWitnesses(rowsOf({ 2022: 146393, 2023: 891762280 }), w);
+  eq("a-seam-with-one-witness-carries-that-one", JSON.stringify(seam), JSON.stringify({ 2022: 144646 }));
+  eq("a-seam-with-one-witness-is-not-borne-out", seamBorneOut({ fy: 2022, v: 146393 }, { fy: 2023, v: 891762280 }, seam), false);
+  eq("a-record-with-no-witnesses-is-not-borne-out", seamBorneOut({ fy: 2022, v: 146393 }, { fy: 2023, v: 891762280 }, undefined), false);
+}
+
+// The current count beside a row that stands: it stands too, whatever the record's median.
+eq("current-count-stands-with-its-row", currentStands(50000, { 2022: 8.0e7, 2023: 8.1e7, 2024: 50000 }, { 2024: 50100 }), true);
+eq("current-count-in-thousands-does-not-stand", currentStands(95893, { 2023: 204, 2024: 91684, 2025: 95893 }, perShareWitness(LOAR.ni, LOAR.eps)), false);
+eq("current-count-from-another-fact-does-not-stand", currentStands(93622471, { 2024: 91684, 2025: 95893 }, { 2025: 96194667 }), false);
+eq("current-count-with-no-witness-does-not-stand", currentStands(50000, { 2023: 8.1e7, 2024: 50000 }, {}), false);
+eq("current-count-null-does-not-stand", currentStands(null, { 2024: 50000 }, { 2024: 50000 }), false);
+eq("fresh-count-beside-a-standing-count-on-its-scale", besideStanding(52000, 50000), true);
+eq("fresh-count-a-thousandfold-from-a-standing-count", besideStanding(52000000, 50000), false);
+eq("fresh-count-null-beside-a-standing-count", besideStanding(null, 50000), false);
 
 // ---- the current count is the record's own figure ----
 // Loar again: the row is settled at 95,893,000 and the current count is the same as-filed fact.
