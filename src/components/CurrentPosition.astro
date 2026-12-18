@@ -38,10 +38,14 @@ if (cp) {
     ["Inventory", c.inventory],
     ["Other current assets", otherA > 1e5 ? otherA : null],
   ].filter((r) => r[1] != null && r[1] !== 0);
-  const otherL = cp.currentLiabilities - ((c.debtDue ?? 0) + (c.accountsPayable ?? 0));
+  // Pure trade payables when the quarter tags them; else the combined payables-and-accrued line,
+  // named as what it is (the pipeline keeps the two apart, see quarterPayables).
+  const apRow = c.accountsPayable != null ? ["Accounts payable", c.accountsPayable]
+    : c.accountsPayableAndAccrued != null ? ["Accounts payable & accrued expenses", c.accountsPayableAndAccrued] : ["Accounts payable", null];
+  const otherL = cp.currentLiabilities - ((c.debtDue ?? 0) + (apRow[1] ?? 0));
   liabRows = [
     ["Debt due within a year", c.debtDue],
-    ["Accounts payable", c.accountsPayable],
+    apRow,
     ["Other current liabilities", otherL > 1e5 ? otherL : null],
   ].filter((r) => r[1] != null && r[1] !== 0);
 }
