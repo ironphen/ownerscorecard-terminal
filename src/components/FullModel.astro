@@ -1,0 +1,411 @@
+---
+// The full model: an optional, driver-based three-stage owner-earnings DCF beneath the reverse read.
+// Spec: "In-depth DCF valuation model" (Dec 18 2026). Rules carried from the owner's rulings:
+//   - Every forward input is the reader's. Inputs open EMPTY beside the record's own figures, and no
+//     value renders until the reader presses "Start from the record", taps a chip or preset, or types
+//     a figure (owner decision, 2026-12-18, keeping the July 2026 rule that no value renders on
+//     assumptions nobody chose).
+//   - One-tap chips at sensible rates on every input, and four scenario presets (owner ask, same day).
+//   - The required return rests on the LOCAL 10-year bond for a record in yen (the JGB), the Treasury
+//     otherwise; the reverse read above keeps its one US yardstick (owner decision, same day).
+//   - The expected return at the reader's price is printed (owner decision, same day).
+//   - R&D capitalization is not offered yet; when it comes it is off by default (owner decision).
+// The arithmetic is lib/dcfModel.mjs; the record's figures are lib/dcfAnchors.mjs. Nothing here
+// leaves the reader's browser: the model's state lives in the page address (?fm=) only.
+import { dcfAnchors } from "../lib/dcfAnchors.mjs";
+import { chips } from "../lib/dcfModel.mjs";
+import rates from "../data/rates.json";
+
+const { company, peers = [], sym = "$", priceInputId = "px" } = Astro.props;
+const fm = dcfAnchors(company, { peers });
+const ccy = fm.start.currency;
+// The local long bond. Yen records rest on the JGB; a record in dollars (including an ADR translated
+// to dollars per ADS) rests on the Treasury. No euro or other local 10-year is on file yet, so those
+// records rest on the Treasury and the label says so.
+const useJgb = ccy === "JPY" && rates?.jp10y != null;
+const bond = useJgb ? rates.jp10y / 100 : rates?.tenYear != null ? rates.tenYear / 100 : null;
+const bondName = useJgb ? "10-year JGB" : "10-year Treasury";
+const bondAsOfRaw = useJgb ? rates?.jp10yAsOf : rates?.asOf;
+const bondAsOf = bondAsOfRaw ? new Date(bondAsOfRaw).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null;
+const bondNote = !useJgb && ccy !== "USD" ? `No ${ccy} 10-year yield is on file yet; the Treasury stands in.` : null;
+const rateCtx = { bond, inflation: 0.025, nominalGdp: 0.04 };
+const chipSet = chips(fm.anchors, rateCtx);
+const run = fm.template.supported && fm.start.revenue0 > 0;
+const payload = JSON.stringify({ anchors: fm.anchors, start: fm.start, chips: chipSet, rates: rateCtx, bondName, bondAsOf, ccy, sym, priceInputId, fy: fm.start.fy });
+const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
+---
+{run ? (
+<details class="fm" id="fullModel" data-fm={payload}>
+  <summary><span class="fmTitle">Build a full model</span> <span class="fmSub">your assumptions, three cases, valued from the record</span></summary>
+
+  <div class="fmBar">
+    <button type="button" class="fmStart" id="fmStart">Start from the record</button>
+    <span class="fmPresetsLbl">Fill the selected case with</span>
+    <span class="fmPresets" id="fmPresets"></span>
+  </div>
+
+  <div class="fmCases" role="tablist" id="fmCases">
+    <button type="button" role="tab" data-case="bear">Bear</button>
+    <button type="button" role="tab" data-case="base" aria-selected="true">Base</button>
+    <button type="button" role="tab" data-case="bull">Bull</button>
+  </div>
+
+  <div class="fmGrid">
+    <fieldset class="fmGroup">
+      <legend>Revenue</legend>
+      <label>Growth a year <input data-k="growth" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <label>For how many years <input data-k="explicitYears" type="number" step="1" min="1" max="20" placeholder="—" /></label>
+      <div class="chips" data-chips="growth"></div>
+      <p class="anc">Record: 10-yr trend {pct(fm.anchors.trend10)}, 5-yr {pct(fm.anchors.trend5)}; five-year windows {pct(fm.anchors.worstWindow5)} to {pct(fm.anchors.bestWindow5)}.</p>
+    </fieldset>
+
+    <fieldset class="fmGroup">
+      <legend>Operating margin, after stock comp</legend>
+      <label>Margin <input data-k="margin" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+      <div class="chips" data-chips="margin"></div>
+      <p class="anc">Record: latest {pct(fm.anchors.marginLatest)}, 10-yr median {pct(fm.anchors.marginMedian10)}, range {pct(fm.anchors.marginWorst)} to {pct(fm.anchors.marginBest)}{fm.anchors.peerMarginMedian != null ? `; peers' median ${pct(fm.anchors.peerMarginMedian)}` : ""}.{fm.start.leasesInBridge ? " Before the interest inside the rent, which the lease liability below carries." : ""}</p>
+    </fieldset>
+
+    <fieldset class="fmGroup">
+      <legend>Reinvestment: what growth costs</legend>
+      <label>Measured as
+        <select data-k="reMode">
+          <option value="roiic">return on new capital</option>
+          <option value="salesToCapital">revenue per dollar of new capital</option>
+        </select>
+      </label>
+      <label><span data-relabel>Return on new capital</span> <input data-k="reValue" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u" data-reunit>%</span></label>
+      <div class="chips" data-chips="reinvestment"></div>
+      <p class="anc">Record: latest five-year incremental return {pct(fm.anchors.incrementalReturn, 0)} (capex beyond depreciation plus acquisitions; working capital not counted), sales-to-capital {fm.anchors.salesToCapital != null ? `${fm.anchors.salesToCapital.toFixed(2)}×` : "—"}{fm.anchors.leaseAdjustedRoic != null ? `, return on capital with leases ${pct(fm.anchors.leaseAdjustedRoic, 0)}` : fm.anchors.roicMedian != null ? `, median return on capital ${pct(fm.anchors.roicMedian, 0)}` : ""}.</p>
+    </fieldset>
+
+    <fieldset class="fmGroup">
+      <legend>After the growth years</legend>
+      <label>Fade to the long run over <input data-k="fadeYears" type="number" step="1" min="0" max="20" placeholder="—" /> <span class="u">yrs</span></label>
+      <label>Return on new capital in the long run
+        <select data-k="ronicMode">
+          <option value="r">equals the required return (no moat)</option>
+          <option value="value">stays at…</option>
+        </select>
+        <input data-k="ronicValue" type="number" step="0.5" inputmode="decimal" placeholder="—" hidden /> <span class="u" data-ronicunit hidden>%</span>
+      </label>
+      <div class="chips" data-chips="fade"></div>
+    </fieldset>
+  </div>
+
+  <fieldset class="fmGroup fmShared">
+    <legend>Shared by all three cases</legend>
+    <label>Required return <input data-s="requiredReturn" type="number" step="0.25" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+    <div class="chips" data-chips="requiredReturn"></div>
+    <p class="anc">{bond != null ? `The ${bondName} yielded ${pct(bond, 2)}${bondAsOf ? ` (${bondAsOf})` : ""}.` : ""}{bondNote ? ` ${bondNote}` : ""}</p>
+    <label>Long-run growth <input data-s="terminalGrowth" type="number" step="0.25" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+    <div class="chips" data-chips="terminalGrowth"></div>
+    <label>Tax rate <input data-s="taxRate" type="number" step="0.5" inputmode="decimal" placeholder="—" /> <span class="u">%</span></label>
+    <p class="anc">Record: five-year median effective rate {pct(fm.anchors.taxRate)}.</p>
+    <label>Debt <input data-s="debt" type="number" step="any" inputmode="decimal" placeholder={fm.start.bridge.debt == null ? "required" : ""} /> <span class="u">{ccy} millions</span></label>
+    <p class="anc">{fm.start.debtCaveat ? `${fm.start.debtCaveat}: the record's debt figure is not trusted, so enter one from the filing.` : "As filed; edit to override."} Cash and short-term investments {Math.round((fm.start.bridge.cash) / 1e6).toLocaleString("en-US")}M{fm.start.bridge.leases ? `, lease liability ${Math.round(fm.start.bridge.leases / 1e6).toLocaleString("en-US")}M` : ""}{fm.start.bridge.minority ? `, minority interests ${Math.round(fm.start.bridge.minority / 1e6).toLocaleString("en-US")}M` : ""}{fm.start.bridge.preferred ? `, preferred ${Math.round(fm.start.bridge.preferred / 1e6).toLocaleString("en-US")}M` : ""}; {fm.start.shares ? `${(fm.start.shares / 1e6).toFixed(1)}M shares` : "no share count on record"}. FY{fm.start.fy} revenue is the starting point.</p>
+  </fieldset>
+
+  <div class="fmOut" id="fmOut" aria-live="polite">
+    <p class="fmWait" id="fmWait">No value yet. Press <b>Start from the record</b>, tap a preset or a chip, or type your own figures.</p>
+    <div class="fmVals" id="fmVals" hidden>
+      <div class="fmVal" data-out="bear"><span class="cl">Bear</span><span class="cv">—</span><span class="src"></span></div>
+      <div class="fmVal" data-out="base"><span class="cl">Base</span><span class="cv">—</span><span class="src"></span></div>
+      <div class="fmVal" data-out="bull"><span class="cl">Bull</span><span class="cv">—</span><span class="src"></span></div>
+      <div class="fmVal" data-out="price"><span class="cl">Your price</span><span class="cv">—</span></div>
+    </div>
+    <div class="fmLayers" id="fmLayers" hidden>
+      <span class="cl">Base case, per share</span>
+      <div class="bar"><span class="seg epv"></span><span class="seg gro"></span></div>
+      <p class="legend"></p>
+    </div>
+    <p class="fmLede" id="fmLede"></p>
+    <ul class="fmChecks" id="fmChecks"></ul>
+    <details class="fmSched" id="fmSched" hidden>
+      <summary>Base case, year by year</summary>
+      <div class="tblWrap"><table><thead><tr><th>Year</th><th>Growth</th><th>Margin</th><th>Revenue</th><th>Operating profit after tax</th><th>Reinvested</th><th>Owner earnings</th><th>Present value</th></tr></thead><tbody></tbody></table></div>
+      <button type="button" class="fmCsv" id="fmCsv">Download as CSV</button>
+    </details>
+  </div>
+  <p class="foot">Three stages: your growth years, a straight-line fade, then a long run valued as operating profit × (1 − growth ÷ return on new capital) ÷ (required return − growth), so long-run growth pays for itself. Owner earnings are operating profit after tax less reinvestment, discounted mid-year at your required return; debt{fm.start.bridge.leases ? ", the lease liability" : ""} and minority interests come off, cash is added. Buybacks are a use of those owner earnings, so a falling share count is not counted twice. Earning power is the first year's margin on today's revenue, held flat with no growth.</p>
+</details>
+) : null}
+
+<script>
+  import { runCase, runCases, impliedDriver, checks, presets } from "../lib/dcfModel.mjs";
+
+  const root = document.getElementById("fullModel");
+  if (root) {
+    const D = JSON.parse(root.dataset.fm);
+    const A = D.anchors, S = D.start;
+    const CASES = ["bear", "base", "bull"];
+    const blank = () => ({ growth: null, explicitYears: null, margin: null, reMode: "roiic", reValue: null, fadeYears: null, ronicMode: "r", ronicValue: null, touched: false, src: null });
+    const state = {
+      sel: "base",
+      cases: { bear: blank(), base: blank(), bull: blank() },
+      shared: { requiredReturn: null, terminalGrowth: null, taxRate: null, debt: S.bridge.debt != null ? S.bridge.debt / 1e6 : null },
+    };
+    const P = (v) => (v == null || !isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
+    const money = (v) => (v == null || !isFinite(v) ? "—" : v < 0 ? `−${D.sym}${(-v).toFixed(2)}` : `${D.sym}${v.toFixed(2)}`);
+    const big = (v) => (v == null ? "—" : `${Math.round(v / 1e6).toLocaleString("en-US")}M`);
+    const num = (s) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
+
+    // ---- URL state (?fm=): the reader's model survives a reload and can be bookmarked.
+    const enc = () => btoa(unescape(encodeURIComponent(JSON.stringify({ s: state.sel, c: state.cases, h: state.shared }))));
+    const save = () => { const u = new URL(location.href); u.searchParams.set("fm", enc()); history.replaceState(null, "", u); };
+    try {
+      const raw = new URL(location.href).searchParams.get("fm");
+      if (raw) { const o = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (o?.c) { for (const k of CASES) if (o.c[k]) state.cases[k] = { ...blank(), ...o.c[k] }; } if (o?.h) Object.assign(state.shared, o.h); if (CASES.includes(o?.s)) state.sel = o.s; root.open = true; }
+    } catch { /* a mangled address opens a blank model */ }
+
+    // A margin or growth can be a ramp from a preset ({ from, to, years }); the field shows where it
+    // lands and the note says it ramps. Typing a figure replaces the ramp with a flat rate.
+    const shown = (v) => (v == null ? "" : typeof v === "object" ? +(v.to * 100).toFixed(2) : +(v * 100).toFixed(2));
+
+    // ---- the inputs of one case → the engine's input object (null when a required input is empty).
+    function inputsOf(k) {
+      const c = state.cases[k], h = state.shared;
+      if (c.growth == null || c.margin == null || c.reValue == null || c.explicitYears == null || c.fadeYears == null) return null;
+      if (h.requiredReturn == null || h.terminalGrowth == null || h.taxRate == null || h.debt == null) return null;
+      const r = h.requiredReturn;
+      return {
+        revenue0: S.revenue0, growth: c.growth, margin: c.margin, explicitYears: c.explicitYears, fadeYears: c.fadeYears,
+        taxRate: h.taxRate, requiredReturn: r,
+        reinvestment: { mode: c.reMode, value: c.reMode === "roiic" ? c.reValue : c.reValue },
+        terminal: { growth: h.terminalGrowth, ronic: c.ronicMode === "r" ? r : c.ronicValue, growthCap: D.rates.bond ?? undefined },
+        bridge: { ...S.bridge, debt: h.debt * 1e6 }, shares: S.shares,
+      };
+    }
+
+    // ---- fill a case from a preset (needs the required return; a missing one is set from the 9% rest
+    //      chip only when the reader presses a fill button, which is their act).
+    function ensureShared() {
+      const h = state.shared;
+      if (h.requiredReturn == null) h.requiredReturn = 0.09;
+      if (h.terminalGrowth == null) h.terminalGrowth = Math.min(0.025, D.rates.bond ?? 0.025);
+      if (h.taxRate == null) h.taxRate = A.taxRate ?? 0.21;
+    }
+    function applyPreset(k, p) {
+      if (!p) return;
+      const c = state.cases[k];
+      c.growth = p.growth; c.margin = p.margin; c.reMode = p.reinvestment.mode; c.reValue = p.reinvestment.value;
+      c.explicitYears = c.explicitYears ?? 10; c.fadeYears = p.fadeYears;
+      const ron = p.terminal?.ronic;
+      if (ron == null || Math.abs(ron - state.shared.requiredReturn) < 1e-9) { c.ronicMode = "r"; c.ronicValue = null; } else { c.ronicMode = "value"; c.ronicValue = ron; }
+      c.touched = true;
+      c.src = PRESET_NAME.get(p) ?? null;
+    }
+    const PRESET_NAME = new Map();
+    const edited = (c) => { c.src = c.src ? c.src.replace(/ \(edited\)$/, "") + " (edited)" : "Your figures"; };
+    const PRESET_LABELS = { recordContinues: "Record continues", revertsToMean: "Reverts to the mean", moatHolds: "Moat holds", stress: "Stress" };
+    function currentPresets() {
+      const ps = presets(A, D.rates, state.shared.requiredReturn ?? 0.09);
+      for (const k in ps) if (ps[k]) PRESET_NAME.set(ps[k], PRESET_LABELS[k]);
+      return ps;
+    }
+
+    // ---- render the inputs of the selected case and the shared ones.
+    function paintInputs() {
+      const c = state.cases[state.sel];
+      root.querySelectorAll("#fmCases [data-case]").forEach((b) => b.setAttribute("aria-selected", b.dataset.case === state.sel ? "true" : "false"));
+      root.querySelectorAll("[data-k]").forEach((el) => {
+        const k = el.dataset.k;
+        if (k === "reMode" || k === "ronicMode") el.value = c[k];
+        else if (k === "reValue") el.value = c.reValue == null ? "" : c.reMode === "roiic" ? +(c.reValue * 100).toFixed(2) : +c.reValue.toFixed(2);
+        else if (k === "explicitYears" || k === "fadeYears") el.value = c[k] == null ? "" : c[k];
+        else if (k === "ronicValue") { el.value = c.ronicValue == null ? "" : +(c.ronicValue * 100).toFixed(2); el.hidden = c.ronicMode !== "value"; }
+        else el.value = shown(c[k]);
+      });
+      root.querySelector("[data-ronicunit]").hidden = c.ronicMode !== "value";
+      root.querySelector("[data-relabel]").textContent = c.reMode === "roiic" ? "Return on new capital" : "Revenue per dollar of new capital";
+      root.querySelector("[data-reunit]").textContent = c.reMode === "roiic" ? "%" : "×";
+      root.querySelectorAll("[data-s]").forEach((el) => { const k = el.dataset.s, v = state.shared[k]; el.value = v == null ? "" : k === "debt" ? +v.toFixed(0) : +(v * 100).toFixed(2); });
+      root.querySelectorAll("[data-k='growth'],[data-k='margin']").forEach((el) => { const v = c[el.dataset.k]; el.title = v && typeof v === "object" ? `Ramps from ${P(v.from)} to ${P(v.to)} over ${v.years} years` : ""; });
+      const ps = currentPresets();
+      const host = root.querySelector("#fmPresets");
+      host.replaceChildren(...Object.keys(PRESET_LABELS).map((k) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = PRESET_LABELS[k];
+        if (!ps[k]) { b.disabled = true; b.title = "The record lacks a figure this preset needs"; }
+        b.addEventListener("click", () => { ensureShared(); applyPreset(state.sel, currentPresets()[k]); update(); });
+        return b;
+      }));
+    }
+
+    // ---- chips: one tap sets one input of the selected case (or a shared input).
+    function paintChips() {
+      root.querySelectorAll("[data-chips]").forEach((host) => {
+        const key = host.dataset.chips, list = D.chips[key] || [];
+        host.replaceChildren(...list.map((ch) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+          const val = typeof ch.value === "number" ? (key === "reinvestment" && /sales-to-capital/i.test(ch.label) ? ` ${ch.value.toFixed(2)}×` : ` ${(ch.value * 100).toFixed(1)}%`) : "";
+          b.textContent = ch.label + val;
+          b.addEventListener("click", () => {
+            const c = state.cases[state.sel];
+            if (key === "requiredReturn") state.shared.requiredReturn = ch.value;
+            else if (key === "terminalGrowth") state.shared.terminalGrowth = ch.value;
+            else if (key === "growth") { c.growth = ch.value; c.explicitYears = c.explicitYears ?? 10; c.touched = true; }
+            else if (key === "margin") { c.margin = ch.value; c.touched = true; }
+            else if (key === "reinvestment") { c.reMode = /sales-to-capital/i.test(ch.label) ? "salesToCapital" : "roiic"; c.reValue = ch.value; c.touched = true; }
+            else if (key === "fade") { c.fadeYears = ch.value.fadeYears; if (ch.value.ronic === "r") { c.ronicMode = "r"; c.ronicValue = null; } else { c.ronicMode = "value"; c.ronicValue = c.ronicValue ?? (c.reMode === "roiic" ? c.reValue : A.roicMedian); } c.touched = true; }
+            if (key !== "requiredReturn" && key !== "terminalGrowth") edited(c);
+            update();
+          });
+          return b;
+        }));
+      });
+    }
+
+    // ---- outputs.
+    function price() { const el = document.getElementById(D.priceInputId); const v = el ? num(el.value) : null; return v > 0 ? v : null; }
+    function update() {
+      paintInputs();
+      save();
+      const px = price();
+      const cases = {}; for (const k of CASES) { const i = inputsOf(k); if (i && state.cases[k].touched) cases[k] = i; }
+      const any = Object.keys(cases).length > 0;
+      root.querySelector("#fmWait").hidden = any;
+      root.querySelector("#fmVals").hidden = !any;
+      const out = runCases(cases, px);
+      for (const k of CASES) {
+        const cell = root.querySelector(`[data-out='${k}'] .cv`), res = out.cases[k];
+        cell.textContent = !res ? "—" : res.ok ? money(res.perShare) : "not run";
+        cell.title = res && !res.ok ? res.errors.join("; ") : "";
+        root.querySelector(`[data-out='${k}'] .src`).textContent = res ? state.cases[k].src ?? "" : "";
+      }
+      root.querySelector("[data-out='price'] .cv").textContent = px ? money(px) : "type it above";
+      const base = out.cases.base;
+      const lay = root.querySelector("#fmLayers");
+      lay.hidden = !(base && base.ok);
+      const lede = root.querySelector("#fmLede"), ul = root.querySelector("#fmChecks");
+      ul.replaceChildren();
+      if (base && base.ok) {
+        const epv = base.layers.earningPower, gro = base.layers.growth, tot = Math.max(epv, 0) + Math.abs(gro);
+        lay.querySelector(".epv").style.width = tot > 0 ? `${(Math.max(epv, 0) / tot) * 100}%` : "0";
+        lay.querySelector(".gro").style.width = tot > 0 ? `${(Math.abs(gro) / tot) * 100}%` : "0";
+        lay.querySelector(".gro").classList.toggle("negGro", gro < 0);
+        lay.querySelector(".legend").textContent = `Earning power, no growth: ${money(epv)} · growth ${gro >= 0 ? "adds" : "subtracts"} ${money(Math.abs(gro))} · ${Math.round((base.terminalShare ?? 0) * 100)}% of the value is in the long run after year ${base.rows.length}.`;
+        const parts = [];
+        if (px && out.place) {
+          const er = out.place.expectedReturn;
+          parts.push(er && er.none ? `At ${money(px)}, the base case is worth less than the price at any required return above its long-run growth.` : `At ${money(px)}, the base case earns ${er ? `${P(er.r)} a year${er.cap ? " or more" : er.floor ? " or less" : ""}` : "no solvable return"}, against ${P(D.rates.bond)} on the ${D.bondName}.`);
+          parts.push(`The lowest of your cases is ${P(Math.abs(out.place.spreadToLow))} ${out.place.spreadToLow >= 0 ? "above" : "below"} your price.`);
+          if (out.place.priceGrowthShare != null) parts.push(out.place.priceGrowthShare > 0 ? `${P(out.place.priceGrowthShare)} of the price is paid for growth beyond today's earning power.` : `The price is below today's earning power, held flat.`);
+          const ig = impliedDriver(inputsOf("base"), px, "growth");
+          if (ig) parts.push(`Holding your other base inputs, the price implies ${P(ig.value)} a year of revenue growth${ig.cap ? " or more" : ig.floor ? " or less" : ""} for ${state.cases.base.explicitYears} years.`);
+        } else parts.push("Type a price above to set it against your cases.");
+        lede.textContent = parts.join(" ");
+        for (const ck of checks(inputsOf("base"), base, { maxMargin: A.maxMargin, peerTopMargin: A.peerTopMargin, bestIncrementalReturn: A.bestIncrementalReturn, treasury: D.rates.bond })) {
+          const li = document.createElement("li"); li.textContent = ck.text; ul.append(li);
+        }
+        paintSchedule(base);
+      } else lede.textContent = any ? "" : "";
+      root.querySelector("#fmSched").hidden = !(base && base.ok);
+    }
+
+    let lastRows = [];
+    function paintSchedule(res) {
+      lastRows = res.rows;
+      const tb = root.querySelector("#fmSched tbody");
+      tb.replaceChildren(...res.rows.map((r) => {
+        const tr = document.createElement("tr");
+        for (const v of [`${D.fy != null ? D.fy + r.t : r.t}`, P(r.growth), P(r.margin), big(r.revenue), big(r.nopat), big(r.reinvestment), big(r.ownerEarnings), big(r.pv)]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
+        return tr;
+      }));
+    }
+    root.querySelector("#fmCsv").addEventListener("click", () => {
+      const head = "year,growth,margin,revenue,nopat,reinvestment,owner_earnings,present_value";
+      const lines = lastRows.map((r) => [D.fy != null ? D.fy + r.t : r.t, r.growth, r.margin, r.revenue, r.nopat, r.reinvestment, r.ownerEarnings, r.pv].join(","));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([[head, ...lines].join("\n")], { type: "text/csv" }));
+      a.download = `full-model-base.csv`; a.click(); URL.revokeObjectURL(a.href);
+    });
+
+    // ---- typing: a typed figure is the reader's act.
+    root.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("change", () => {
+      const c = state.cases[state.sel], k = el.dataset.k, v = num(el.value);
+      if (k === "reMode") { c.reMode = el.value; c.reValue = null; }
+      else if (k === "ronicMode") { c.ronicMode = el.value; if (el.value === "r") c.ronicValue = null; }
+      else if (k === "reValue") c.reValue = v == null ? null : c.reMode === "roiic" ? v / 100 : v;
+      else if (k === "explicitYears" || k === "fadeYears") c[k] = v == null ? null : Math.round(v);
+      else c[k] = v == null ? null : v / 100;
+      c.touched = true;
+      edited(c);
+      update();
+    }));
+    root.querySelectorAll("[data-s]").forEach((el) => el.addEventListener("change", () => {
+      const k = el.dataset.s, v = num(el.value);
+      state.shared[k] = v == null ? null : k === "debt" ? v : v / 100;
+      update();
+    }));
+    root.querySelectorAll("#fmCases [data-case]").forEach((b) => b.addEventListener("click", () => { state.sel = b.dataset.case; update(); }));
+    root.querySelector("#fmStart").addEventListener("click", () => {
+      ensureShared();
+      const ps = currentPresets();
+      applyPreset("bear", ps.stress ?? ps.revertsToMean);
+      applyPreset("base", ps.recordContinues);
+      applyPreset("bull", ps.moatHolds);
+      update();
+    });
+    const pxEl = document.getElementById(D.priceInputId);
+    if (pxEl) pxEl.addEventListener("input", () => update());
+    paintChips();
+    update();
+  }
+</script>
+
+<style>
+  .fm { margin: 22px 0 0; border-top: 1px solid var(--rule-strong); padding-top: 10px; }
+  .fm > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .fm > summary::-webkit-details-marker { display: none; }
+  .fm > summary::before { content: "+"; font-weight: 700; color: var(--accent); width: 1em; }
+  .fm[open] > summary::before { content: "−"; }
+  .fmTitle { font-weight: 700; font-size: 15px; color: var(--ink); }
+  .fmSub { font-size: 12.5px; color: var(--muted); }
+  .fmBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 14px 0 0; }
+  .fmStart { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--paper, #fff); border-radius: 3px; cursor: pointer; }
+  .fmPresetsLbl { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .fmPresets { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .fmCases { display: inline-flex; margin: 14px 0 0; border: 1px solid var(--rule-strong); border-radius: 3px; overflow: hidden; }
+  .fmCases button { font: inherit; font-size: 13px; padding: 5px 14px; border: 0; background: transparent; color: var(--ink-dim); cursor: pointer; }
+  .fmCases button + button { border-left: 1px solid var(--rule-strong); }
+  .fmCases button[aria-selected="true"] { background: var(--accent-tint); color: var(--ink); font-weight: 700; }
+  .fmGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; }
+  .fmGroup { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
+  .fmGroup legend { font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0; }
+  .fmGroup label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 7px 0 0; font-size: 13.5px; color: var(--ink-dim); }
+  .fmGroup input[type="number"] { width: 6.5em; font: inherit; font-variant-numeric: tabular-nums; padding: 3px 6px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink); }
+  .fmGroup select { font: inherit; font-size: 13px; padding: 2px 4px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink); }
+  .fmGroup .u { font-size: 12px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0; }
+  .fm .chip { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 12px; background: transparent; color: var(--ink-dim); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .fm .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+  .fm .chip:disabled { opacity: 0.4; cursor: not-allowed; }
+  .anc { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 0 0; max-width: 60ch; }
+  .fmShared { border-top: 1px solid var(--rule); padding-top: 10px; }
+  .fmOut { margin: 18px 0 0; padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .fmWait { font-size: 13.5px; color: var(--ink-dim); margin: 0; }
+  .fmVals { display: flex; flex-wrap: wrap; gap: 10px 32px; }
+  .fmVals[hidden], .fmLayers[hidden], .fmSched[hidden] { display: none; }
+  .fmVal { display: flex; flex-direction: column; }
+  .fmVal .src { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .fm .cl { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .fm .cv { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; color: var(--ink); }
+  .fmLayers { margin: 14px 0 0; max-width: 560px; }
+  .fmLayers .bar { display: flex; height: 10px; margin: 6px 0 0; background: var(--rule); border-radius: 2px; overflow: hidden; }
+  .fmLayers .seg.epv { background: var(--ink-soft, #555); }
+  .fmLayers .seg.gro { background: var(--accent); }
+  .fmLayers .seg.gro.negGro { background: var(--warn); }
+  .fmLayers .legend { font-size: 12.5px; color: var(--ink-dim); margin: 6px 0 0; }
+  .fmLede { font-family: var(--serif); font-size: 14px; line-height: 1.55; color: var(--ink-soft); margin: 12px 0 0; max-width: 74ch; }
+  .fmChecks { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-dim); }
+  .fmChecks:empty { display: none; }
+  .fmSched { margin: 12px 0 0; }
+  .fmSched summary { cursor: pointer; font-size: 13px; color: var(--ink-dim); }
+  .tblWrap { overflow-x: auto; }
+  .fmSched table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; margin: 8px 0 0; }
+  .fmSched th, .fmSched td { padding: 3px 10px 3px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--rule); }
+  .fmSched th { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+  .fmSched th:first-child, .fmSched td:first-child { text-align: left; }
+  .fmCsv { font: inherit; font-size: 12px; margin: 8px 0 0; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 3px; background: transparent; color: var(--ink-dim); cursor: pointer; }
+  .fm .foot { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 12px 0 0; max-width: 78ch; }
+</style>

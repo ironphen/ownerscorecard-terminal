@@ -362,7 +362,7 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
   {fund ? (
     <section id="act-price" class="actGroup">
       <ActHeader n="IV" title="The price" lede="What a price has to assume." />
-      <div id="sec-price" class="sec"><Valuation company={fund} /><CompareLink company={fund} /></div>
+      <div id="sec-price" class="sec"><Valuation company={fund} peers={peerResult.peers} /><CompareLink company={fund} /></div>
     </section>
   ) : null}
 

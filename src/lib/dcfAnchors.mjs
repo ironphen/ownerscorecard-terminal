@@ -1,0 +1,187 @@
+// dcfAnchors.mjs — what the filed record says beside each input of the full model (dcfModel.mjs).
+// Every figure here is the record's own, read through the site's shared definitions; none is a
+// forecast. The page prints them beside the inputs and turns them into one-tap chips and scenario
+// presets; the reader decides which, if any, to use. An anchor the record cannot support is null,
+// and the chip or preset built on it is withheld rather than stood in for.
+//
+// Leases: a lease-heavy record (leaseHeavy, >= 10% of capital) is modelled with the lease liability
+// in the equity bridge and the interest inside the rent added back to the margin, year by year, on
+// the years that carry lease terms; every other record keeps rent inside the operating margin and
+// carries no lease line in the bridge. Either way the two sides agree, so rent is never counted
+// twice or not at all.
+//
+// Stock comp is a cost: the operating line already deducts it, so margins here are after it.
+
+import { financialKind, classify } from "./archetype.mjs";
+import {
+  operatingMargin, effectiveTaxRate, debtCaveat, leaseHeavy, operatingLeaseTerms, leaseAdjustedRecord,
+  oiReliable, revenueIsScale, roicValue,
+} from "./fundamentals.mjs";
+import { tangibleEquity } from "./financials.mjs";
+import { trendGrowth } from "./valuationInputs.mjs";
+
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const median = (xs) => { const s = xs.filter(isNum).sort((a, b) => a - b); if (!s.length) return null; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const quantile = (xs, q) => { const s = xs.filter(isNum).sort((a, b) => a - b); if (!s.length) return null; const i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
+
+// The template the full model opens on. Only the general engine is built so far; the financial,
+// REIT and other templates in the spec come in later phases, and until then the page offers no
+// full model on those records rather than run them through the wrong engine.
+export function templateOf(company) {
+  const fk = financialKind(company);
+  if (fk === "bank") return { key: "bank", supported: false, reason: "Banks are valued on tangible book and the return on it (a later phase)." };
+  if (fk === "insurer") return { key: "insurer", supported: false, reason: "Insurers are valued on book and float (a later phase)." };
+  if (fk === "reit") return { key: "reit", supported: false, reason: "REITs are valued on AFFO and net asset value (a later phase)." };
+  // Fee businesses (asset managers, brokers, exchanges) and managed care run on operating profit and
+  // little balance-sheet capital, so the general engine reads them as it reads any other business.
+  if (fk && fk !== "fee" && fk !== "managedCare") return { key: fk, supported: false, reason: "This kind of financial company has its own template (a later phase)." };
+  if (!oiReliable(company)) return { key: "affiliates", supported: false, reason: "The operating line is not this company's earning power (it earns through affiliates)." };
+  const sector = classify(company)?.sector?.key ?? classify(company)?.sectorKey ?? null;
+  return { key: fk === "managedCare" ? "managedCare" : fk === "fee" ? "fee" : "general", sector, supported: true, reason: null };
+}
+
+// The operating margin of one year on the model's footing: with the interest inside the rent added
+// back when leases sit in the bridge. Null where the year has no terms (a lease-heavy record) or the
+// margin is withheld (revenue not the business's scale).
+function marginOf(L, company, withLeases) {
+  const m = operatingMargin(L);
+  if (!isNum(m)) return null;
+  if (!withLeases) return m;
+  const terms = operatingLeaseTerms(L, company);
+  return terms ? m + (terms.liability * terms.rate) / L.revenue : null;
+}
+
+// Rolling compound growth over `span` years between the endpoints of a { fy, v } series.
+function windows(pts, span) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const j = pts.findIndex((p) => p.fy === pts[i].fy + span);
+    if (j < 0) continue;
+    const a = pts[i].v, b = pts[j].v;
+    if (a > 0 && b > 0) out.push({ from: pts[i].fy, to: pts[j].fy, g: Math.pow(b / a, 1 / span) - 1 });
+  }
+  return out;
+}
+
+// Incremental return on capital over rolling five-year windows: the change in after-tax operating
+// profit over the net investment made in between (capex beyond depreciation, plus acquisitions).
+// Working capital is left out, so a business that funds growth with inventory reads high; the label
+// says so. A window whose net investment is not meaningfully positive (under 1% of revenue) is
+// skipped, never divided through.
+function incrementalReturns(hist, company, tax) {
+  const rows = hist.map((h) => {
+    const L = h.lines || {};
+    const oi = L.operatingIncome, rev = L.revenue;
+    const t = effectiveTaxRate(L) ?? tax;
+    const nopat = isNum(oi) && isNum(t) ? oi * (1 - t) : null;
+    const capex = isNum(L.capex) ? Math.abs(L.capex) : null;
+    const dep = isNum(L.depreciation) ? L.depreciation : null;
+    const acq = isNum(L.acquisitionSpend) ? Math.abs(L.acquisitionSpend) : 0;
+    const net = capex != null && dep != null ? capex - dep + acq : null;
+    return { fy: h.fy, nopat, net, rev };
+  });
+  const out = [];
+  for (let i = 0; i + 5 < rows.length; i++) {
+    const a = rows[i], b = rows[i + 5];
+    if (b.fy - a.fy !== 5 || !isNum(a.nopat) || !isNum(b.nopat)) continue;
+    const span = rows.slice(i + 1, i + 6);
+    if (span.some((r) => !isNum(r.net))) continue;
+    const inv = span.reduce((s, r) => s + r.net, 0);
+    if (!(isNum(b.rev) && inv > 0.01 * b.rev)) continue;
+    const r = (b.nopat - a.nopat) / inv;
+    // Above 100% the window's net investment is too thin to read a return from (a brand owner whose
+    // capex runs at depreciation: Coca-Cola's windows read 140% to 280%); skipped, not capped.
+    if (r > -1 && r <= 1) out.push({ from: a.fy, to: b.fy, r });
+  }
+  return out;
+}
+
+// Everything the record says beside the inputs, and the starting figures the model needs (revenue,
+// tax, the bridge, shares). `peers` is the peer set the page already shows (selectPeers), optional.
+export function dcfAnchors(company, { peers = [] } = {}) {
+  const template = templateOf(company);
+  const L = company?.lines || {};
+  const hist = (Array.isArray(company?.history) ? company.history : []).filter((h) => h?.lines).slice(-12);
+  const withLeases = leaseHeavy(company);
+
+  const revPts = hist.map((h) => ({ fy: h.fy, v: h.lines.revenue })).filter((p) => isNum(p.v) && p.v > 0);
+  const revVals = revPts.map((p) => p.v);
+  const w5 = windows(revPts, 5);
+
+  const margins = hist.map((h) => ({ fy: h.fy, m: marginOf(h.lines, company, withLeases) })).filter((x) => isNum(x.m));
+  const mLast10 = margins.slice(-10).map((x) => x.m);
+  const latestMargin = marginOf(L, company, withLeases);
+
+  const taxes = hist.slice(-5).map((h) => effectiveTaxRate(h.lines)).filter(isNum);
+  // A negative median (a record of tax benefits) is a fact of the past, not a rate to carry forward.
+  const taxMed = taxes.length >= 3 ? median(taxes) : null;
+  const taxRate = taxMed != null && taxMed >= 0 ? taxMed : null;
+
+  const inc = incrementalReturns(hist, company, taxRate ?? 0.21);
+  const lar = withLeases ? leaseAdjustedRecord(company) : null;
+
+  // Sales to capital: revenue over the capital the business runs on (debt + equity − cash, plus the
+  // lease liability where leases sit in the bridge), median of the years with a positive base.
+  const s2c = hist.map((h) => {
+    const H = h.lines;
+    const terms = withLeases ? operatingLeaseTerms(H, company) : null;
+    if (withLeases && !terms) return null;
+    const inv = (H.totalDebt || 0) + (H.stockholdersEquity ?? NaN) - (H.cashAndEquivalents || 0) + (terms ? terms.liability : 0);
+    return isNum(inv) && inv > 0 && isNum(H.revenue) && revenueIsScale(H) ? H.revenue / inv : null;
+  }).filter(isNum);
+
+  const peerMargins = (peers || []).map((p) => median((p.history || []).slice(-10).map((h) => operatingMargin(h.lines)))).filter(isNum);
+
+  // The bridge, as the record has it. Unknown debt stays null (the model then refuses to run until
+  // the reader enters a figure); a record with no debt line and no caveat on it carries none.
+  const caveat = debtCaveat(company);
+  const debt = caveat ? null : isNum(L.totalDebt) ? L.totalDebt : 0;
+  const terms = withLeases ? operatingLeaseTerms(L, company) : null;
+  const bridge = {
+    debt,
+    leases: terms ? terms.liability : 0,
+    preferred: isNum(L.preferredEquity) ? L.preferredEquity : 0,
+    minority: isNum(L.minorityInterest) ? L.minorityInterest : 0,
+    cash: (isNum(L.cashAndEquivalents) ? L.cashAndEquivalents : 0) + (isNum(L.shortTermInvestments) ? L.shortTermInvestments : 0),
+    investments: isNum(L.longTermMarketable) ? L.longTermMarketable : 0,
+  };
+  const shares = company?.sharesForValue?.val > 0 ? company.sharesForValue.val : isNum(L.sharesDiluted) && L.sharesDiluted > 0 ? L.sharesDiluted : null;
+
+  const anchors = {
+    trend10: trendGrowth(revVals.slice(-10)),
+    trend5: trendGrowth(revVals.slice(-6)),
+    bestWindow5: w5.length ? Math.max(...w5.map((x) => x.g)) : null,
+    worstWindow5: w5.length ? Math.min(...w5.map((x) => x.g)) : null,
+    marginLatest: isNum(latestMargin) ? latestMargin : null,
+    marginMedian10: mLast10.length >= 3 ? median(mLast10) : null,
+    marginBest: mLast10.length >= 3 ? Math.max(...mLast10) : null,
+    marginWorst: mLast10.length >= 3 ? Math.min(...mLast10) : null,
+    maxMargin: margins.length ? Math.max(...margins.map((x) => x.m)) : null,
+    peerMarginMedian: peerMargins.length >= 3 ? median(peerMargins) : null,
+    peerMarginTopQuartile: peerMargins.length >= 3 ? quantile(peerMargins, 0.75) : null,
+    peerTopMargin: peerMargins.length >= 5 ? quantile(peerMargins, 0.9) : null,
+    incrementalReturn: inc.length ? inc[inc.length - 1].r : null,
+    bestIncrementalReturn: inc.length ? Math.max(...inc.map((x) => x.r)) : null,
+    leaseAdjustedRoic: lar && lar.toReport ? lar.headline : null,
+    roicMedian: (() => { const v = hist.slice(-10).map((h) => roicValue(h.lines)).filter(isNum); return v.length >= 3 ? median(v) : null; })(),
+    salesToCapital: s2c.length >= 3 ? median(s2c) : null,
+    taxRate,
+    tangibleBook: tangibleEquity(L),
+    sbcDilution: null, // needs a price; the page fills it once the reader types one
+  };
+
+  return {
+    template,
+    anchors,
+    windows: { revenue5: w5, incremental5: inc },
+    start: {
+      revenue0: isNum(L.revenue) && L.revenue > 0 ? L.revenue : null,
+      fy: company?.fy ?? null,
+      currency: company?.currency || "USD",
+      shares,
+      bridge,
+      debtCaveat: caveat ? caveat.label || "Debt not trusted on this record" : null,
+      leasesInBridge: !!terms,
+    },
+  };
+}

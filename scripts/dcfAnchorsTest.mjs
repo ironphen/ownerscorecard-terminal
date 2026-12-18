@@ -1,0 +1,81 @@
+// Offline regression for the full model's record anchors (src/lib/dcfAnchors.mjs) on synthetic
+// records, so a data refresh can never move the expected figures:
+//   1. Growth windows, margins and tax read the record as filed.
+//   2. Unknown debt stays null (the model then refuses to run), never zero.
+//   3. A lease-heavy record carries the lease liability in the bridge AND the rent's interest in the
+//      margin; a light one carries neither.
+//   4. Banks and insurers (and REITs, by the same financialKind route) are not run through the general engine; fee businesses are.
+//   5. An incremental-return window too thin to read is skipped, not capped.
+import { dcfAnchors, templateOf } from "../src/lib/dcfAnchors.mjs";
+import { chips, presets, runCase } from "../src/lib/dcfModel.mjs";
+
+let pass = 0, fail = 0;
+const check = (name, cond) => { console.log((cond ? "ok   " : "FAIL ") + name); cond ? pass++ : fail++; };
+const near = (a, b, tol = 1e-6) => a != null && Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+
+// Ten years growing 10% a year at a 20% operating margin, 21% tax, capex 1.5x depreciation.
+function co({ sic = "3571", years = 10, debt = 2e9, interest = 1e8, lease = null, capexMult = 1.5, extra = {} } = {}) {
+  const history = [];
+  for (let i = 0; i < years; i++) {
+    const rev = 10e9 * Math.pow(1.1, i);
+    const oi = rev * 0.2;
+    const pretax = oi - interest;
+    const L = {
+      revenue: rev, operatingIncome: oi, pretaxIncome: pretax, incomeTaxExpense: pretax * 0.21, netIncome: pretax * 0.79,
+      depreciation: rev * 0.04, capex: -rev * 0.04 * capexMult, stockholdersEquity: rev * 0.5, cashAndEquivalents: rev * 0.1,
+      totalDebt: debt, interestExpense: interest, sharesDiluted: 1e9, totalAssets: rev * 1.2,
+      ...(lease ? { operatingLeaseLiability: lease, operatingLeaseAsset: lease * 0.95, operatingLeaseDiscountRate: 0.05 } : {}),
+      ...extra,
+    };
+    history.push({ fy: 2016 + i, lines: L });
+  }
+  const last = history[history.length - 1];
+  return { ticker: "T", sic, currency: "USD", fy: last.fy, lines: last.lines, history, sharesForValue: { val: 1e9 } };
+}
+
+{
+  const a = dcfAnchors(co());
+  check("10-yr trend growth reads 10%", near(a.anchors.trend10, 0.1, 1e-9));
+  check("5-yr window reads 10%", near(a.anchors.bestWindow5, 0.1, 1e-9) && near(a.anchors.worstWindow5, 0.1, 1e-9));
+  check("margin median reads 20%", near(a.anchors.marginMedian10, 0.2, 1e-9));
+  check("tax median reads 21%", near(a.anchors.taxRate, 0.21, 1e-9));
+  check("incremental return is read", a.anchors.incrementalReturn > 0 && a.anchors.incrementalReturn <= 1);
+  check("bridge carries the debt and cash", a.start.bridge.debt === 2e9 && a.start.bridge.cash > 0 && a.start.bridge.leases === 0);
+  check("general template", a.template.key === "general" && a.template.supported);
+}
+{
+  const a = dcfAnchors(co({ debt: null, interest: 6e8 }));
+  check("unknown debt stays null with its caveat", a.start.bridge.debt === null && !!a.start.debtCaveat);
+  const p = presets(a.anchors, { inflation: 0.025 }, 0.09).recordContinues;
+  const res = runCase({ revenue0: a.start.revenue0, taxRate: 0.21, requiredReturn: 0.09, shares: a.start.shares, bridge: a.start.bridge, ...p, terminal: { growth: 0.025, ...p.terminal } });
+  check("…and the model refuses to run on it", !res.ok && res.errors.some((e) => /debt/.test(e)));
+}
+{
+  // Leases at ~40% of capital (equity 0.5x revenue of the first years; the liability is fixed).
+  const heavy = dcfAnchors(co({ lease: 12e9 }));
+  check("lease-heavy: liability in the bridge", heavy.start.leasesInBridge && heavy.start.bridge.leases === 12e9);
+  check("lease-heavy: rent interest added to the margin", heavy.anchors.marginLatest > 0.2 && near(heavy.anchors.marginLatest, 0.2 + (12e9 * 0.05) / (10e9 * Math.pow(1.1, 9)), 1e-9));
+  const light = dcfAnchors(co({ lease: 1e8 }));
+  check("lease-light: neither", !light.start.leasesInBridge && light.start.bridge.leases === 0 && near(light.anchors.marginLatest, 0.2, 1e-9));
+}
+{
+  check("banks are not run through the general engine", !templateOf(co({ sic: "6022" })).supported);
+  check("life insurers are not either", !templateOf(co({ sic: "6311" })).supported);
+  check("P&C insurers with premiums are not either", !templateOf(co({ sic: "6331", extra: { premiumsEarned: 8e9 } })).supported);
+  check("an asset manager is (fee business)", templateOf(co({ sic: "6282" })).supported);
+}
+{
+  // Capex at depreciation: net investment is zero, so every incremental window is skipped.
+  const a = dcfAnchors(co({ capexMult: 1.0 }));
+  check("no net investment: no incremental return", a.anchors.incrementalReturn === null);
+  const ch = chips({ ...a.anchors, incrementalReturn: -0.2 }, { bond: 0.049 });
+  check("a negative reinvestment anchor offers no chip", !ch.reinvestment.some((c) => c.label === "Record incremental return"));
+}
+{
+  const a = dcfAnchors(co({ years: 3 }));
+  check("a short record has no five-year windows", a.anchors.bestWindow5 === null && a.anchors.incrementalReturn === null);
+  check("…and no trend from three points", a.anchors.trend10 === null);
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
