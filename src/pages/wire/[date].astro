@@ -4,7 +4,7 @@ import fundamentals from "../../data/fundamentals.json";
 import adrData from "../../data/fundamentals.adr.json";
 import Cite from "../../components/Cite.astro";
 import { SITE_URL, ORG, breadcrumbList } from "../../lib/seo.mjs";
-import { perfLine } from "../../lib/wirePerf.mjs";
+import { perfLine, perfNote } from "../../lib/wirePerf.mjs";
 
 // Permanent per-day pages for the Filing Wire. The rolling /wire holds only the last 7 filing
 // days; these pages never move, so a link to "what filed on 2026-07-11" keeps resolving years
@@ -69,10 +69,7 @@ const pageJsonLd = [
     <h1>The Filing Wire</h1>
     <span class="asof">{longDate}</span>
   </header>
-  <p class="lede">
-    Every filing across the catalog on this day, straight from EDGAR, with the 8-K codes translated
-    into plain English. This page is permanent; the rolling wire keeps only the most recent days.
-  </p>
+  <p class="lede">Filings across the catalog on this day, from EDGAR.</p>
 
   <section class="day">
     <ul>
@@ -88,7 +85,7 @@ const pageJsonLd = [
             <div class="perf">
               <p class="line">{perfLine(it.performance)}</p>
               {it.performance.driver ? <p class="q">“{it.performance.driver}”</p> : null}
-              <p class="note">{it.performance.driver ? "figures computed from the filing's XBRL; the words are the company's" : "figures computed from the filing's XBRL"}</p>
+              <p class="note">{perfNote(!!it.performance.driver)}</p>
             </div>
           ) : null}
         </li>

@@ -111,14 +111,9 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
     <span class="kicker">A grouping · a comparative table</span>
     <h1>{grouping.noun}</h1>
     <p class="range">
-      {rows.length.toLocaleString()} companies across the library&rsquo;s three pools, one row each.
-      The columns are the line items this kind of business is read on; each header names its basis,
-      and the margins and returns are medians over each company&rsquo;s readable record — the
-      through-cycle level, never one year&rsquo;s print. Rows open largest first by latest-year revenue,
-      and every column sorts both ways — the re-ordering is the reader&rsquo;s own act, and a sorted
-      view keeps its order in the address bar. The company stays in view as the columns scroll.
-      A dash is a figure that could not be read; n/a is one that does not apply to that member;
-      both sit at the back of a sorted column.
+      {rows.length.toLocaleString()} companies, largest first by latest-year revenue. Margins and
+      returns are medians over each company&rsquo;s readable record. A dash is a figure that could
+      not be read; n/a is one that does not apply.
     </p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
   </header>
@@ -182,14 +177,12 @@ const description = `${grouping.noun} The ${rows.length.toLocaleString()} compan
   </div>
 
   <p class="foot">
-    Every figure is recomputed from the company&rsquo;s own SEC or EDINET filings, the same way as on
-    its page; the columns name facts, weigh nothing, and form no rank.
+    Figures are computed from each company&rsquo;s own SEC or EDINET filings.
     {hasForeign ? (
       <span>
-        {" "}Foreign filers are stated in US dollars at the dated reference rate ({rates.fxAsOf ? `as of ${rates.fxAsOf}` : "dated"})
-        so each money column sorts on one basis; their own pages keep the records as filed. A
-        foreign filer whose conversion terms are missing shows its money as filed and sorts to the
-        back of the column — never a guessed conversion. Ratios and margins are currency-free.
+        {" "}Foreign filers are stated in US dollars at the reference rate ({rates.fxAsOf ? `as of ${rates.fxAsOf}` : "dated"});
+        one whose conversion terms are missing shows its money as filed and sorts last. Ratios and
+        margins are currency-free.
       </span>
     ) : null}
   </p>

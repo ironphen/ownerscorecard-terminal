@@ -127,14 +127,26 @@ export function businessLever(company) {
 // lever instead and never reach here.
 export function industryLensClause(company) {
   const ind = indEntryOf(company);
-  if (!ind || !ind.l) return null;
-  const lead = ind.l.split(/\.\s/)[0];
-  if (!lead) return null;
-  // Wrap the lever's lead noun-phrase ("Volume and pricing against the operating ratio") into a complete
-  // sentence, so it reads as a deliberate capstone rather than a dangling, verbless fragment grafted onto
-  // the needle's finished prose. Lower-case the first letter so the lead-in carries the sentence.
-  const clause = lead.replace(/\.*$/, "");
-  return `Read this kind of business on ${clause.charAt(0).toLowerCase()}${clause.slice(1)}.`;
+  return ind && ind.l ? lensLine(ind.l) : null;
+}
+// Label a lever's lead noun-phrase ("Volume and pricing against the operating ratio") so it reads as
+// a deliberate capstone rather than a dangling fragment after the needle's sentences. Lower-case the
+// first letter so the label carries it.
+function lensLine(lever) {
+  const clause = String(lever || "").split(/\.\s/)[0].replace(/\.*$/, "");
+  return clause ? `Industry lens: ${clause.charAt(0).toLowerCase()}${clause.slice(1)}.` : null;
+}
+// The same one-line lens for a business whose needle cannot be computed from a gross-margin shape:
+// a financial (its subtype's lens, else the bank, insurer or REIT lens) or a thin record in a named
+// industry. The generic economic-model levers return null: their lead is a canned reading, not an
+// industry's variables, and a page is better without it.
+export function businessLensLine(company) {
+  const sub = financialSubtype(company);
+  if (sub && SUBTYPE_COPY[sub]) return lensLine(SUBTYPE_COPY[sub].l);
+  const ind = indEntryOf(company);
+  if (ind && ind.l) return lensLine(ind.l);
+  const key = modelKeyOf(company);
+  return ["financial", "insurer", "reit"].includes(key) ? lensLine(LEVER[key]) : null;
 }
 // A one-line characterization of what the business is, the computed fallback for the
 // hero when the filing has no clean description, and the brief's "what it is".

@@ -1,33 +1,22 @@
 // @ts-check
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
-import mdx from '@astrojs/mdx';
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import cloudflare from '@astrojs/cloudflare';
 
-// Sitemap lastmod comes from HONEST stamps only, never the build clock (a new Date() would mark
-// 3,550 unchanged pages fresh on every deploy and teach crawlers to ignore the signal): data-backed
-// pages carry the fundamentals pipeline's own asOf; each note carries its frontmatter updated/date.
-// Paths are anchored to THIS FILE, not the working directory (build runners differ), and the whole
-// gathering is best-effort: a missing stamp means a sitemap entry without lastmod, never a dead build.
+// Sitemap lastmod comes from an HONEST stamp only, never the build clock (a new Date() would mark
+// every unchanged page fresh on every deploy and teach crawlers to ignore the signal): pages carry
+// the fundamentals pipeline's own asOf. The path is anchored to THIS FILE, not the working directory
+// (build runners differ), and the gathering is best-effort: a missing stamp means a sitemap entry
+// without lastmod, never a dead build.
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 let dataStamp = null;
-const noteStamps = {};
 try {
   const m = readFileSync(here('./src/data/fundamentals.json'), 'utf8').match(/"asOf"\s*:\s*"(\d{4}-\d{2}-\d{2})/);
   dataStamp = m ? m[1] : null;
 } catch { /* no stamp, no lastmod */ }
-try {
-  for (const f of readdirSync(here('./src/content/articles'))) {
-    if (!f.endsWith('.mdx')) continue;
-    const src = readFileSync(here(`./src/content/articles/${f}`), 'utf8');
-    const pick = (k) => (src.match(new RegExp(`^${k}:\\s*(\\d{4}-\\d{2}-\\d{2})`, 'm')) || [])[1];
-    const stamp = pick('updated') || pick('date');
-    if (stamp) noteStamps[f.replace(/\.mdx$/, '')] = stamp;
-  }
-} catch { /* no stamps, no lastmod */ }
 
 // The dateline stamps (lib/freshness.mjs), read here and injected as build-time constants via
 // vite.define below. The dateline renders on the server-rendered account page too, and when
@@ -61,22 +50,10 @@ const asOfStamps = [
 // https://astro.build/config
 export default defineConfig({
   site: 'https://ownerscorecard.com',
-  // The first Note shipped under the-de-rating slug; the essay was retitled in place
-  // (2026-07-05) and the old URL is already in mailers, crawlers, and readers' history.
-  // Never break it. TEMPORARY (2026-07-07): all published pieces (both research notes AND
-  // the founding letter) are unpublished while the author's final hand-written drafts are
-  // prepared; their URLs redirect to the notes index rather than 404 so saved links and the
-  // /about page's letter link keep resolving. On each republish, remove that piece's
-  // temporary redirect (and re-point the-de-rating at the moat note).
-  // The retired /archetypes routes 301 to /groupings, /tests and /flags from public/_redirects
-  // (the /articles precedent), NOT from here: a config redirect becomes a worker route that
-  // imports its destination page module, and those destinations import the data pools — ~45MB
-  // into the Cloudflare worker, past scripts/verifyStatic.mjs's ceiling.
-  redirects: {
-    // The note's original slug from its first publication era: saved URLs land on the piece.
-    '/notes/the-de-rating': '/notes/the-moat-and-the-multiple',
-    '/notes/the-two-investors-2026': '/notes',
-  },
+  // Retired routes (/notes, /ledger, /owners, /archetypes, ...) 301 from public/_redirects, NOT
+  // from a `redirects` block here: a config redirect becomes a worker route that imports its
+  // destination page module, and those destinations import the data pools — ~45MB into the
+  // Cloudflare worker, past scripts/verifyStatic.mjs's ceiling.
   // Hover-gated only: the catalog view holds 3,503 company links, so 'viewport' or 'load'
   // strategies would fire thousands of requests per session against the Workers free tier.
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
@@ -98,7 +75,7 @@ export default defineConfig({
       // build still exited green; verifyStatic now trips on that page going hollow).
       __OSC_VINTAGES__: JSON.stringify(Object.fromEntries([
         'fundamentals.json', 'fundamentals.adr.json', 'fundamentals.jp.json', 'fundamentals.eu.json',
-        'language.json', 'segments.json', 'rates.json', 'proxyComp.json', 'voteResults.json',
+        'language.json', 'segments.json', 'rates.json', 'proxyComp.json',
         'adrRatios.json', 'wire.json', 'upcoming.json',
       ].map((p) => {
         try {
@@ -108,15 +85,11 @@ export default defineConfig({
       }))),
     },
   },
-  integrations: [mdx(), react(), sitemap({
-    // Account/auth/API surfaces are per-user, never for the index. The free /notes pages stay in —
-    // they are the publication; paid Notes render on demand and so never enter the build-time
-    // sitemap in the first place.
+  integrations: [react(), sitemap({
+    // Account/auth/API surfaces are per-user, never for the index.
     filter: (page) => !/\/(account|auth|api)\//.test(page),
     serialize(item) {
-      const note = item.url.match(/\/notes\/([^/]+)\/?$/);
-      const lastmod = note ? noteStamps[note[1]] : dataStamp;
-      return lastmod ? { ...item, lastmod } : item;
+      return dataStamp ? { ...item, lastmod: dataStamp } : item;
     },
   })],
 });

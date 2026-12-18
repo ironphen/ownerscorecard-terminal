@@ -23,7 +23,7 @@ check("explanatory price sentence → no strongest-form claim", pricingReconcili
 // The strongest form — a price increase that held its volume — and whether the margin matched.
 const strong = { power: "price rose, volume held", powerStrong: true };
 const sUp = pricingReconciliation(UP, strong);
-check("powerStrong + margin up → corroborates (good)", sUp?.tone === "good" && /confirm/i.test(sUp.text));
+check("powerStrong + margin up → corroborates (good)", sUp?.tone === "good" && /held their volume, and the margin widened/i.test(sUp.text));
 const sDown = pricingReconciliation(DOWN, strong);
 check("powerStrong + margin down → honest tension (info, not good)", sDown?.tone === "info" && /claim leads the record|not widened/i.test(sDown.text));
 
@@ -31,18 +31,18 @@ check("powerStrong + margin down → honest tension (info, not good)", sDown?.to
 const power = { power: "we raised prices", powerStrong: false };
 check("power + margin up → agree (good)", pricingReconciliation(UP, power)?.tone === "good");
 const pDown = pricingReconciliation(DOWN, power);
-check("power + margin down → claim outruns result (info)", pDown?.tone === "info" && /outruns/i.test(pDown.text));
+check("power + margin down → claim outruns result (info)", pDown?.tone === "info" && /margin has not widened/i.test(pDown.text));
 
 // Pricing power claimed but the same filing also names price competition — contested.
 const contested = { power: "we raised prices", pressure: "intense price competition", powerStrong: false };
 check("power+pressure (contested) + margin down → pressure winning (warn)", pricingReconciliation(DOWN, contested)?.tone === "warn");
 const cUp = pricingReconciliation(UP, contested);
-check("power+pressure (contested) + margin up → real yet contested (ok)", cUp?.tone === "ok" && /contested/i.test(cUp.text));
+check("power+pressure (contested) + margin up → real yet contested (ok)", cUp?.tone === "ok" && /also names price competition/i.test(cUp.text));
 
 // No claim of power, only price competition named.
 const pressure = { power: null, pressure: "price competition forced lower prices" };
 const prDown = pricingReconciliation(DOWN, pressure);
-check("pressure only + margin down → words explain the slip (warn)", prDown?.tone === "warn" && /take its price/i.test(prDown.text));
+check("pressure only + margin down → words explain the slip (warn)", prDown?.tone === "warn" && /names price competition and no pricing actions of its own/i.test(prDown.text));
 check("pressure only + margin up → gain came from elsewhere (info)", pricingReconciliation(UP, pressure)?.tone === "info");
 check("pressure only + margin flat → pressure present (warn)", pricingReconciliation(FLAT, pressure)?.tone === "warn");
 
@@ -69,9 +69,9 @@ check("EQ: material weakness outranks a restatement", /material weakness/i.test(
 
 // Heavy non-GAAP steering, read against whether cash backs the GAAP profit.
 const steerThin = earningsQualityReconciliation("warn", { adjusted: 6.0, materialWeakness: false, restatement: false });
-check("EQ: heavy non-GAAP + thin cash-backing → compounding worry (warn)", steerThin?.tone === "warn" && /not backing it|reconciliation/i.test(steerThin.text));
+check("EQ: heavy non-GAAP + thin cash-backing → compounding worry (warn)", steerThin?.tone === "warn" && /6\.0 times per 1,000 words/.test(steerThin.text) && /not backing the GAAP profit/i.test(steerThin.text));
 const steerBacked = earningsQualityReconciliation("good", { adjusted: 6.0, materialWeakness: false, restatement: false });
-check("EQ: heavy non-GAAP + cash-backed GAAP → tension the cash resolves (ok)", steerBacked?.tone === "ok" && /not papering over/i.test(steerBacked.text));
+check("EQ: heavy non-GAAP + cash-backed GAAP → tension the cash resolves (ok)", steerBacked?.tone === "ok" && /GAAP profit is cash-backed/i.test(steerBacked.text));
 check("EQ: heavy non-GAAP at the threshold (4.8) fires", earningsQualityReconciliation("warn", { adjusted: 4.8 })?.tone === "warn");
 check("EQ: just-below-threshold non-GAAP withholds", earningsQualityReconciliation("warn", { adjusted: 4.7 }) === null);
 check("EQ: heavy non-GAAP but middling cash-backing (ok) → withhold (no false flag)", earningsQualityReconciliation("ok", { adjusted: 6.0 }) === null);
@@ -89,9 +89,9 @@ check("EQ(financial): the non-GAAP branch never fires without an adjusted densit
 
 const clean = { adjusted: null, materialWeakness: false, restatement: false };
 // Earnings persistently ahead of cash (a high positive through-cycle accrual) raise the question — a
-// present-never-pronounce clause that names the benign (inventory/content growth) and concerning readings.
+// clause that states the gap as a share of assets, without reading a cause into it.
 const ahead = earningsQualityReconciliation("none", clean, { accrualTC: 0.17, mScore: null, mElevated: false });
-check("FORENSIC: profit far ahead of cash → info clause, names where to look", ahead?.tone === "info" && /run ahead of the operating cash/.test(ahead.text) && /lean on accounting estimates/.test(ahead.text) && !/manipulation screen/.test(ahead.text));
+check("FORENSIC: profit far ahead of cash → info clause, the gap stated as a share of assets", ahead?.tone === "info" && /run ahead of the operating cash/.test(ahead.text) && /about 17% of assets a year/.test(ahead.text) && !/manipulation screen/.test(ahead.text));
 // Corroborated by the manipulation screen (and cash not backing it) → warn, and the screen is named.
 const corrob = earningsQualityReconciliation("none", clean, { accrualTC: 0.10, mScore: -1.5, mElevated: true });
 check("FORENSIC: accruals high AND screen trips → warn, screen named", corrob?.tone === "warn" && /manipulation screen of eight balance-sheet ratios/.test(corrob.text));
@@ -123,7 +123,7 @@ check("REG: low in both → withhold (unremarkable)", registerReconciliation("fa
 
 // A promoter's vocabulary, read against the record — Munger's tell sharpens when returns are fading.
 const promoFade = registerReconciliation("fading", PROMO);
-check("REG: promoter + fading → the gap to weigh (warn, Promotional)", promoFade?.tone === "warn" && promoFade.value === "Promotional" && /sell harder than the results/i.test(promoFade.text));
+check("REG: promoter + fading → the gap to weigh (warn, Promotional)", promoFade?.tone === "warn" && promoFade.value === "Promotional" && /Promotional terms .* 1\.2 times per 1,000 words of MD&A, in the top tenth of the catalog; results fell over the record\./.test(promoFade.text));
 check("REG: promoter + compounding → results back the talk (info)", registerReconciliation("compounding", PROMO)?.tone === "info");
 check("REG: promoter + holding → words doing the numbers' work (info)", registerReconciliation("holding", PROMO)?.tone === "info");
 

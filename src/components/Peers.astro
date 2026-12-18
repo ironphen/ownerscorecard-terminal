@@ -200,18 +200,14 @@ const intro =
     <h3 class="secTitle pHead">Peers</h3>
     <p class="pNote">
       {consolidatedIn ? (
-        <>{company.name} is a separately listed vehicle whose results are consolidated inside
-        another filer's own accounts &mdash; the assets and earnings behind this ticker are already
-        counted, whole, in that company's figures. A comparative table lines whole businesses up
-        against one another, so seating both rows would count the same dollars twice.</>
+        <>{company.name} is a separately listed vehicle whose results are consolidated in
+        another filer's accounts, so it is not seated in a peer table.</>
       ) : (
-        <>{company.name} is listed here as a claim on a business rather than as the business itself &mdash;
-        a preferred series, a bond or a warrant, filed under the same registrant as the common stock.
-        A comparative table lines businesses up against one another, so there is none here.</>
+        <>{company.name} is a claim on a business (a preferred series, a bond or a warrant filed
+        under the same registrant as the common stock), so there is no peer table.</>
       )}
       {parent ? (
-        <> The business behind it is <a href={`/c/${parentTicker}`}>{parent.name} ({parentTicker})</a>,
-        where the record, the scorecard and the peer bench are.</>
+        <> The business behind it is <a href={`/c/${parentTicker}`}>{parent.name} ({parentTicker})</a>.</>
       ) : null}
     </p>
   </section>
@@ -231,8 +227,7 @@ const intro =
         through the cycle and the desks' intensities at the latest year, matching their /groupings
         columns exactly so a concept can never give two figures again. */}
     <p class="pNote">{intro}{" "}Each column names the period it is read over{anyShort ? <>, and a
-      median resting on fewer than three years carries that count beside it</> : null}; the <b>group
-      median</b> at the foot is the line to read each figure against.</p>
+      median resting on fewer than three years carries that count beside it</> : null}.</p>
     <div class="wrap">
       <table>
         <thead>

@@ -107,7 +107,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
       concept: "return-on-equity",
       value: pc(roe), formula: `Net income ${$(L.netIncome)} ÷ equity ${$(L.stockholdersEquity)}`,
       tone, label,
-      note: "The bank's north star, what it earns on shareholders' capital. Cost of equity is roughly 10%, so a return durably above that builds value and below it destroys it. One year is noisy; the durability across a full credit cycle is what counts.",
+      note: "",
     };
   })();
   const rotce = returnOnTangibleEquity(L);
@@ -119,7 +119,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
     // Label bands track the tone bands exactly — the [0.12, 0.15) ok-band read "Strong" while its
     // amber tone said otherwise (2026-07-17 correctness sweep #2).
     label: rotce < 0 ? "Loss" : rotce < 0.12 ? "Modest" : rotce < 0.15 ? "Solid" : rotce < 0.18 ? "Strong" : "Very high (≥18%)",
-    note: "The cleaner return, stripping out the goodwill paid for past acquisitions. This is the number a buyer of the whole bank actually earns on the hard capital.",
+    note: "",
   };
   const eff = efficiencyRatio(L);
   // A 20-F/IFRS filer structures its income statement without the clean US noninterest-income /
@@ -134,8 +134,8 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
     tone: effAdr ? "info" : eff > 0.75 ? "bad" : eff > 0.65 ? "warn" : eff > 0.58 ? "ok" : "good",
     label: effAdr ? "Cost-income, not comparable to the US grades" : eff > 0.75 ? "High cost ratio (>75%)" : eff > 0.65 ? "Average" : eff > 0.58 ? "Efficient (<65%)" : "Low cost ratio (<58%)",
     note: effAdr
-      ? "The share of revenue eaten by running costs. A 20-F/IFRS filer structures its income statement differently from a US bank, so this figure is not comparable to the US thresholds and is shown without a lean/bloated grade — read it against the bank's own history, not across the pool."
-      : "The share of revenue eaten by running costs; lower is better, and below about 60% marks a genuinely efficient operation. A low ratio held for years is the operational side of a moat.",
+      ? "A 20-F/IFRS filer structures its income statement differently from a US bank, so this figure is not comparable to the US thresholds and is shown without a grade."
+      : "",
   };
 
   // Is it sound: capital, funding, credit cost.
@@ -145,7 +145,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
     value: pc(cap, 1), formula: `Equity ${$(L.stockholdersEquity)} ÷ assets ${$(L.totalAssets)}`,
     tone: cap < 0.06 ? "bad" : cap < 0.08 ? "warn" : cap < 0.1 ? "ok" : "good",
     label: cap < 0.06 ? "Thin" : cap < 0.08 ? "Modest" : cap < 0.1 ? "Adequate" : "Well capitalized",
-    note: "A plain-English leverage read: how much of the balance sheet is the owners' own money. This is a rough proxy; the regulatory figure is the CET1 ratio, which is risk-weighted and reported in the filing. The point is the same, how much loss the bank can absorb before depositors are at risk.",
+    note: "Equity over total assets, unweighted. The regulatory CET1 ratio is risk-weighted and reported in the filing.",
   };
   // A mortgage REIT funds its pool mostly with short-term repo, which the filings carry in liabilities
   // rather than as tagged debt, so debt/equity reads near zero and badly understates the leverage. The
@@ -159,7 +159,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
         value: `${aoe.toFixed(1)}×`, formula: `Assets ${$(L.totalAssets)} ÷ equity ${$(L.stockholdersEquity)}`,
         tone: "info",
         label: "Borrowed against book",
-        note: "A mortgage REIT finances a pool of mortgages with borrowed money — mostly short-term repo, which sits in liabilities rather than as tagged debt — so its true leverage is the whole balance sheet against the owners' equity, not just labeled debt. That leverage magnifies both the spread it earns and the loss when rates or credit move against it; read it beside the book value, the question being whether the spread compensated for the leverage through a cycle.",
+        note: "Total assets over equity. Repo borrowing sits in liabilities rather than as tagged debt, so debt to equity would understate the leverage.",
       })
     : fund == null ? none("Funding", "Deposits or total assets missing.", "net-interest-margin") : {
         title: "Deposit funding",
@@ -167,7 +167,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
         value: pc(fund), formula: `Deposits ${$(L.deposits)} ÷ assets ${$(L.totalAssets)}`,
         tone: fund < 0.5 ? "warn" : fund < 0.65 ? "ok" : "good",
         label: fund < 0.5 ? "Leans on wholesale funding" : fund < 0.65 ? "Mostly deposit-funded" : "Deposit-funded",
-        note: "Low-cost, sticky deposits are a bank's real moat, the cheap raw material it lends out at a spread. A bank funded mostly by deposits earns more durably than one that rents its money in the wholesale market.",
+        note: "",
       };
   const prov = provisionRate(L);
   const provCheck = prov == null ? none("Credit cost", "Provision or net interest income missing.") : {
@@ -175,7 +175,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
     value: pc(prov), formula: `Provision for credit losses ${$(L.provisionForCreditLosses)} ÷ net interest income ${$(L.netInterestIncome)}`,
     tone: "info",
     label: prov < 0 ? "Net reserve release" : prov < 0.1 ? "Low" : prov < 0.2 ? "Moderate" : "Elevated",
-    note: "What the bank set aside this year against loans going bad, as a share of its lending income. This swings hard with the cycle, low in good years and spiking in recessions, so read it across the record, not in one year. Disciplined underwriting shows up as low, stable provisions through a downturn.",
+    note: "",
   };
 
   // The deposit franchise (banks desk Wave A, ratified 2026-07-21): noninterest-bearing deposits
@@ -192,7 +192,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
   const ibAvg = avgOf("interestBearingDeposits");
   const depCost = L.interestExpenseDeposits != null && ibAvg ? Math.abs(L.interestExpenseDeposits) / ibAvg : null;
   const franchiseCheck = nibShare == null
-    ? none("Deposit franchise", "The deposit mix isn't cleanly tagged in the filings' structured data; the funding read above carries what is.", "net-interest-margin")
+    ? none("Deposit franchise", "The deposit mix is not cleanly tagged in the filings' structured data.", "net-interest-margin")
     : {
       title: nibIsDemand ? "Deposit franchise (demand)" : "Deposit franchise",
       concept: "net-interest-margin",
@@ -200,7 +200,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
       formula: `${nibIsDemand ? "Demand" : "Noninterest-bearing"} deposits ${$(nib)} ÷ deposits ${$(L.deposits)}${depCost != null ? ` · pays ${pc(depCost, 2)} on the interest-bearing rest (avg of year-ends)` : ""}`,
       tone: nibShare >= 0.28 ? "good" : nibShare >= 0.18 ? "ok" : "warn",
       label: nibShare >= 0.28 ? "A true franchise" : nibShare >= 0.18 ? "Solid core deposits" : "Rate-sensitive funding",
-      note: "The share of deposits the bank pays nothing for — checking accounts that stay through rate cycles. This is the deposit moat in one number: a high share means cheap, sticky raw material for lending; a low share means the funding reprices with every rate move. Buffett's Wells letter is built on exactly this economics.",
+      note: "",
     };
 
   // Credit discipline through the cycle: net charge-offs against the loan book, the realized
@@ -233,7 +233,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
       formula: `Charge-offs net of recoveries ${$(Math.abs(L.netChargeOffs))} · the loan-base rate is withheld (the loan book is not cleanly tagged in structured data)`,
       tone: "info",
       label: "Dollars only — loan base withheld",
-      note: "Loans actually written off, net of recoveries. The rate against the loan book is the comparable figure, and it is withheld here because the loan base itself is not cleanly tagged — a rate on a guessed denominator would be a wrong number. Read the dollar trend against the bank's own history.",
+      note: "",
     }
     : ncoRate == null && priorNco
     // THE BANK7 SHAPE, retired (2026-07-28). The latest year's charge-offs are not yet tagged but
@@ -247,10 +247,10 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
       formula: `FY${priorNco.fy}, the most recent year reported: charge-offs ${$(priorNco.value.nco)} ÷ loans ${$(priorNco.value.loans)}${worstNco != null ? ` · worst year on record ${pc(worstNco, 2)}` : ""}`,
       tone: "info",
       label: `Last reported FY${priorNco.fy}`,
-      note: "The latest fiscal year's charge-offs are not yet tagged in the structured data, so this reads the most recent year that is — named, never passed off as current. Loans actually written off net of recoveries; the worst year in the record, not the average, is Graham's read, because a loan book's sins are committed in the good years and confessed in the bad ones.",
+      note: "The latest fiscal year's charge-offs are not yet tagged in the structured data, so the most recent tagged year is shown.",
     }
     : ncoRate == null
-    ? none("Net charge-offs", "Not derivable from the filings' structured data — some filers carry recoveries only on segment axes, and a gross figure dressed as net would be a wrong number.", "combined-ratio")
+    ? none("Net charge-offs", "Not derivable from the filings' structured data. Some filers carry recoveries only on segment axes, so a net figure cannot be formed.", "combined-ratio")
     : {
       title: "Net charge-offs",
       concept: "combined-ratio",
@@ -258,7 +258,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
       formula: `Charge-offs net of recoveries ${$(Math.abs(L.netChargeOffs))} ÷ loans ${$(loansAvg)} (avg of year-ends)${worstNco != null ? ` · worst year on record ${pc(worstNco, 2)}` : ""}${allowShare != null ? ` · allowance held at ${pc(allowShare, 2)} of loans` : ""}`,
       tone: ncoRate < 0.003 ? "good" : ncoRate < 0.008 ? "ok" : ncoRate < 0.015 ? "warn" : "bad",
       label: ncoRate < 0.003 ? "Disciplined book" : ncoRate < 0.008 ? "Normal credit cost" : ncoRate < 0.015 ? "Elevated losses" : "Heavy losses",
-      note: "Loans actually written off, net of what was later recovered — the realized truth the provisions were guessing at. Graham's rule applies doubly here: the worst year in the record, not the average, is the read, because a loan book's sins are committed in the good years and confessed in the bad ones.",
+      note: "",
     };
 
   // The 2023 lesson, directly tagged: the gap between what held-to-maturity securities cost and
@@ -339,13 +339,13 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
   let fundingLeg = "";
   if (htmGap != null && htmGap > 0) {
     if (weldTies && !weldTies.withheld && weldTies.check === "pct" && weldTies.computedPct != null) {
-      fundingLeg = ` The funding leg beside it: the filer states about ${weldTies.computedPct}% of deposits uninsured, checked against the deposits line the record carries.`;
+      fundingLeg = ` The filer states about ${weldTies.computedPct}% of deposits uninsured, checked against the deposits line the record carries.`;
     } else if (weldTies && !weldTies.withheld && weldTies.sentence) {
-      fundingLeg = " The funding leg beside it: the filer states its uninsured deposits in its own words, quoted in the owner's read on this page.";
+      fundingLeg = " The filer states its uninsured deposits in its own words, quoted in the owner's read on this page.";
     } else if (weldTies && weldTies.withheld) {
-      fundingLeg = ` The funding leg: the filer states uninsured deposits only on a netted basis the record cannot verify — withheld rather than shown unchecked${nibOfDeposits != null ? `; the record's own franchise leg: noninterest-bearing deposits are ${pc(nibOfDeposits)} of the base` : ""}.`;
+      fundingLeg = ` The filer states uninsured deposits only on a netted basis the record cannot verify, so the figure is withheld${nibOfDeposits != null ? `; noninterest-bearing deposits are ${pc(nibOfDeposits)} of the base` : ""}.`;
     } else if (nibOfDeposits != null) {
-      fundingLeg = ` The record carries no stated uninsured figure for this filer; its franchise leg: noninterest-bearing deposits, ${pc(nibOfDeposits)} of the base.`;
+      fundingLeg = ` The record carries no stated uninsured figure for this filer; noninterest-bearing deposits are ${pc(nibOfDeposits)} of the base.`;
     }
   }
   const poolLeg = htmShare != null && htmShare > 0.15 && poolFact ? ` ${poolFact}` : "";
@@ -358,7 +358,7 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
       formula: `Pre-tax, as filed for FY${company?.fy ?? "—"}: HTM at cost ${$(L.htmAmortizedCost)} − fair value ${$(L.htmFairValue)} = ${$(htmGap)}${htmGap > 0 ? `, against ${basisLabel} ${$(denom)}` : ""}${recordLeg}`,
       tone: htmShare <= 0.05 ? "good" : htmShare <= 0.15 ? "ok" : "warn",
       label: htmShare <= 0.05 ? "Marks are small" : htmShare <= 0.15 ? "Manageable" : htmShare <= 0.3 ? "A real dent if realized" : "Large if ever realized",
-      note: `Bonds held to maturity are carried at cost, so rate rises open a gap that only shows in this disclosure. Stated equity already carries every available-for-sale mark through accumulated other comprehensive income; the held-to-maturity book's gap sits outside equity, which is why it is read here. The figure is pre-tax as the filer states it — the true after-tax dent depends on a deferred-tax position the record does not carry. The gap never hits earnings if the bank can hold on, which is precisely why the reader checks whether it could be forced to sell: the 2023 bank failures were this number meeting deposit flight.${fundingLeg}${poolLeg}`,
+      note: `Stated equity already carries every available-for-sale mark; the held-to-maturity gap sits outside equity. The figure is pre-tax as filed; the after-tax effect depends on a deferred-tax position the record does not carry.${fundingLeg}${poolLeg}`,
     };
 
   return {
@@ -373,7 +373,6 @@ export function buildFinancialScorecard(company, subtype = "bank", { marksSuppre
 // The "is it a good business?" read for the brief: return-on-equity durability across
 // the record, the bank equivalent of the ROIC read, with the verdict left to the filing.
 export function financialQuality(company, subtype = "bank") {
-  const isMReit = subtype === "mortgage-reit";
   const H = (company?.history || []).filter((h) => h?.lines?.netIncome != null && h?.lines?.stockholdersEquity);
   const roeSeries = H.map((h) => h.lines.netIncome / h.lines.stockholdersEquity).filter((v) => Number.isFinite(v));
   if (roeSeries.length < 3) return null;
@@ -383,24 +382,12 @@ export function financialQuality(company, subtype = "bank") {
   const L = company.lines || {};
   const eff = efficiencyRatio(L);
 
-  let s1;
-  if (med >= 0.15) s1 = `Return on equity has run high across the record (median ${pc(med)}, above 12% in ${above} of ${n} years)`;
-  else if (med >= 0.1) s1 = `Return on equity has hovered around the cost of equity (median ${pc(med)}, above 12% in ${above} of ${n} years)`;
-  else s1 = `Return on equity has sat below the cost of equity (median ${pc(med)}, above 12% in only ${above} of ${n} years)`;
-  s1 += ".";
+  const s1 = `Return on equity: median ${pc(med)} across the record, above 12% in ${above} of ${n} years.`;
 
   let s2 = "";
   // Skip the lean/heavy characterization for 20-F/IFRS filers, whose efficiency ratio is not
   // comparable to the US thresholds (see the scorecard note).
-  if (eff != null && company?.market !== "ADR") s2 = ` It runs at a ${pc(eff)} efficiency ratio, ${eff < 0.6 ? "lean" : eff < 0.68 ? "about average" : "on the heavy side"}.`;
+  if (eff != null && company?.market !== "ADR") s2 = ` Efficiency ratio ${pc(eff)} in the latest year.`;
 
-  const s3 = isMReit
-    ? (med >= 0.12
-      ? " A mortgage REIT that earns above its cost of equity through the cycle compounds book value; but it does so on heavy borrowing against a pool of mortgages, so whether the spread compensated for the leverage, or simply rode falling rates, is what the worst years in the record and the 10-K will tell you."
-      : " A mortgage REIT lives on the spread between what its mortgages earn and what its borrowing costs, levered many times over; weigh the worst rate and credit years in the record, not the average, and read the 10-K.")
-    : (med >= 0.12
-      ? " A bank that earns above its cost of equity through the cycle compounds book value; whether this one did it by underwriting discipline or by reaching for risk is what the 10-K, and the worst years in the record, will tell you."
-      : " The cycle and the loan book decide this one; weigh the recession years in the record, not the average, and read the 10-K.");
-
-  return { text: s1 + s2 + s3 };
+  return { text: s1 + s2 };
 }

@@ -9,7 +9,7 @@ const { ticker } = Astro.props;
 ---
 
 <div class="nbStrip" data-ticker={ticker}>
-  <button class="nsToggle" type="button">Your notes on this company — private, we never read them.</button>
+  <button class="nsToggle" type="button">Your notes on this company (private)</button>
   <div class="nsBody" hidden>
     <textarea class="nsEditor" rows="4" maxlength="20000" placeholder="A note is dated when saved; until then it stays as a draft on this device."></textarea>
     <div class="nsRow">
@@ -17,7 +17,7 @@ const { ticker } = Astro.props;
       <span class="nsDraft" hidden>draft kept on this device</span>
     </div>
     <p class="nsMsg" hidden></p>
-    <p class="nsCommit"><a href="/notebook-commitment">The Notebook Commitment</a>: what is stored, and what we will never do.</p>
+    <p class="nsCommit"><a href="/notebook-commitment">The Notebook Commitment</a>: what is stored.</p>
     <ul class="nsList"></ul>
   </div>
 </div>

@@ -42,15 +42,12 @@ const refreshed = fmtAsOf(dataAsOf);
     <p class="principle">{test.principle}</p>
     <p class="test"><span class="testLabel">The test</span>{test.test}</p>
     <p class="practice">
-      Graham's practice: he paid no more than about two-thirds of net current asset value, and he
-      held these in wide diversification, dozens at a time, so that no single liquidation had to go
-      well. Each row shows the as-filed components — current assets, total liabilities, diluted
-      shares, the filing year — so the subtraction can be redone by hand.
+      Graham paid no more than about two-thirds of net current asset value and held dozens of these
+      at a time.
     </p>
     <p class="yourPrice">
-      The price column is yours. Type a price and the row shows it as a percentage of NCAV per
-      share. It is stored only in your browser, per ticker, and it never re-orders or filters the
-      ledger; the list keeps its cushion order no matter what is typed.
+      Type a price to see it as a percentage of NCAV per share. Prices are stored only in this
+      browser.
     </p>
     {refreshed ? <p class="dateline">Latest annual balance sheets · data as of {refreshed}.</p> : null}
   </header>
@@ -110,10 +107,8 @@ const refreshed = fmtAsOf(dataAsOf);
   </div>
 
   <p class="foot">
-    From the company's SEC filings, computed the same way as on its page. NCAV is current assets
-    minus every liability (total assets less equity), from one coherent annual balance sheet.
-    Typed prices live only in this browser's storage and never leave it; ADR rows report in the
-    filing currency shown, so bring the ordinary-share price in that currency.
+    From each company's SEC filings. NCAV is current assets minus every liability (total assets less
+    equity), from one annual balance sheet. ADR rows are in the filing currency shown.
   </p>
 
   <script>

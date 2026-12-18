@@ -20,7 +20,10 @@ const USES = [
   { key: "reinvest", of: (l) => abs(l.capex) },
   { key: "buyback", of: (l) => Math.max(0, abs(l.buybacks) - abs(l.stockBasedComp)) },
   { key: "div", of: (l) => abs(l.dividendsPaid) },
-  { key: "acq", of: (l) => Math.max(0, l.acquisitionSpend) }, // a net-divestiture year (negative) is not acquisition spending — floor at zero, not abs (2026-07-17 sweep #2)
+  // A net-divestiture year (negative) is not acquisition spending: floor at zero, not abs (2026-07-17
+  // sweep #2). A year with no acquisition line is zero too; Math.max(0, undefined) is NaN, which set the
+  // year's base to 1 and drew every bar billions of units tall, outside the frame (fixed 2026-12-18).
+  { key: "acq", of: (l) => Math.max(0, l.acquisitionSpend || 0) },
 ];
 
 const W = 320, H = 120, PADT = 6, PADB = 14, GAP = 3;
@@ -82,8 +85,8 @@ const bars = rows.map((r, i) => {
     </div>
     <p class="note">
       {anyFinanced
-        ? "Each year's outlays against its operating cash: the mix, and how it drifts. The hatched cap is spending beyond that year's operating cash — financed from the balance sheet or borrowing, not operations."
-        : "Each year's operating cash, by what management did with it: the mix, and how it drifts."}
+        ? "Each year's outlays as a share of its operating cash. The hatched cap is spending beyond that year's operating cash, financed from the balance sheet or borrowing."
+        : "Each year's operating cash, by use."}
     </p>
     <svg class="chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Capital allocation mix over the record">
       {anyFinanced ? (

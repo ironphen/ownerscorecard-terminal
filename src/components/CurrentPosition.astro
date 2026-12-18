@@ -72,11 +72,6 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
       <h3 class="secTitle">Current Position</h3>
       <span class="asof">{cp.fresh ? "as of the latest quarter" : "as of fiscal year-end"}{cp.asOf ? `, ${fmtDate(cp.asOf)}` : ""}</span>
     </div>
-    <p class="intro">
-      Can the business pay what it owes this year, off the freshest balance sheet: the quality of the
-      assets, the debt actually coming due, and what a low ratio means here.
-    </p>
-
     <div class="ladders">
       <div class="lad">
         <div class="ladHead"><span>Current assets</span><b>{$(cp.currentAssets)}</b></div>
@@ -92,31 +87,30 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
       <div class="rat">
         <span class="rlab">Current ratio</span>
         <span class="rval">{x1(cp.currentRatio)}</span>
-        <span class="rnote">all current assets ÷ what's due · Graham looked for 2×</span>
+        <span class="rnote">current assets ÷ current liabilities · Graham asked for 2×</span>
       </div>
       <div class="rat">
         <span class="rlab">Quick ratio</span>
         <span class="rval">{x1(cp.quickRatio)}</span>
-        <span class="rnote">{cp.invUntagged ? "inventory untagged this quarter, so withheld rather than shown equal to the current ratio" : "stricter: inventory excluded"}</span>
+        <span class="rnote">{cp.invUntagged ? "inventory untagged this quarter, so withheld rather than shown equal to the current ratio" : "inventory excluded"}</span>
       </div>
       <div class="rat">
         <span class="rlab">Cash ratio</span>
         <span class="rval">{x1(cp.cashRatio)}</span>
-        <span class="rnote">strictest: cash alone against what's due</span>
+        <span class="rnote">cash ÷ current liabilities</span>
       </div>
       <div class="rat">
         <span class="rlab">Working capital</span>
         <span class="rval">{$(cp.workingCapital)}</span>
-        <span class="rnote">the cushion left after near-term bills</span>
+        <span class="rnote">current assets − current liabilities</span>
       </div>
     </div>
 
     {cp.floatKind ? (
       <p class="teach">
-        Its current ratio is below 1, which usually reads as strain; here it is likely structural
-        strength. {cp.floatKind === "cycle"
-          ? "This business collects from customers before it pays suppliers (a negative cash-conversion cycle), so the balance sheet is funded by that float"
-          : "What it owes in the near term is money to suppliers and customers (payables and deferred revenue), not to lenders, so the balance sheet is funded by operating float"}, the way Costco's and Amazon's are. The low ratio can be the edge, not the risk; the cash-conversion cycle and the debt due above say which.
+        The current ratio is below 1. {cp.floatKind === "cycle"
+          ? "The business collects from customers before it pays suppliers: its cash-conversion cycle is negative."
+          : "Most of what it owes in the near term is payables and deferred revenue, owed to suppliers and customers rather than lenders."}
       </p>
     ) : null}
 
@@ -127,21 +121,20 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
           <span class="svval" style={cp.debtDueCovered ? "color:var(--good)" : "color:var(--warn)"}>
             {$(cp.debtDue)} due · {$(cp.cashLike)} cash
           </span>
-          <span class="svnote">{cp.debtDueCovered ? "covered by cash on hand, no refinancing forced" : "cash alone won't cover the maturities; it leans on refinancing or operating cash"}{cp.asOf ? ` · both figures from the ${fmtDate(cp.asOf)} balance sheet` : ""}</span>
+          <span class="svnote">{cp.debtDueCovered ? "covered by cash on hand" : "cash on hand does not cover the maturities"}{cp.asOf ? ` · both figures from the ${fmtDate(cp.asOf)} balance sheet` : ""}</span>
         </div>
       ) : null}
       {cp.runwayYears != null ? (
         <div class="sv">
           <span class="svlab">Cash runway</span>
           <span class="svval" style={cp.runwayYears < 1 ? "color:var(--warn)" : ""}>{cp.runwayYears.toFixed(1)} yrs</span>
-          <span class="svnote">the business is consuming cash; this is how long the cash on hand lasts at that rate</span>
+          <span class="svnote">cash on hand ÷ the trailing twelve months' cash consumed</span>
         </div>
       ) : null}
       {cp.revMomentum ? (
         <div class="sv">
           <span class="svlab">Revenue, latest quarter vs. a year ago</span>
           <span class="svval" style={cp.revMomentum.yoY >= 0 ? "color:var(--good)" : "color:var(--warn)"}>{cp.revMomentum.yoY >= 0 ? "+" : ""}{pc(cp.revMomentum.yoY, 1)}</span>
-          <span class="svnote">the freshest read on whether the business is still growing</span>
         </div>
       ) : null}
     </div>
@@ -160,10 +153,10 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
     <div class="deeper">
       <span class="deyebrow">Deeper floors</span>
       <div class="dgrid">
-        {cp.tangibleBook != null ? <div class="d"><span>Tangible book value</span><b>{$(cp.tangibleBook)}</b><i>equity stripped of goodwill & intangibles</i></div> : null}
+        {cp.tangibleBook != null ? <div class="d"><span>Tangible book value</span><b>{$(cp.tangibleBook)}</b><i>equity less goodwill and intangibles</i></div> : null}
         {cp.ncav != null ? <div class="d"><span>Net current asset value</span><b>{$(cp.ncav)}</b><i>Graham's net-net: current assets less all liabilities</i></div> : null}
         {cp.debtPlusLeases != null && cp.debtPlusLeases > 0 ? <div class="d"><span>Debt incl. operating leases</span><b>{$(cp.debtPlusLeases)}</b><i>{cp.leases ? `${$(cp.leases)} of it operating leases` : "no operating-lease liability tagged this quarter, so debt alone"}{leaseSectionShown && totalFixed != null ? `; with finance leases, “total fixed claims” below reaches ${$(totalFixed)} (annual-report basis)` : ""}</i></div> : null}
-        {cp.deferredRevenue != null && cp.deferredRevenue > 0 ? <div class="d"><span>Deferred revenue</span><b>{$(cp.deferredRevenue)}</b><i>customer cash collected before delivery; operating float</i></div> : null}
+        {cp.deferredRevenue != null && cp.deferredRevenue > 0 ? <div class="d"><span>Deferred revenue</span><b>{$(cp.deferredRevenue)}</b><i>customer cash collected before delivery</i></div> : null}
       </div>
     </div>
 

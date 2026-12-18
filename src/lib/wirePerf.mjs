@@ -22,4 +22,4 @@ export const perfLine = (p) => (p ? perfPhrase({ revYoy: p.rev?.yoy ?? null, oiY
 // The attribution line under a performance read — the company's numbers, and its words when a verbatim
 // MD&A sentence passed the gates. Kept identical everywhere so nothing reads as an OwnerScorecard verdict.
 export const perfNote = (hasDriver) =>
-  hasDriver ? "figures computed from the filing's XBRL; the words are the company's" : "figures computed from the filing's XBRL";
+  hasDriver ? "figures from the filing's XBRL; the quote is the company's" : "figures from the filing's XBRL";

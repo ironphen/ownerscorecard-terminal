@@ -168,7 +168,8 @@ const qVitals = latestQ
       {
         label: "Revenue",
         display: $(latestQ.revenue),
-        sub: yearAgoQ ? { growth: (latestQ.revenue - yearAgoQ.revenue) / yearAgoQ.revenue } : null,
+        // No growth rate on a zero or missing year-ago quarter: 0 ÷ 0 printed "NaN%".
+        sub: yearAgoQ && yearAgoQ.revenue > 0 && latestQ.revenue != null ? { growth: (latestQ.revenue - yearAgoQ.revenue) / yearAgoQ.revenue } : null,
       },
       {
         label: "Operating margin",

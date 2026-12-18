@@ -36,9 +36,9 @@ const mdnaUrl = D?.sourceUrl || null;
       {mdnaUrl ? <a class="src" href={mdnaUrl} target="_blank" rel="noopener">the filing →</a> : null}
     </div>
     <p class="lede">
-      Verbatim from the 10-K's management discussion. Each sentence is shown only because its
+      Verbatim from the 10-K's management discussion. Each sentence is shown only where its
       subject, direction{rows.some((r) => r.check !== "direction") ? ", and stated figures" : ""} check
-      out against the filed numbers on this page. The words are the company's; the arithmetic is the record's.
+      out against the filed numbers on this page.
     </p>
     <ul class="list">
       {rows.map((r) => (

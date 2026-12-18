@@ -20,14 +20,8 @@ const refreshed = fmtAsOf(dataAsOf);
   <header class="hero">
     <h1>The flag registers</h1>
     <p class="lede">
-      Five named ways to die. Each register lists the companies where one specific disqualifying
-      fact fired, with the figure that fired it.
-    </p>
-    <p class="sub">
-      These are the cheap checks that end most inquiries in seconds. A register is a list of a
-      single kind of fact, ordered by that fact's own size; no score is formed across registers,
-      and nothing here is a verdict on a business — the figure is stated and the reader draws the
-      conclusion, on the company page if the inquiry survives.
+      Each register lists the companies where one disqualifying fact fired, with the figure that
+      fired it.
     </p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
   </header>
@@ -47,14 +41,10 @@ const refreshed = fmtAsOf(dataAsOf);
   </ul>
 
   <p class="sixth">
-    A sixth basket is the publication's own: <a href="/withheld">the records it could not read
-    reliably from the filings</a>, each with its reason. A limitation of ours, not a flag.
+    Records that could not be read reliably are listed separately: <a href="/withheld">withheld reads</a>.
   </p>
 
-  <p class="foot">
-    Every figure comes from the company's SEC filings and its MD&amp;A, computed the same way as on
-    its page, so a register and the page it links to can never disagree.
-  </p>
+  <p class="foot">Figures come from each company's SEC filings and MD&amp;A.</p>
 
   <style>
     .hero h1 { margin: 0 0 8px; color: var(--warn); }

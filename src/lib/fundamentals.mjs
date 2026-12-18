@@ -129,38 +129,38 @@ export const GRAHAM_REFERENCE = 5;
 export function coverageVerdict(result) {
   if (!result) return { tone: "none", label: "Not enough data", note: "Operating income wasn't found in the filing data." };
   if (result.notMeaningful)
-    return { tone: "none", label: "Not the right lens here", note: "This business earns through equity-method affiliates, so interest coverage on its operating line isn't meaningful. Read its solvency on net debt against equity instead." };
+    return { tone: "none", label: "Not the right lens here", note: "The business earns mainly through equity-method affiliates, so coverage on its operating line is not shown." };
   if (result.untagged)
-    return { tone: "none", label: "Interest expense not tagged in the data", note: "No usable interest-expense line was tagged in the filing data, but the balance sheet carries real net debt — so the interest burden here is unknown, not absent. Read the debt on the net-debt check below." };
+    return { tone: "none", label: "Interest expense not tagged in the data", note: "No usable interest-expense line is tagged in the filing data, though the balance sheet carries net debt: the interest burden is unknown, not absent. The net-debt line below carries the debt." };
   if (result.noBurden)
     return {
       tone: "good",
       label: "No meaningful interest burden",
-      note: "Little or no interest expense reported, the business isn't leaning on lenders to operate.",
+      note: "",
     };
   const r = result.ratio;
   if (r < 1)
     return {
       tone: "bad",
       label: "Does not cover its interest",
-      note: "A full year of operating profit didn't cover the interest bill. This is the zombie zone: the business depends on refinancing, asset sales, or forbearance to service its debt.",
+      note: "",
     };
   if (r < 2)
     return {
       tone: "warn",
       label: "Thin",
-      note: "Operating profit covers interest, but with little room. A bad year, a refinancing at higher rates, or a revenue wobble closes the gap fast.",
+      note: "",
     };
   if (r < GRAHAM_REFERENCE)
     return {
       tone: "ok",
       label: "Adequate",
-      note: "Comfortable in a normal year, but below the margin of safety Graham looked for. Worth checking how stable the coverage has been across a full cycle.",
+      note: "",
     };
   return {
     tone: "good",
     label: "Comfortable",
-    note: "Operating profit covers interest with the kind of margin Graham wanted for a defensive holding. Necessary, not sufficient, it says solvent, not cheap.",
+    note: "",
   };
 }
 
@@ -191,9 +191,7 @@ export function earningsQuality(c) {
       formula: `Net income ${$(ni)} · cash from operations ${$(cfo)}`,
       tone: cfo > 0 ? "warn" : "bad",
       label: cfo > 0 ? "Loss, but cash-generative" : "Loss, and burning cash",
-      note:
-        "The company reported a net loss, so a conversion ratio isn't meaningful. What matters then is whether operations still threw off cash, here, " +
-        (cfo > 0 ? "they did." : "they did not."),
+      note: "A net loss, so no conversion ratio is computed; the figure shown is operating cash.",
     };
   }
   const ratio = cfo / ni;
@@ -204,7 +202,7 @@ export function earningsQuality(c) {
     formula: `Cash from ops ${$(cfo)} ÷ net income ${$(ni)}`,
     tone,
     label,
-    note: "How much of reported profit showed up as operating cash. Above 1× is reassuring; well below suggests earnings lean on accruals. One year is noisy, growth and working-capital swings distort it, and this is operating cash, not free cash. Watch the multi-year trend.",
+    note: "",
   };
 }
 
@@ -229,9 +227,9 @@ export function earningsQualityReconciliation(qualityTone, lang, forensic = null
   if (!lang) return null;
   // The gravest admissions first: they undermine the numbers themselves, whatever the ratio says.
   if (lang.materialWeakness)
-    return { tone: "bad", text: "The filing discloses a material weakness in its financial controls — the reported numbers here, and the record built on them, are only as reliable as the controls that produced them." };
+    return { tone: "bad", text: "The filing discloses a material weakness in its financial controls." };
   if (lang.restatement)
-    return { tone: "warn", text: "The filing discloses a restatement of previously reported figures — some numbers in the record have moved since they were first filed; read what changed, and why, before trusting the trend." };
+    return { tone: "warn", text: "The filing discloses a restatement of previously reported figures." };
   const clauses = [], tones = [];
   // The forensic screen (Munger's no-flim-flam, read through the cycle, never a verdict): when reported
   // earnings have run materially ahead of the operating cash they generated over the record — or a
@@ -242,8 +240,8 @@ export function earningsQualityReconciliation(qualityTone, lang, forensic = null
     const aheadOfCash = forensic.accrualTC != null && forensic.accrualTC > 0.05;
     const corroborated = forensic.mElevated && forensic.accrualTC != null && forensic.accrualTC > 0.02;
     if (aheadOfCash || corroborated) {
-      const screen = forensic.mElevated ? (aheadOfCash ? ", and a manipulation screen of eight balance-sheet ratios trips here too" : ", and a manipulation screen of eight balance-sheet ratios trips on it") : "";
-      clauses.push(`Read against the cash, reported earnings have run ahead of the operating cash the business generated over the record${aheadOfCash ? ` — about ${(forensic.accrualTC * 100).toFixed(0)}% of assets a year, among the widest gaps in the catalogue` : ""}${screen}. For an inventory- or content-heavy grower that can be cash tied up in real assets as it expands; elsewhere it can mean the earnings lean on accounting estimates — the cash-flow statement against the income statement is where to tell which.`);
+      const screen = forensic.mElevated ? ", and a manipulation screen of eight balance-sheet ratios (the Beneish M-score) is above its threshold" : "";
+      clauses.push(`Over the record, reported earnings have run ahead of the operating cash the business generated${aheadOfCash ? `, by about ${(forensic.accrualTC * 100).toFixed(0)}% of assets a year at the median` : ""}${screen}.`);
       tones.push(corroborated ? "warn" : "info");
     }
   }
@@ -251,10 +249,10 @@ export function earningsQualityReconciliation(qualityTone, lang, forensic = null
   const heavyAdjusted = lang.adjusted != null && lang.adjusted >= ADJUSTED_HEAVY;
   if (heavyAdjusted) {
     if (qualityTone === "warn" || qualityTone === "bad") {
-      clauses.push("And the filing leans heavily on adjusted, non-GAAP earnings — steering you off the GAAP figure just where the cash is not backing it. Read the reconciliation in the notes before taking the adjusted number.");
+      clauses.push(`The filing uses adjusted, non-GAAP terms ${lang.adjusted.toFixed(1)} times per 1,000 words of MD&A, in the top tenth of the catalog, and operating cash is not backing the GAAP profit.`);
       tones.push("warn");
     } else if (qualityTone === "good") {
-      clauses.push("The filing leans on adjusted, non-GAAP earnings, but the GAAP profit is itself cash-backed — the adjustments are not papering over a cash shortfall here.");
+      clauses.push(`The filing uses adjusted, non-GAAP terms ${lang.adjusted.toFixed(1)} times per 1,000 words of MD&A, in the top tenth of the catalog; the GAAP profit is cash-backed.`);
       tones.push("ok");
     }
   }
@@ -321,14 +319,14 @@ export function leverage(c) {
   // under-capture case, and showing nothing there reads as "no debt" just as wrongly as a low
   // ratio would. Name it instead.
   if (!debtReliable(c?.lines || {}))
-    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "This company's interest bill implies far more debt than its filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so years of operating profit to repay it cannot be read honestly here, and a low figure would be a fiction. Judge it on the record and owner earnings instead." };
+    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so this figure is withheld." };
   if (debt == null || oi == null) return null;
   if (!oiReliable(c))
-    return { value: "—", formula: "", tone: "none", label: "Read on equity, not operating income", note: "Years of operating profit to repay debt is not the right leverage read for a holding or trading company, whose earnings flow through affiliates rather than an operating line. Look at net debt and the return on equity instead." };
+    return { value: "—", formula: "", tone: "none", label: "Read on equity, not operating income", note: "Earnings flow mainly through equity-method affiliates rather than an operating line, so debt is not measured against operating income here." };
   if (debt === 0)
-    return { value: "0×", formula: "No interest-bearing debt reported", tone: "good", label: "Debt-free", note: "The business doesn't depend on lenders, the strongest position to negotiate, wait, or weather a bad year from." };
+    return { value: "0×", formula: "No interest-bearing debt reported", tone: "good", label: "Debt-free", note: "" };
   if (oi <= 0)
-    return { value: "—", formula: `Total debt ${$(debt)} · operating income ${$(oi)}`, tone: "bad", label: "Debt against an operating loss", note: "There's debt but no operating profit to measure it against, understand that combination before anything else about the company." };
+    return { value: "—", formula: `Total debt ${$(debt)} · operating income ${$(oi)}`, tone: "bad", label: "Debt against an operating loss", note: "" };
   const years = debt / oi;
   const tone = years < 2 ? "good" : years < 4 ? "ok" : years < 6 ? "warn" : "bad";
   const label = years < 2 ? "Conservative" : years < 4 ? "Moderate" : years < 6 ? "Heavy" : "High";
@@ -337,7 +335,7 @@ export function leverage(c) {
     formula: `Total debt ${$(debt)} ÷ operating income ${$(oi)}`,
     tone,
     label,
-    note: "Years of operating profit it would take to repay all debt. A first read, not a credit rating: it's gross debt (not netted against cash) over EBIT (not EBITDA), and a cyclical year distorts it.",
+    note: "",
   };
 }
 
@@ -373,7 +371,7 @@ export function cashPosition(c) {
   const cash = L.cashAndEquivalents, debt = L.totalDebt;
   if (cash == null && debt == null) return null;
   if (!debtReliable(L))
-    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "This company pays far more interest than its tagged debt implies (the rest sits under segment dimensions the data source strips), so its net cash or net debt cannot be read honestly: the gap is unknown, not zero, and 'net cash' here would be exactly the fiction the figure is meant to prevent. Judge it on the record and owner earnings instead." };
+    return { value: "—", formula: "", tone: "none", label: "Debt under-captured — leverage unknown, not low", note: "The company pays far more interest than its tagged debt implies (the rest sits under segment dimensions the data source strips), so net cash or net debt is withheld: the gap is unknown, not zero." };
   const st = L.shortTermInvestments || 0;
   const lt = L.longTermMarketable || 0;
   const liquid = (cash || 0) + st;
@@ -407,13 +405,12 @@ export function cashPosition(c) {
   const grossYears = oi && oi > 0 && gross > 0 ? gross / oi : null;
   const grossDiffers = years != null && grossYears != null && grossYears.toFixed(1) !== years.toFixed(1);
   let note = netCash
-    ? `Cash and short-term investments exceed every dollar of debt by ${$(-net)}, on net the company owes nothing, and can act from strength when others can't.`
-    : `Netting ${$(liquid)} of cash and short-term investments against ${$(gross)} of debt leaves ${$(net)} owed${years != null ? `, about ${years.toFixed(1)}× a year's operating profit${grossDiffers ? ` (${grossYears.toFixed(1)}× on the gross debt, before the cash)` : ""}` : opLoss ? `, with no operating profit this year to measure it against — understand that combination before anything else about the company` : ""}.`;
+    ? ""
+    : `Netting ${$(liquid)} of cash and short-term investments against ${$(gross)} of debt leaves ${$(net)} owed${years != null ? `, about ${years.toFixed(1)}× a year's operating profit${grossDiffers ? ` (${grossYears.toFixed(1)}× on the gross debt, before the cash)` : ""}` : opLoss ? `, with no operating profit this year to measure it against` : ""}.`;
   if (lt) {
     const full = net - lt;
-    note += ` It also holds ${$(lt)} in longer-dated marketable securities; counting those, it sits at ${full < 0 ? `net cash of ${$(-full)}` : `${$(full)} of net debt`}.`;
+    note += `${note ? " It also holds" : "Beyond the cash counted here it holds"} ${$(lt)} in longer-dated marketable securities; counting those, it sits at ${full < 0 ? `net cash of ${$(-full)}` : `${$(full)} of net debt`}.`;
   }
-  note += " Net debt is the leverage figure that matters: the cash is already set against the debt. Strategic or illiquid investments aren't counted here.";
   return { value, formula, tone, label, note, years };
 }
 
@@ -436,7 +433,7 @@ export function capexVsDepreciation(c) {
     formula: `Capex ${$(capex)} ÷ ${basis} ${$(dep)}`,
     tone: "info",
     label,
-    note: "Descriptive, not a grade. Above ~1× means investing faster than assets wear out (growth, or, sustained for years, today's earnings carrying less depreciation than tomorrow's will). Below means spending less than it's wearing out (efficiency, or a melting asset base). The ratio won't tell you which; the filings will.",
+    note: "",
   };
 }
 
@@ -447,17 +444,17 @@ export function roic(c) {
   if (financialKind(c))
     return {
       value: "—", formula: "", tone: "none", label: "Not the right lens here",
-      note: "A bank, insurer or property trust is not read on return on invested capital — for these, capital is the raw material, not a means to an operating end. Read it on return on equity (and the combined ratio, or funds from operations) instead.",
+      note: "Return on invested capital is not computed for a bank, insurer or property trust; return on equity is shown instead.",
     };
   if (!debtReliable(L))
     return {
       value: "—", formula: "", tone: "none", label: "Debt under-captured",
-      note: "This company's interest bill implies far more debt than its filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so invested capital, and the return on it, cannot be read honestly. Judge this one on Owner Earnings and the record instead.",
+      note: "The interest bill implies far more debt than the filings tag at the consolidated level (the rest sits under segment dimensions the data source strips), so invested capital and the return on it are withheld.",
     };
   if (!oiReliable(c))
     return {
       value: "—", formula: "", tone: "none", label: "Operating income not meaningful here",
-      note: "This business earns mostly through equity-method affiliates, so its operating line understates its earning power and a ROIC built on it would mislead. Read it on return on equity and the record instead.",
+      note: "The business earns mostly through equity-method affiliates, so its operating line understates its earnings and no return on invested capital is computed from it.",
     };
   const oi = L.operatingIncome, eq = L.stockholdersEquity, debt = L.totalDebt;
   if (oi == null || eq == null || debt == null) return null;
@@ -468,7 +465,7 @@ export function roic(c) {
       formula: `Invested capital ${$(invested)} = debt ${$(debt)} + equity ${$(eq)} − cash`,
       tone: "none",
       label: "Not meaningful here",
-      note: "Invested capital is near zero or negative, usually years of buybacks pulling equity down. ROIC explodes or flips sign and stops meaning anything. Judge this one on Owner Earnings instead.",
+      note: "Invested capital is zero or negative, so no return on it is computed.",
     };
   // Effective tax rate from the filing (pretax ≈ net income + tax); fallback 21%.
   let t = 0.21;
@@ -496,9 +493,7 @@ export function roic(c) {
       : `NOPAT ${$(nopat)} ÷ invested capital ${$(invested)} (debt + equity − cash)`,
     tone,
     label,
-    note: "The rate the business earns on the money tied up in it, Buffett's north star, because over time a stock tracks the ROIC beneath it. Above ~15% sustained hints at a moat; a return below the cost of capital (~8%) erodes value as a business grows rather than building it — the test Buffett weighs most."
-      + (tc && r != null ? ` The headline is the median of the last ${tc.n} years (it ran ${pct(r)} most recently), so one peak or trough year doesn't set the verdict.` : tc ? ` The headline is the median of the last ${tc.n} years, so one peak or trough year doesn't set the verdict.` : "")
-      + " Asset-light businesses (R&D expensed, little capital) read artificially high, pair this with Owner Earnings.",
+    note: "",
   };
 }
 
@@ -557,9 +552,12 @@ export function ownerCash(c) {
     tone,
     label: base + suffix,
     note:
-      `What an owner could take out without starving the business: operating cash less the maintenance capital it must spend to hold its position — Buffett's owner earnings.${margin != null ? ` That's ${pct(margin)} of revenue this year${tc ? `, a ${pct(tc.median)} median across ${tc.n} years` : ""}.` : ""}` +
-      (growthGap ? ` It chose to put ${$(Math.abs(capex) - maint)} more into growth, so free cash flow this year was ${$(fcf)} — the gap is investment, not weakness.` : "") +
-      `${oeSbc != null ? ` Treating stock comp as the real expense it is (less ${$(sbc)} of SBC) leaves ${$(oeSbc)}.` : ""}`,
+      [
+        // The headline is the through-cycle median unless the record turned; then it is this year's margin already.
+        margin != null && tc && !fullTurn && !softTurn ? `${pct(margin)} of revenue this year.` : "",
+        growthGap ? `Capital spending beyond maintenance was ${$(Math.abs(capex) - maint)}, leaving free cash flow of ${$(fcf)}.` : "",
+        oeSbc != null && sbc > 0 ? `After ${$(sbc)} of stock-based compensation, owner earnings were ${$(oeSbc)}.` : "",
+      ].filter(Boolean).join(" "),
   };
 }
 
@@ -781,22 +779,20 @@ export function capitalAllocation(c) {
   const cfo = L.cashFromOps, capex = L.capex, div = L.dividendsPaid, bb = L.buybacks;
   if (cfo == null || capex == null || (div == null && bb == null)) return null;
   const oc = ownerEarningsAbs(L, c);
-  if (oc == null || oc <= 0)
-    return { value: "—", formula: "", tone: "warn", label: "No surplus to allocate", note: "The business didn't generate positive Owner Earnings this year, so any distributions came from the balance sheet or borrowing, not from operations." };
   const dividends = Math.abs(div || 0), buybacks = Math.abs(bb || 0), sbc = L.stockBasedComp;
   const returned = dividends + buybacks;
+  if (oc == null || oc <= 0)
+    return { value: "—", formula: "", tone: "warn", label: "No surplus to allocate", note: oc != null ? `Owner earnings were ${$(oc)} this year${returned > 0 ? `; dividends and buybacks came to ${$(returned)}` : ""}.` : "" };
   const payout = returned / oc;
   const label = payout > 1 ? "Returned more than it generated" : payout >= 0.9 ? "Returns most of it" : payout >= 0.4 ? "Returns about half" : "Reinvests most of it";
-  let note = payout > 1
-    ? `The company returned more than it generated: against ${$(oc)} of Owner Earnings, ${$(returned)} (${(payout * 100).toFixed(0)}%) went back to shareholders, ${$(dividends)} dividends, ${$(buybacks)} buybacks — the excess came from the balance sheet or borrowing, not the year's operations.`
-    : `Of ${$(oc)} Owner Earnings, ${$(returned)} (${(payout * 100).toFixed(0)}%) went back to shareholders, ${$(dividends)} dividends, ${$(buybacks)} buybacks.`;
+  let note = dividends > 0 && buybacks > 0 ? `${$(dividends)} in dividends and ${$(buybacks)} in buybacks.`
+    : dividends > 0 ? `${$(dividends)} in dividends; no buybacks.`
+    : buybacks > 0 ? `No dividends; ${$(buybacks)} in buybacks.`
+    : "No dividends or buybacks.";
   if (buybacks > 0 && sbc != null)
     note += buybacks - sbc <= 0
-      ? ` But the buybacks barely exceed stock issued to employees (${$(sbc)} SBC), net of dilution, little was truly returned.`
-      : ` Net of ${$(sbc)} stock comp, the real buyback was about ${$(buybacks - sbc)}.`;
-  note += payout > 1
-    ? " Sustained, that pattern draws down cash or adds debt; the net-debt line above shows where it stands."
-    : " Returning most of it is the mark of a mature business with little left to reinvest at a high return; reinvesting most could mean a long runway, or empire-building. The split doesn't say which; the return earned on it (see ROIC) does.";
+      ? ` The buybacks did not exceed the ${$(sbc)} of stock-based compensation.`
+      : ` Net of ${$(sbc)} of stock-based compensation, the buybacks were ${$(buybacks - sbc)}.`;
   // THE WINDOW, NAMED (UX survey M-D): this card reads one fiscal year while the capital-
   // allocation section under it reads the whole record — Coca-Cola met 150% here and 112% there
   // with neither naming its span, and the reader was left to reconcile two figures alone. The
@@ -806,7 +802,7 @@ export function capitalAllocation(c) {
   let spanRatio = null, spanYears = null;
   try { const capH = capitalHistory(c); if (capH?.returnedOfOE != null) { spanRatio = capH.returnedOfOE; spanYears = capH.span; } } catch {}
   if (spanRatio != null && Math.round(spanRatio * 100) !== Math.round(payout * 100))
-    note += ` This year's proportion is ${(payout * 100).toFixed(0)}%; across the record (${spanYears}) it is ${(spanRatio * 100).toFixed(0)}%, the capital-allocation section below.`;
+    note += ` Across the record (${spanYears}) the proportion is ${(spanRatio * 100).toFixed(0)}%.`;
   return { value: `${(payout * 100).toFixed(0)}%`, formula: `Dividends + buybacks ${$(returned)} ÷ Owner Earnings ${$(oc)} — this fiscal year`, tone: "info", label, note };
 }
 
@@ -845,12 +841,7 @@ export function cashConversionCycle(c) {
     formula: `DSO ${Math.round(dso)} + DIO ${Math.round(dio)} − DPO ${Math.round(dpo)} days`,
     tone,
     label,
-    note:
-      "Days cash is tied up between paying suppliers and collecting from customers." +
-      (ccc < 0
-        ? " A negative cycle is a quiet moat: suppliers and customers fund the operation (Buffett's “float”), the company grows on other people's money."
-        : " Lower is better; a long cycle means growth itself eats cash.") +
-      (!hasInv ? " (Little or no inventory, a services / asset-light model, so the inventory leg is ~0.)" : ""),
+    note: !hasInv ? "Little or no inventory is reported, so the inventory leg is ~0." : "",
   };
 }
 
@@ -1267,7 +1258,7 @@ export function buildScorecard(company) {
   const wrap = (title, concept, result) =>
     result
       ? { title, concept, ...result }
-      : { title, concept, value: "—", formula: "", tone: "none", label: "Not enough data", note: "The filing data didn't include the inputs for this check." };
+      : { title, concept, value: "—", formula: "", tone: "none", label: "Not enough data", note: "" };
 
   // Capex is always shown: the AI build-out is turning historically asset-light names (cloud,
   // search, social) into heavy spenders, and that shift is exactly what an owner must see.

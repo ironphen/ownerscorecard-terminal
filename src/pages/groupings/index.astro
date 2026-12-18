@@ -34,19 +34,9 @@ const alphabetical = [...ALL_INDUSTRIES].sort((a, b) => a.noun.localeCompare(b.n
 >
   <header class="hero">
     <h1>The groupings</h1>
-    <p class="lede">
-      The catalog arranged by what the businesses do. Start with a sector and read all of it in one
-      table, then narrow to an industry when you want the lines that kind of business is really read
-      on.
-    </p>
     <p class="sub">
-      A sector table shows the columns every member of the sector can answer, so companies that earn
-      in different ways can still be read down the same column. An industry table shows more: what is
-      contracted for next year in software, inventory days in semiconductors, deposits and the
-      noninterest-bearing share in banks. Narrowing changes the instrument rather than filtering the
-      list. {TOTAL_COMPANIES.toLocaleString()} records across the US, ADR and Japanese pools, in
-      {" "}{industryCount} industries under 11 sectors. Which businesses a reader understands is the
-      reader&rsquo;s own question, and the one thing this page does not answer.
+      {TOTAL_COMPANIES.toLocaleString()} records across the US, ADR and Japanese pools, in
+      {" "}{industryCount} industries under 11 sectors.
     </p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
   </header>
@@ -73,14 +63,9 @@ const alphabetical = [...ALL_INDUSTRIES].sort((a, b) => a.noun.localeCompare(b.n
       ))}
     </tbody>
   </table>
-  <p class="tnote">
-    Order is the taxonomy&rsquo;s own, a reading order and never a ranking. The counts are records the
-    library holds, not a claim about how large a sector is.
-  </p>
 
   <section class="alpha">
     <h2>Every industry table</h2>
-    <p class="alphaNote">All {industryCount}, alphabetically, for when you already know the name.</p>
     <ul class="alphaList">
       {alphabetical.map((ind) => (
         <li><a href={`/groupings/${ind.slug}`}>{ind.noun}</a></li>
@@ -88,10 +73,7 @@ const alphabetical = [...ALL_INDUSTRIES].sort((a, b) => a.noun.localeCompare(b.n
     </ul>
   </section>
 
-  <p class="foot">
-    Every figure on these tables is recomputed from the company&rsquo;s own SEC or EDINET filings, the
-    same way as on its page. The columns name facts, weigh nothing, and form no rank.
-  </p>
+  <p class="foot">Figures are computed from each company&rsquo;s own SEC or EDINET filings.</p>
 
   <script is:inline>
     // The sector table sorts, the same act on the same terms as every other table here: plain DOM

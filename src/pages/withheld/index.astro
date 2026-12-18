@@ -44,19 +44,9 @@ const refreshed = fmtAsOf(dataAsOf);
   <header class="hero">
     <h1>Withheld reads</h1>
     <p class="lede">
-      The records this publication could not read reliably from the filings, each with the
-      specific reason. The limitation stated on every row is ours — a fact about our reading,
-      not about any business.
+      Records that could not be read reliably from the filings, each with the specific reason. These
+      companies keep their pages and are left out of the test lists.
     </p>
-    <p class="sub">
-      A record lands here when a read the site runs everywhere else could not be run honestly:
-      too few readable years, a balance sheet whose lines contradict one another, an ADR whose
-      dollars-per-ADS bridge is missing a verified term. Rather than guess, the reads were
-      withheld and the reason is published. These companies keep their pages and their place in
-      the catalog; they are absent from the test lists, never shown there as failing. What any
-      business is, and what it is worth, remains your judgment alone.
-    </p>
-    <p class="order">Alphabetical, because the absence of a read has no magnitude to sort.</p>
     {refreshed ? <p class="dateline">From the latest filings · data as of {refreshed}.</p> : null}
   </header>
 
@@ -74,11 +64,6 @@ const refreshed = fmtAsOf(dataAsOf);
     ))}
   </ul>
 
-  <p class="foot">
-    Each reason is the same guard the company page and the test lists already apply; this page
-    collects what those guards withheld, so the unreadable is labeled rather than hidden. When a
-    later filing makes a record readable, the row leaves this list on the next data refresh.
-  </p>
 
   <style>
     .hero h1 { margin: 0 0 8px; }

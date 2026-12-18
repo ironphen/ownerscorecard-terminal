@@ -185,11 +185,6 @@ const runnable = (ownerEarnings != null && ownerEarnings > 0) || defaultMaint ||
 const isBank = fk === "bank" || fk === "insurer";
 const isMReit = financialSubtype(co) === "mortgage-reit";
 const finKind = isInsurer ? "insurer" : isMReit ? "mortgage REIT" : "bank";
-const bankRisk = isInsurer
-  ? "an underwriting cycle, a reserve shortfall or a bad year on the float"
-  : isMReit
-  ? "a rate shock, a spread that compresses or a credit cycle"
-  : "a credit cycle, a rate shock or a bad acquisition";
 const tEq = tangibleEquity(L);
 const tbvps = tEq != null && shares ? tEq / shares : null;
 const bvpsB = L.stockholdersEquity != null && shares ? L.stockholdersEquity / shares : null;
@@ -447,7 +442,6 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
   {offModel ? (
     reitRunnable ? (
       <div id="valBoxReit" data-ffops={ffops} data-dps={dpsReit ?? ""} data-name={name} data-ticker={co.ticker} data-sym={sym}>
-        <p class="intro">A REIT is priced on a multiple of its <b>funds from operations</b> (FFO), the cash it earns once the depreciation on its buildings is added back. Type today&rsquo;s price; we show the multiple you would pay and the income and growth it implies.</p>
         <div class="priceRow">
           <label for="pxr">Today&rsquo;s price</label>
           <span class="dollar">{sym}</span>
@@ -470,11 +464,10 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <div class="cmp"><span class="cl">Dividend yield</span><span class="cv" id="dyR">—</span></div>
         </div>
         <NotebookCapture ticker={co.ticker} mode="reit" bondDefault={bondDefault} bondName={bondName} bondAsOf={bondAsOf} fy={co.fy} periodEnd={co.periodEnd} form={co.form} />
-        <p class="foot">FFO about ${ffops.toFixed(2)} per share on {(shares / 1e6).toFixed(0)}M shares. The dials set the multiple they justify; your price sets the multiple you are paying. FFO here adds back depreciation and removes property-sale gains, the NAREIT method; it does not net out maintenance capex (AFFO), occupancy or lease terms, which the 10-K does.</p>
+        <p class="foot">FFO about ${ffops.toFixed(2)} per share on {(shares / 1e6).toFixed(0)}M shares. FFO here adds back depreciation and removes property-sale gains (the NAREIT method); maintenance capex is not deducted.</p>
       </div>
     ) : bankRunnable ? (
       <div id="valBoxBank" data-tbvps={tbvps} data-bvps={bvpsB} data-rotce={rotceMed} data-eps={epsB ?? ""} data-name={name} data-ticker={co.ticker} data-cycle={isInsurer ? "underwriting cycle" : isMReit ? "rate and spread cycle" : "credit cycle"} data-sym={sym}>
-        <p class="intro">{isInsurer ? "An" : "A"} {finKind} is worth a multiple of its <b>tangible book value</b>, and the multiple it deserves is set by the return it earns on that book. Type today&rsquo;s price; we show what you would be paying against what {name}&rsquo;s record justifies.</p>
         <div class="priceRow">
           <label for="pxb">Today&rsquo;s price</label>
           <span class="dollar">{sym}</span>
@@ -486,7 +479,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <label>Cost of equity <output id="coeOut">10%</output><input id="coeB" type="range" min="8" max="14" step="0.5" value="10" /></label>
           <label>Long-term growth <output id="gOutB">3%</output><input id="gB" type="range" min="0" max="6" step="0.5" value="3" /></label>
           <DeliveredGrowth cagr={tbvGrowthRaw} series={tbvWin} label="Tangible book / share, delivered" range={tbvRange} />
-          <p class="dialsNote">The justified multiple is (return on tangible equity − growth) ÷ (cost of equity − growth). {isInsurer ? "An" : "A"} {finKind} earning exactly its cost of equity is worth about one times tangible book; the premium above that prices each point of durable excess return. A higher cost of equity lowers the justified multiple for {isInsurer ? "an" : "a"} {finKind}.</p>
+          <p class="dialsNote">The justified multiple is (return on tangible equity − growth) ÷ (cost of equity − growth).</p>
         </div>
         <p class="lede" id="ledeB">Enter a price above to run it.</p>
         <div class="compare">
@@ -499,12 +492,12 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <div class="cmp"><span class="cl">P/E ({epsBSpan ? `${niB3.length}-yr avg ${epsBSpan}` : "earnings"})</span><span class="cv" id="peBank">—</span></div>
           <div class="cmp"><span class="cl">Graham’s price gate</span><span class="cv" id="ggateBank">—</span></div>
         </div>
-        <p class="gatenote">Graham applied the same standards to financial enterprises (Intelligent Investor ch.14): the 15× multiple cap on averaged earnings, and P/E times price-to-book at most 22.5. The gate marks the bargain-hunter&rsquo;s floor, not a verdict.</p>
+        <p class="gatenote">Graham&rsquo;s gate (<em>The Intelligent Investor</em>, ch. 14): at most 15× averaged earnings, and P/E times price-to-book at most 22.5.</p>
         <NotebookCapture ticker={co.ticker} mode="bank" bondDefault={bondDefault} bondName={bondName} bondAsOf={bondAsOf} fy={co.fy} periodEnd={co.periodEnd} form={co.form} />
-        <p class="foot">Tangible book {$(tEq)} on {(shares / 1e6).toFixed(0)}M shares, a {pctS(rotceMed)} normalized return on it. The dials set the multiple such a return would justify; your price sets the multiple you are paying. It assumes the {finKind} keeps earning that return; {bankRisk} changes it, which is what the record and the 10-K are for.</p>
+        <p class="foot">Tangible book {$(tEq)} on {(shares / 1e6).toFixed(0)}M shares, a {pctS(rotceMed)} normalized return on it. The justified multiple assumes the {finKind} keeps earning that return.</p>
       </div>
     ) : (
-      <p class="note">A {sector.label.toLowerCase()} isn't read on an owner-earnings DCF; its economics live on the balance sheet (book value, the return earned on it, and the cash the assets throw off).</p>
+      <p class="note">Not run: a {sector.label.toLowerCase()} is not valued on an owner-earnings reverse-DCF here.</p>
     )
   ) : !runnable ? (
     negMode ? (
@@ -516,11 +509,11 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
             outruns cash" may only be asserted when a build-out signal is actually present —
             not for a food company whose owner earnings are merely untagged. */}
         {ownerEarnings == null ? (
-          <p class="intro">{profitableNeg ? <>{name} is <b>profitable</b>, but its</> : <>The</>} owner-earnings base <b>could not be formed</b> from this filing&rsquo;s tagged data (operating cash flow or capital spending is missing), so the owner-earnings reverse-DCF has no base to grow. We read the price from both ends instead: type a price to see the profitability it <b>demands</b>, then set the mature margin you would <b>believe</b> and weigh the two against each other. Nothing leaves your browser unless you enter it in your notebook.</p>
+          <p class="intro">{profitableNeg ? <>{name} is <b>profitable</b>, but its</> : <>The</>} owner-earnings base <b>could not be formed</b> from this filing&rsquo;s tagged data (operating cash flow or capital spending is missing). A price is read as the margin it requires instead.</p>
         ) : offerMaint || (cfo != null && capex != null && Math.abs(capex) > cfo) ? (
-          <p class="intro">{name} is <b>profitable</b>, but owner earnings are <b>negative</b> this year because capital spending currently outruns operating cash, a build-out, so the owner-earnings reverse-DCF has no positive base to grow. We read the price from both ends instead: type a price to see the steady-state profitability it <b>demands</b>, then set the mature margin you would <b>believe</b> and weigh the two against each other. Nothing leaves your browser unless you enter it in your notebook.</p>
+          <p class="intro">{name} is <b>profitable</b>, but owner earnings are <b>negative</b> this year: capital spending runs above operating cash. A price is read as the steady-state margin it requires instead.</p>
         ) : (
-          <p class="intro">Owner earnings are <b>negative</b> today, so the usual reverse-DCF has nothing to grow. That is exactly when a price makes its boldest promise, so we read it from both ends: type a price to see the future profitability it <b>demands</b>, then set the mature margin you would <b>believe</b> and weigh the two against each other. Nothing leaves your browser unless you enter it in your notebook.</p>
+          <p class="intro">Owner earnings are <b>negative</b>, so there is no base for a reverse-DCF. A price is read as the future margin it requires instead.</p>
         )}
         <div class="priceRow">
           <label for="pxn">Today&rsquo;s price</label>
@@ -543,10 +536,10 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <div class="cmp"><span class="cl">Owner-earnings margin today</span><span class="cv neg">{pctS(oeMarginNow)}</span></div>
         </div>
         <NotebookCapture ticker={co.ticker} mode="neg" bondDefault={bondDefault} bondName={bondName} bondAsOf={bondAsOf} fy={co.fy} periodEnd={co.periodEnd} form={co.form} />
-        <p class="foot">Two reads of one future. From your price: the owner earnings the company must reach, valued at a mature multiple and discounted back at your rate, expressed as the margin it implies on revenue grown at your rate. From your belief: the mature margin you would credit, set on the dial above. When the margin the price demands runs above the one you would believe, you are paying for a future taken on faith. For a deep cyclical at a trough, normalized through-cycle earnings are the better lens; this mode is for the genuinely unprofitable, and for the profitable business whose capital spending currently outruns its cash.</p>
+        <p class="foot">From the price: the owner earnings the company must reach, valued at a mature multiple and discounted back at the required return, expressed as the margin it implies on revenue grown at the rate set above.</p>
       </div>
     ) : (
-      <p class="note">A reverse-DCF needs positive owner earnings, or at least revenue, to anchor to, there's no clean base here. Judge this one on assets or normalized earnings, not a growth model.</p>
+      <p class="note">Not run: a reverse-DCF needs positive owner earnings, or at least revenue, as its base.</p>
     )
   ) : (
     <div id="valBox" data-oe={ownerEarnings} data-oe3={oeNormalized ?? ""} data-oemaint={ownerEarningsMaint ?? ""} data-oemaint3={oe3Maint ?? ""} data-sbc={sbcLatest ?? ""} data-gdeliv-total={famTotal.gCmp ?? ""} data-gdeliv-maint={famMaint.gCmp ?? ""} data-netdebt={netDebt} data-balanceok={balanceOk ? "1" : "0"} data-shares={shares} data-haveshares={haveShares ? "1" : "0"} data-name={name} data-ticker={co.ticker} data-eps3={eps3 ?? ""} data-bvps={bvps ?? ""} data-rev={rev ?? ""} data-grev={gRevRaw ?? ""} data-ni={niNow ?? ""} data-sym={sym} data-bonddefault={bondDefault ?? ""} data-bondname={bondName} data-bondasof={bondAsOf ?? ""} data-oewins-total={famTotal.wins ? JSON.stringify(famTotal.wins) : ""} data-oewins-maint={famMaint.wins ? JSON.stringify(famMaint.wins) : ""}>
@@ -563,11 +556,11 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       {(defaultMaint || defaultNorm) ? (
         <p class="basenote">
           {defaultMaint ? (
-            <>{name}&rsquo;s latest year shows <b>negative owner earnings</b>, the mark of a build-out: total capital spending outruns the cash the business throws off today. So the tool opens on the steady-state base (maintenance capex in place of the build-out spend), the cash it would earn at rest; clear the toggle below to read the latest year exactly as reported.</>
+            <>{name}&rsquo;s latest year shows <b>negative owner earnings</b>: total capital spending runs above operating cash. The base opens on steady-state owner earnings (maintenance capex in place of total capex); clear the toggle below to use the latest year as reported.</>
           ) : ownerEarnings != null && ownerEarnings < 0 ? (
-            <>{name}&rsquo;s latest year shows <b>negative owner earnings</b>, {cyclical ? "a cyclical trough" : "below the record’s own through-cycle owner earnings"}. So the tool opens on the through-cycle base, the cash it would earn at rest; clear the toggle below to read the latest year exactly as reported.</>
+            <>{name}&rsquo;s latest year shows <b>negative owner earnings</b>, {cyclical ? "a cyclical trough" : "below the record’s own through-cycle owner earnings"}. The base opens on the through-cycle figure; clear the toggle below to use the latest year as reported.</>
           ) : (
-            <>{name}&rsquo;s latest year runs <b>above its own through-cycle margin</b> — the reported figure may flatter a peak. So the tool opens on the through-cycle base, Graham&rsquo;s averaging cutting both ways; clear the toggle below to read the latest year exactly as reported.</>
+            <>{name}&rsquo;s latest year runs <b>above its own through-cycle margin</b>. The base opens on the through-cycle figure; clear the toggle below to use the latest year as reported.</>
           )}
         </p>
       ) : null}
@@ -584,14 +577,14 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <label for="shInput">Shares outstanding</label>
           <input id="shInput" type="number" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 87.5" />
           <span class="unit">million</span>
-          <span class="shWhy">The share count isn&rsquo;t tagged in a form this tool can read; enter it too (any quote page lists it). The rest is from the record.</span>
+          <span class="shWhy">The share count isn&rsquo;t tagged in a form this tool can read; enter it here.</span>
         </div>
       ) : null}
 
       {cycleRead ? (
         <p class="cyclenote">
           Through the cycle, {name} earns about <b>{$(ep.normOE)}</b> on its {pctS(ep.normOeMargin, 1)} median
-          owner-earnings margin. This year&rsquo;s {pctS(ep.latestOeMargin, 1)} margin runs <b>{cycleRead === "at" ? "in line with" : cycleRead}</b> that{cycleRead === "above" ? "; the reported figure may flatter a peak you'd be paying on" : cycleRead === "below" ? "; the reported figure may understate a lean year" : ""}. <b>Normalize</b>, below, values the price on that through-cycle figure rather than the latest year.{cycleRead === "above" && defaultNorm ? " It comes pre-checked here for that reason, the same rule that already normalizes a trough; clear it to price the year as filed." : ""}
+          owner-earnings margin. This year&rsquo;s {pctS(ep.latestOeMargin, 1)} margin runs <b>{cycleRead === "at" ? "in line with" : cycleRead}</b> that. <b>Normalize</b>, below, values the price on the through-cycle figure{cycleRead === "above" && defaultNorm ? "; it is pre-checked here" : ""}.
         </p>
       ) : null}
 
@@ -622,7 +615,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
         <label>Required return <output id="rOut">{rRest}%</output><input id="r" type="range" min={rFloor} max="15" step="0.5" value={rRest} /></label>
         <label>Years of high growth <output id="nOut">10</output><input id="n" type="range" min="5" max="15" step="1" value="10" /></label>
         <label>Terminal growth <output id="gOut">{gTermRest}%</output><input id="g" type="range" min="0" max="4" step="0.25" value={gTermRest} /></label>
-        <p class="dialsNote" id="rDecomp">{bondDefault != null ? <>{rRest.toFixed(1)}% = the {bondDefault}% {bondName}{bondAsOf ? ` (${bondAsOf})` : ""}{rRest >= bondDefault ? ` + ${(rRest - bondDefault).toFixed(2)} points of equity premium` : ` − ${(bondDefault - rRest).toFixed(2)} points below the bond`}. The rate you require is yours to set.</> : <>The required return is anchored to the long government-bond yield, plus the premium you demand for risk.</>}</p>
+        <p class="dialsNote" id="rDecomp">{bondDefault != null ? <>{rRest.toFixed(1)}% = the {bondDefault}% {bondName}{bondAsOf ? ` (${bondAsOf})` : ""}{rRest >= bondDefault ? ` + ${(rRest - bondDefault).toFixed(2)} points of equity premium` : ` − ${(bondDefault - rRest).toFixed(2)} points below the bond`}.</> : <>Required return: the long government-bond yield plus an equity premium.</>}</p>
       </div>
 
       <p class="lede" id="lede">Enter a price above to run it.</p>
@@ -675,7 +668,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
             <div class="cmp"><span class="cl">P/B</span><span class="cv" id="pb">—</span></div>
             <div class="cmp"><span class="cl">Graham’s price gate</span><span class="cv" id="ggate">—</span></div>
           </div>
-          <p class="gatenote">Graham capped the multiple at 15×; Buffett and Munger let that rule go: a wonderful business can deserve 50× if the thesis holds. The gate marks the bargain-hunter's floor.</p>
+          <p class="gatenote">Graham&rsquo;s gate: P/E at most 15 on averaged earnings, and P/E × P/B at most 22.5.</p>
         </>
       ) : null}
 
@@ -684,8 +677,8 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
           <span class="bondTitle">Against a high-grade bond: Graham’s yardstick</span>
           <span class="bondField"><span class="bondLbl">bond yield</span><input id="bondY" type="number" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 4.5" aria-label="High-grade bond yield, percent" /><span class="bondPct">%</span></span>
         </div>
-        {bondAsOf ? <p class="bondAsOf">Prefilled with the {bondName} ({bondDefault}%, as of {bondAsOf}). Edit it for today’s exact figure, or a AAA corporate yield.</p> : null}
-        <p class="bondLede" id="bondLede">Graham measured a stock against the bond you could own instead, the heart of his margin of safety. Enter a price above to weigh the owner-earnings yield against this bond.</p>
+        {bondAsOf ? <p class="bondAsOf">Prefilled with the {bondName} ({bondDefault}%, as of {bondAsOf}); edit it to use another yield.</p> : null}
+        <p class="bondLede" id="bondLede">The owner-earnings yield at the entered price, against this bond yield.</p>
         <div class="compare bondCmp" id="bondCmp" hidden>
           <div class="cmp"><span class="cl">Owner-earnings yield</span><span class="cv hot" id="eyB">—</span></div>
           <div class="cmp"><span class="cl">High-grade bond yield</span><span class="cv" id="bondYOut">—</span></div>
@@ -703,8 +696,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
                 : ` (a weighted ${sfv.basis}, the only count this filer tags)`}`
             : `on ${(shares / 1e6).toFixed(0)}M diluted shares`)
           : "on the share count you enter above"}; net {netDebt >= 0 ? `debt ${$(netDebt)}` : `cash ${$(-netDebt)}`}.{overhangPct != null ? ` The if-converted diluted count is ${(dilutedCount / 1e6).toFixed(0)}M, ${overhangPct}% above the shares outstanding: the dilution overhang (convertibles, options) a buyer inherits.` : ""}
-        {defaultNorm ? <>The base opens on the through-cycle figure (the latest year sits {cycleRead === "above" ? "above" : "off"} the record&rsquo;s own median, and Graham&rsquo;s averaging cuts both ways); clear <b>Normalize</b> to use the year as filed.</> : defaultMaint ? <>The base opens on the steady-state figure (the latest year is negative on total capex mid-build-out); clear <b>Steady-state</b> to use the year as filed.</> : <>The base is the latest year by default; <b>Normalize</b> values it on the through-cycle median owner-earnings margin (to avoid paying on a peak year).</>} <b>Net of stock comp</b> treats option pay as the expense it is.{offerMaint ? (<> Capex ({$(Math.abs(capex))}) runs well above depreciation ({$(dep)}), so this is a build-out; <b>Steady-state</b> swaps total capex for maintenance (≈ depreciation), lifting the base to about {$(ownerEarningsMaint)}, the cash it would throw off if it stopped expanding.</>) : null}
-        The dials set the multiple a growth belief justifies; the price, and every dollar on this page, is yours.
+        {defaultNorm ? <>The base opens on the through-cycle figure (the latest year sits {cycleRead === "above" ? "above" : "off"} the record&rsquo;s own median); clear <b>Normalize</b> to use the year as filed.</> : defaultMaint ? <>The base opens on the steady-state figure (the latest year is negative on total capex); clear <b>Steady-state</b> to use the year as filed.</> : <>The base is the latest year by default; <b>Normalize</b> values it on the through-cycle median owner-earnings margin.</>} <b>Net of stock comp</b> deducts stock-based compensation from the base.{offerMaint ? (<> Capex ({$(Math.abs(capex))}) runs above depreciation ({$(dep)}); <b>Steady-state</b> swaps total capex for maintenance capex (≈ depreciation), a base of about {$(ownerEarningsMaint)}.</>) : null}
       </p>
     </div>
   )}
@@ -928,7 +920,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
       }
       sensTbl.innerHTML = html + "</tbody>";
       sens.hidden = false;
-      if (sensNote) sensNote.textContent = "Each cell is the owner-earnings multiple that growth belief justifies at that required return, held " + N + " years, then " + (gT * 100).toFixed(1) + "% forever; the horizon and terminal rate follow the dials above." + (SCHED_ROWS.some((r) => r.deliv) ? " The row marked delivered is the rate this record actually compounded at; the other rows are anyone's beliefs." : "");
+      if (sensNote) sensNote.textContent = "Each cell is the owner-earnings multiple a growth rate justifies at that required return, held " + N + " years, then " + (gT * 100).toFixed(1) + "% forever; the horizon and terminal rate follow the dials above." + (SCHED_ROWS.some((r) => r.deliv) ? " The row marked delivered is the rate this record compounded at." : "");
     }
 
     // The base the whole tool runs on, made honest by the toggles: a 3-year average instead of
@@ -975,8 +967,8 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
         const accEl0 = document.getElementById("accSpread");
         if (accEl0) accEl0.textContent = "";
         bondLede.textContent = !(BOND > 0)
-          ? "Graham measured a stock against the bond you could own instead, the heart of his margin of safety. Enter today’s high-grade bond yield (the 10-year government bond, or a AAA corporate) to weigh the owner-earnings yield against it. Nothing is stored unless you enter it in your notebook."
-          : "Enter a price above to set the owner-earnings yield, then this weighs it against the bond.";
+          ? "Enter a high-grade bond yield (the 10-year government bond, or a AAA corporate) to set the owner-earnings yield against it."
+          : "The owner-earnings yield at the entered price, against this bond yield.";
         return;
       }
       const rr = parseFloat(r.value) / 100;
@@ -1123,7 +1115,7 @@ const bondAsOf = bondRawAsOf ? new Date(bondRawAsOf).toLocaleDateString("en-US",
         const WINS = famWins();
         if (sbcOn() && baseRates) {
           baseRates.hidden = false;
-          baseRates.textContent = "With the base net of stock comp, the delivered comparisons are withheld: the record's series is gross of stock comp, and a net base against a gross record would be a quiet mismatch.";
+          baseRates.textContent = "With the base net of stock comp, the delivered comparisons are withheld: the record's series is gross of stock comp.";
         } else if (WINS && WINS.length >= 3 && !res.cap && isFinite(res.g)) {
           const k = WINS.filter((w) => w > res.g).length;
           baseRates.textContent = `Across its filed record, ${NAME} grew owner earnings above ${pcs(res.g)}/yr in ${k} of its ${WINS.length} rolling five-year windows.`;

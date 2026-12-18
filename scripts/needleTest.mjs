@@ -1,13 +1,14 @@
 // Offline regression for the data-grounded "what moves the needle" generator (src/lib/needle.mjs), the
 // read that replaced the repetitive archetype template with a fingerprint computed from the company's own
-// record. The bar is the product's bar — PRECISION OVER RECALL and PRESENT, NEVER PRONOUNCE — so the
-// fixtures assert: the right lever for the shape (a thin-margin assembler reads on volume and cost, never
-// "pricing power"); the swing read through the cycle by its true MECHANISM (a commodity cycle, operating
-// spend below a fat gross line, or a thin spread's cost arithmetic — never one template for all three); a
-// negative cash cycle described, never crowned "a structural edge"; a price-taker's spread "set by the
-// cycle", never "commanded"; loss-makers split three ways (charge-driven, healthy-gross burner, no-gross
-// burner); financials and thin records withheld; and never a verdict. Fixtures are modelled on real shapes
-// (SMCI, Apple, Coca-Cola, Visa, Nvidia, Chevron, 3M, Salesforce, Snowflake, GE, Lockheed). Run with `npm test`.
+// record. The bar is the product's bar — PRECISION OVER RECALL and FACTS ONLY (owner ruling, 2026-12-18:
+// the page states what the record measures and leaves the reading off) — so the fixtures assert two
+// things. The CLASSIFICATION, read from the returned `shape`: the right margin shape (thin, mid, fat,
+// cost-plus, operating-only, and loss-makers split three ways); the swing by its true MECHANISM (a
+// commodity cycle, a wide operating swing under a steadier gross line, a plain wide range, a narrow band,
+// or steady); and the dominant sink. And the TEXT: each sentence carries the measured figures and nothing
+// else — no lever, no question, no verdict. Financials and thin records are withheld. Fixtures are
+// modelled on real shapes (SMCI, Apple, Coca-Cola, Visa, Nvidia, Chevron, 3M, Salesforce, Snowflake, GE,
+// Lockheed). Run with `npm test`.
 import { needleReport } from "../src/lib/needle.mjs";
 import { industryLensClause } from "../src/lib/business.mjs";
 
@@ -40,110 +41,128 @@ function co(opts) {
   };
   return { ticker: "TEST", sic, market, lines: mk(n - 1), history: oms.map((_, i) => ({ fy: 2015 + i, lines: mk(i) })) };
 }
-const txt = (c) => { const r = needleReport(c); return r ? r.text : null; };
+const rep = (c) => needleReport(c) || { text: null, shape: {} };
+const txt = (c) => rep(c).text;
+const shp = (c) => rep(c).shape;
 
-// ---- the margin structure: the right lever for the shape, never the archetype's ----
+// ---- the margin structure: the right shape for the record, never the archetype's ----
 
-// A thin-margin assembler (SMCI shape): the lever is volume and cost, NOT pricing power — the whole point.
-const thin = txt(co({ gm: 0.14, om: [0.026, 0.03, 0.03, 0.03, 0.04, 0.05, 0.06, 0.08, 0.11, 0.038] }));
-check("thin spread reads on volume and cost, not pricing", /thin spread/.test(thin) && /volume and the cost/.test(thin) && !/pricing power/.test(thin));
-check("thin + high operating leverage → 'the cost line is where the needle moves' (no self-contradicting denial)",
-  /the operating result swings hard on small moves in cost or volume/.test(thin) && /the cost line is where the needle moves/.test(thin) && !/not a price list/.test(thin));
+// A thin-margin assembler (SMCI shape): classified thin, with a wide swing on that thin spread. The
+// sentence carries the two margins and the range; it never credits "pricing power".
+const thinCo = co({ gm: 0.14, om: [0.026, 0.03, 0.03, 0.03, 0.04, 0.05, 0.06, 0.08, 0.11, 0.038] });
+const thin = txt(thinCo);
+check("thin spread is classified thin and states both margins", shp(thinCo).margin === "thin" && /Gross margin has run about 14% and operating margin about 3\.\d% through the cycle\./.test(thin) && !/pricing power/.test(thin));
+check("thin + high operating leverage → a wide swing on a thin spread, stated as the range",
+  shp(thinCo).swing === "wideThin" && /The operating margin has ranged from 2\.6% to 11% over the years\./.test(thin));
 
-// A fat-margin franchise (Coca-Cola shape): the spread is named precisely as a price-vs-cost spread, and
-// the durability is handed to the reader as a QUESTION, never asserted as a moat.
-const fat = txt(co({ gm: 0.61, om: [0.21, 0.21, 0.27, 0.27, 0.27, 0.27, 0.25, 0.25, 0.21, 0.29] }));
-check("fat spread named as price-vs-cost, durability left a question", /wide spread between price and the cost/.test(fat) && /is the question the record is for/.test(fat));
+// A fat-margin franchise (Coca-Cola shape): classified fat; the sentence is the two margins and no more.
+const fatCo = co({ gm: 0.61, om: [0.21, 0.21, 0.27, 0.27, 0.27, 0.27, 0.25, 0.25, 0.21, 0.29] });
+const fat = txt(fatCo);
+check("fat spread is classified fat and states both margins", shp(fatCo).margin === "fat" && /Gross margin has run about 61% and operating margin about 2\d% through the cycle\./.test(fat));
 
-// A mid spread, non-cyclical (Apple shape): a solid spread named as a neutral price-vs-cost gap with NO
-// agency verb ("commands"), and an 8-point range on a fat level is "fairly steady", not a "narrow band".
-const mid = txt(co({ gm: 0.39, om: [0.24, 0.27, 0.27, 0.25, 0.24, 0.30, 0.30, 0.30, 0.32, 0.28] }));
-check("mid non-cyclical → 'solid spread between what it charges…', never 'commands'", /a solid spread between what it charges and what the product costs to make/.test(mid) && !/commands/.test(mid));
-check("8-pt range on a fat level → 'fairly steady', not 'narrow band'", /fairly steady relative to where it runs/.test(mid) && !/narrow/.test(mid));
+// A mid spread, non-cyclical (Apple shape): classified mid, and an 8-point range on a fat level is
+// "steady", not a "narrow band".
+const midCo = co({ gm: 0.39, om: [0.24, 0.27, 0.27, 0.25, 0.24, 0.30, 0.30, 0.30, 0.32, 0.28] });
+const mid = txt(midCo);
+check("mid non-cyclical → classified mid, no agency verb", shp(midCo).margin === "mid" && shp(midCo).commodityCycle === false && !/commands/.test(mid));
+check("8-pt range on a fat level → steady ('stayed between'), not a 'narrow band'", shp(midCo).swing === "steady" && /The operating margin has stayed between 24% and 32% over the years\./.test(mid) && !/narrow/.test(mid));
 
-// A mid spread on a CYCLICAL price-taker whose GROSS margin itself swings (Micron shape): the spread is
-// "set by the cycle", never "commanded" — and the swing reads as the cycle, not a thin-margin cost story.
-const midCyc = txt(co({ gm: [0.45, 0.40, 0.42, 0.30, 0.28, 0.46, 0.32, 0.44, 0.43, 0.41], om: [0.10, 0.02, 0.12, 0.26, 0.27, 0.37, 0.03, 0.20, 0.25, 0.22] }));
-check("mid cyclical price-taker → 'a spread the cycle sets', never 'the price it commands'", /a spread the cycle sets more than the company does/.test(midCyc) && !/commands/.test(midCyc));
-check("cyclical → 'margin is cyclical', weigh the trough", /margin is cyclical/.test(midCyc) && /balance sheet at the trough/.test(midCyc));
+// A mid spread on a CYCLICAL price-taker whose GROSS margin itself swings (Micron shape): the swing is
+// the commodity cycle, not a thin-margin cost story.
+const midCycCo = co({ gm: [0.45, 0.40, 0.42, 0.30, 0.28, 0.46, 0.32, 0.44, 0.43, 0.41], om: [0.10, 0.02, 0.12, 0.26, 0.27, 0.37, 0.03, 0.20, 0.25, 0.22] });
+const midCyc = txt(midCycCo);
+check("mid cyclical price-taker → flagged a commodity cycle, never 'the price it commands'", shp(midCycCo).margin === "mid" && shp(midCycCo).commodityCycle === true && !/commands/.test(midCyc));
+check("cyclical → 'The margin is cyclical' with its range", shp(midCycCo).swing === "commodity" && /The margin is cyclical: it has ranged from 2\.0% to 37% over the years\./.test(midCyc));
 
 // A genuinely narrow band (Costco shape): held inside a few points → "narrow … band".
-const narrow = txt(co({ gm: 0.13, om: [0.031, 0.033, 0.033, 0.033, 0.033, 0.033, 0.033, 0.033, 0.038, 0.038] }));
-check("sub-4-point range → 'narrow … band'", /narrow 3\.1%–3\.8% band/.test(narrow));
+const narrowCo = co({ gm: 0.13, om: [0.031, 0.033, 0.033, 0.033, 0.033, 0.033, 0.033, 0.033, 0.038, 0.038] });
+const narrow = txt(narrowCo);
+check("sub-4-point range → 'narrow … band'", shp(narrowCo).swing === "narrow" && /narrow 3\.1%–3\.8% band/.test(narrow));
 
 // No cost-of-revenue line (a fee/network business, Visa shape): read on operating margin alone, and a
 // 14-point swing on a 64% margin is steady relative to its level — NOT cyclical.
-const noCogs = txt(co({ gm: null, om: [0.52, 0.66, 0.63, 0.65, 0.64, 0.66, 0.64, 0.64, 0.66, 0.60] }));
-check("no gross line → reads on operating margin ('for the work it does')", /Operating margin has run about 64%/.test(noCogs) && /for the work it does/.test(noCogs));
-check("fat secular margin is NOT mislabelled cyclical", !/cyclical/.test(noCogs) && /fairly steady/.test(noCogs));
+const noCogsCo = co({ gm: null, om: [0.52, 0.66, 0.63, 0.65, 0.64, 0.66, 0.64, 0.64, 0.66, 0.60] });
+const noCogs = txt(noCogsCo);
+check("no gross line → reads on operating margin alone", shp(noCogsCo).margin === "operatingOnly" && /^Operating margin has run about 64% through the cycle\./.test(noCogs));
+check("fat secular margin is NOT mislabelled cyclical", !/cyclical/.test(noCogs) && shp(noCogsCo).swing === "steady");
 
-// No gross line, THIN operating margin (Chipotle shape): does NOT deny pricing — "what it can charge"
-// bears on the result alongside volume and cost.
-const noCogsThin = txt(co({ gm: null, om: [0.06, 0.07, 0.08, 0.08, 0.079, 0.08, 0.085, 0.09, 0.07, 0.075] }));
-check("no-COGS thin margin does not deny pricing, nor grant agency to a price-taker", /the price it gets all bear on the result/.test(noCogsThin) && !/more than the price of any one sale/.test(noCogsThin) && !/what it can charge/.test(noCogsThin));
+// No gross line, THIN operating margin (Chipotle shape): the margin is stated; nothing is said about
+// what it can or cannot charge.
+const noCogsThinCo = co({ gm: null, om: [0.06, 0.07, 0.08, 0.08, 0.079, 0.08, 0.085, 0.09, 0.07, 0.075] });
+const noCogsThin = txt(noCogsThinCo);
+check("no-COGS thin margin is stated plainly, with no claim about pricing", shp(noCogsThinCo).margin === "operatingOnly" && /^Operating margin has run about 8\.0% through the cycle\./.test(noCogsThin) && !/charge|pricing/.test(noCogsThin));
 
 // ---- the swing mechanism must match the business ----
 
 // A deep cyclical whose gross margin swings with the cycle (memory/chip shape): the record collapses
-// repeatedly AND the gross line itself moves → genuine commodity cycle, weigh the trough.
-const cyc = txt(co({ gm: [0.55, 0.50, 0.60, 0.52, 0.56, 0.66, 0.50, 0.64, 0.66, 0.64], om: [0.28, 0.10, 0.32, 0.26, 0.27, 0.37, 0.12, 0.54, 0.62, 0.60] }));
-check("repeated collapses → 'margin is cyclical', weigh the trough", /margin is cyclical/.test(cyc) && /balance sheet at the trough/.test(cyc));
+// repeatedly AND the gross line itself moves → genuine commodity cycle.
+const cycCo = co({ gm: [0.55, 0.50, 0.60, 0.52, 0.56, 0.66, 0.50, 0.64, 0.66, 0.64], om: [0.28, 0.10, 0.32, 0.26, 0.27, 0.37, 0.12, 0.54, 0.62, 0.60] });
+const cyc = txt(cycCo);
+check("repeated collapses → 'The margin is cyclical' with its range", shp(cycCo).swing === "commodity" && /The margin is cyclical: it has ranged from 10% to 62% over the years\./.test(cyc));
 
 // A wide swing on a STEADY high gross margin, NOT flagged cyclical (Salesforce / 3M-charge shape): the
-// swing sits below the gross line in operating spend and charges — never the price-taker "cost line".
-const belowGross = txt(co({ gm: 0.74, om: [0.02, 0.025, 0.03, 0.03, 0.033, 0.035, 0.04, 0.20, 0.18, 0.017] }));
-check("wide swing on a steady fat gross → 'below the gross line', not the price-taker cost line",
-  /swung widely/.test(belowGross) && /below the gross line, in operating spend and one-off charges/.test(belowGross) && !/the cost line is where the needle moves/.test(belowGross));
+// swing sits below the gross line — stated as the operating range beside the steadier gross margin.
+const belowGrossCo = co({ gm: 0.74, om: [0.02, 0.025, 0.03, 0.03, 0.033, 0.035, 0.04, 0.20, 0.18, 0.017] });
+const belowGross = txt(belowGrossCo);
+check("wide swing on a steady fat gross → the range 'on a steadier 74% gross margin', not a commodity cycle",
+  shp(belowGrossCo).swing === "belowGross" && /The operating margin has ranged from 1\.7% to 20% over the years on a steadier 74% gross margin\./.test(belowGross) && !/cyclical/.test(belowGross));
 
 // A CAPITAL-intensive commodity price-taker whose integrated gross margin is comparatively steady
 // (Chevron shape: SIC 2911 → capital sector, gross 38–46%, but the trough is the oil collapse): the
-// SECTOR, not a swinging gross line, marks the cycle — so it must read commodity-cyclical, not "below
-// the gross line". This is the case a gross-range gate alone gets wrong.
-const capCommodity = txt(co({ sic: "2911", gm: [0.42, 0.40, 0.38, 0.44, 0.46, 0.43, 0.41, 0.45, 0.40, 0.42], om: [0.12, 0.16, 0.08, -0.08, 0.05, 0.14, 0.10, 0.16, 0.13, 0.08] }));
-check("capital-intensive commodity taker (steady gross) reads cyclical via sector, not 'below the gross line'",
-  /a spread the cycle sets more than the company does/.test(capCommodity) && /margin is cyclical/.test(capCommodity) && !/below the gross line/.test(capCommodity));
+// SECTOR, not a swinging gross line, marks the cycle — so it must read commodity-cyclical, not "on a
+// steadier gross margin". This is the case a gross-range gate alone gets wrong.
+const capCommodityCo = co({ sic: "2911", gm: [0.42, 0.40, 0.38, 0.44, 0.46, 0.43, 0.41, 0.45, 0.40, 0.42], om: [0.12, 0.16, 0.08, -0.08, 0.05, 0.14, 0.10, 0.16, 0.13, 0.08] });
+const capCommodity = txt(capCommodityCo);
+check("capital-intensive commodity taker (steady gross) reads cyclical via sector, not 'steadier gross'",
+  shp(capCommodityCo).commodityCycle === true && shp(capCommodityCo).swing === "commodity" && /margin is cyclical/.test(capCommodity) && !/steadier/.test(capCommodity));
 
 // A high-gross name whose GROSS margin ALSO swung, not flagged cyclical (Pfizer shape: COVID mix moved
 // the gross line 51→80%): "a steadier gross margin" would overstate it, so it routes to the neutral wide
 // read, not the below-the-gross-line one.
-const grossAlsoSwung = txt(co({ sic: "2834", gm: [0.55, 0.60, 0.80, 0.78, 0.65, 0.51, 0.70, 0.74, 0.76, 0.72], om: [0.063, 0.10, 0.12, 0.12, 0.13, 0.14, 0.15, 0.44, 0.40, 0.30] }));
+const grossAlsoSwungCo = co({ sic: "2834", gm: [0.55, 0.60, 0.80, 0.78, 0.65, 0.51, 0.70, 0.74, 0.76, 0.72], om: [0.063, 0.10, 0.12, 0.12, 0.13, 0.14, 0.15, 0.44, 0.40, 0.30] });
+const grossAlsoSwung = txt(grossAlsoSwungCo);
 check("a swinging gross line is not called 'steadier' → neutral wide read",
-  /swung widely/.test(grossAlsoSwung) && !/steadier/.test(grossAlsoSwung) && !/below the gross line/.test(grossAlsoSwung));
+  shp(grossAlsoSwungCo).swing === "wide" && /The operating margin has ranged from 6\.3% to 44% over the years\./.test(grossAlsoSwung) && !/steadier/.test(grossAlsoSwung));
 
 // ---- loss-makers: split three ways by whether (and how) a profit has ever been earned ----
 
 // Charge-driven / turning-the-corner: a clearly positive operating-margin HIGH but a negative median
-// (GE absorbing charges; Palantir turning) — NOT a never-earned-a-profit name, and NO "cash runway".
-const chargeDriven = txt(co({ gm: 0.36, om: [-0.149, -0.05, -0.04, -0.03, -0.02, -0.01, 0.02, 0.05, 0.10, 0.186] }));
-check("loss median but a real profit at the high → 'reached … at its best … which reading is truer', no startup framing",
-  /reached 19% at its best but run negative through the cycle/.test(chargeDriven) && /which reading is truer/.test(chargeDriven) && !/the lever is which is/.test(chargeDriven) && !/cash runway/.test(chargeDriven) && !/has not yet earned/.test(chargeDriven));
+// (GE absorbing charges; Palantir turning) — NOT a never-earned-a-profit name: the best year is stated.
+const chargeDrivenCo = co({ gm: 0.36, om: [-0.149, -0.05, -0.04, -0.03, -0.02, -0.01, 0.02, 0.05, 0.10, 0.186] });
+const chargeDriven = txt(chargeDrivenCo);
+check("loss median but a real profit at the high → the median and the best year, no startup framing",
+  shp(chargeDrivenCo).margin === "lossWithProfitHigh" && /Operating margin has run negative through the cycle \(median −1\.5%; best year 19%\) on a 36% gross margin\./.test(chargeDriven) && !/cash runway/.test(chargeDriven) && !/has not yet earned/.test(chargeDriven));
 
 // Never cleared a profit but a high gross margin (Snowflake shape): the loss is below the gross line.
 // No "the unit economics work" verdict, no evaluative "healthy".
-const lossGoodGM = txt(co({ gm: 0.62, om: [-0.9, -0.8, -0.7, -0.6, -0.6, -0.55, -0.5, -0.5, -0.45, -0.59], sbc: 0.40 }));
-check("loss + high gross, never profitable → 'in the red even at its best', forward-looking (no 'fall back')",
-  /in the red even at its best/.test(lossGoodGM) && /can come down enough to clear a profit/.test(lossGoodGM) && !/fall back/.test(lossGoodGM) && !/unit economics work/.test(lossGoodGM) && !/healthy/.test(lossGoodGM));
-check("heavy stock-based pay surfaced as a claim on owners", /Stock-based pay runs about 40% of sales/.test(lossGoodGM));
+const lossGoodGMCo = co({ gm: 0.62, om: [-0.9, -0.8, -0.7, -0.6, -0.6, -0.55, -0.5, -0.5, -0.45, -0.59], sbc: 0.40 });
+const lossGoodGM = txt(lossGoodGMCo);
+check("loss + high gross, never profitable → the median, the best year and the gross margin, no verdict",
+  shp(lossGoodGMCo).margin === "lossHighGross" && /run negative through the cycle \(median −60%; best year −45%\) on a 62% gross margin\./.test(lossGoodGM) && !/unit economics work/.test(lossGoodGM) && !/healthy/.test(lossGoodGM));
+check("heavy stock-based pay surfaced as the sink", shp(lossGoodGMCo).sink === "stockPay" && /Stock-based pay runs about 40% of sales\./.test(lossGoodGM));
 
-// No gross profit yet (Rivian shape): the harder question of a margin at all.
-const lossNoGM = txt(co({ sic: "3711", gm: -0.24, om: [-2.0, -1.8, -1.5, -1.3, -1.29], inv: 0.59 }));
-check("loss + no gross profit → 'path to a margin at all'", /path to a margin at all/.test(lossNoGM));
-check("heavy inventory surfaced alongside", /Inventory runs near 59% of sales/.test(lossNoGM));
+// No gross profit yet (Rivian shape).
+const lossNoGMCo = co({ sic: "3711", gm: -0.24, om: [-2.0, -1.8, -1.5, -1.3, -1.29], inv: 0.59 });
+const lossNoGM = txt(lossNoGMCo);
+check("loss + no gross profit → classified apart from the high-gross burner", shp(lossNoGMCo).margin === "lossLowGross" && /on a −24% gross margin\./.test(lossNoGM));
+check("heavy inventory surfaced alongside", shp(lossNoGMCo).sink === "inventory" && /Inventory runs near 59% of sales\./.test(lossNoGM));
 
 // ---- cost-plus / program economics (Lockheed shape): thin spread, but gross ≈ operating ----
 
-const costPlus = txt(co({ sic: "3760", gm: 0.14, om: [0.11, 0.12, 0.13, 0.13, 0.127, 0.13, 0.135, 0.12, 0.10, 0.13] }));
-check("thin spread where gross ≈ operating → cost-plus/program read, not a volume price-taker",
-  /the mark of cost-plus or fixed-price program work/.test(costPlus) && /the contract structure and the order book set the result/.test(costPlus));
+const costPlusCo = co({ sic: "3760", gm: 0.14, om: [0.11, 0.12, 0.13, 0.13, 0.127, 0.13, 0.135, 0.12, 0.10, 0.13] });
+const costPlus = txt(costPlusCo);
+check("thin spread where gross ≈ operating → classified cost-plus, stated as the arithmetic fact",
+  shp(costPlusCo).margin === "costPlus" && /with little between the gross and operating lines\./.test(costPlus));
 
 // ---- the dominant sink, chosen by materiality, described not crowned ----
 
 // A STRUCTURALLY negative cash cycle (negative every year of the record) is DESCRIBED mechanically —
 // never "a structural edge" or "other people's money" — and read through the cycle (a median), not on one
 // year. This is Buffett's float: paid before it pays, year in and year out (Apple).
-const negWC = txt(co({ gm: 0.14, om: 0.05, inv: 0.20, recv: 0.02, ap: 0.40 }));
-check("structural negative cash cycle, through the cycle, no verdict words", /cash cycle has run negative through the cycle \(a median of/.test(negWC) && !/structural edge/.test(negWC) && !/other people's money/.test(negWC));
-check("negative cash cycle outranks a heavy inventory book as the sink", /cash cycle has run negative/.test(negWC) && !/Inventory runs near/.test(negWC));
+const negWCCo = co({ gm: 0.14, om: 0.05, inv: 0.20, recv: 0.02, ap: 0.40 });
+const negWC = txt(negWCCo);
+check("structural negative cash cycle, through the cycle, no verdict words", /cash cycle has run negative through the cycle \(a median of −\d+ days\): the operation is paid before it pays\./.test(negWC) && !/structural edge/.test(negWC) && !/other people's money/.test(negWC));
+check("negative cash cycle outranks a heavy inventory book as the sink", shp(negWCCo).sink === "negativeCashCycle" && !/Inventory runs near/.test(negWC));
 
 // The single-year trap, the whole point: a cycle negative ONLY in the latest year (a year-end swing in
 // payables) but positive across the record is NOT a float business — the median, not the snapshot,
@@ -162,12 +181,12 @@ check("a cycle beyond −365 days is a data artifact, suppressed", !/cash cycle 
 // Capital spending well above depreciation is named with its multiple of depreciation — read through the
 // cycle, so a single year's lumpy capex plan cannot flip the qualifier.
 const heavyCapex = txt(co({ gm: 0.40, om: 0.39, capex: 0.15, dep: 0.10 }));
-check("heavy capex → 'Capital spending runs about 15%' and 'well above depreciation'", /Capital spending runs about 15% of sales/.test(heavyCapex) && /well above depreciation/.test(heavyCapex));
+check("heavy capex → 'Capital spending runs about 15%' and 'well above depreciation'", /Capital spending runs about 15% of sales, well above depreciation\./.test(heavyCapex));
 
 // A one-year capex spike does not flip the capex-vs-depreciation qualifier: the median (1.0×) is in line,
 // so "well above depreciation" must NOT appear even though the latest year alone is 3×.
 const flukeCapex = txt(co({ gm: 0.40, om: 0.39, capex: [0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.30], dep: 0.10 }));
-check("a one-year capex spike does not flip 'well above depreciation' (through-cycle qualifier)", /Capital spending runs about 10% of sales/.test(flukeCapex) && !/well above depreciation/.test(flukeCapex));
+check("a one-year capex spike does not flip 'well above depreciation' (through-cycle qualifier)", /Capital spending runs about 10% of sales\./.test(flukeCapex) && !/well above depreciation/.test(flukeCapex));
 
 // ---- precision over recall: withhold where a shape can't be read ----
 
@@ -175,7 +194,7 @@ check("a bank (SIC 6022) is withheld → null (caller keeps the statement lever)
 check("under three years of operating margin → null", needleReport(co({ om: [0.10, 0.12] })) === null);
 check("no revenue → null", needleReport({ ticker: "X", sic: "3571", lines: { revenue: 0 }, history: [] }) === null);
 
-// ---- present, never pronounce ----
+// ---- facts only: no verdict, no lever, no question ----
 
 const BANNED = /\b(buy|sell|undervalued|overvalued|cheap|expensive|great company|excellent company|must own|guaranteed|will outperform|strong buy)\b/i;
 // And the SEMANTIC verdicts the regex above can't see, that the adversarial review caught: a moat/edge
@@ -184,8 +203,12 @@ const PRONOUNCE = /\b(structural edge|the price it commands|the unit economics w
 for (const [name, t] of [["thin", thin], ["fat", fat], ["mid", mid], ["midCyc", midCyc], ["cyclical", cyc], ["belowGross", belowGross], ["chargeDriven", chargeDriven], ["lossGoodGM", lossGoodGM], ["costPlus", costPlus], ["negWC", negWC]]) {
   check(`no verdict, banned or semantic, in the ${name} read`, t && !BANNED.test(t) && !PRONOUNCE.test(t));
 }
-check("the fat-margin moat read is handed over as a question, never asserted", /is the question the record is for/.test(fat) && !/\b(a moat|durable moat|has a moat)\b/.test(fat));
-check("a fat operating-only margin raises durability as a question", /is what the record weighs/.test(noCogs));
+// The owner's ruling of 2026-12-18: the reading is left off the page. No sentence names a lever, poses
+// a question, or tells the reader what weighs more; each ends on a measured figure.
+const GLOSS = /\b(the lever|the question|the needle moves|weighs as much|sits alongside|carries more than|is the evidence|the mark of|durable|moat|pricing power)\b/i;
+for (const [name, t] of [["thin", thin], ["fat", fat], ["mid", mid], ["midCyc", midCyc], ["narrow", narrow], ["noCogs", noCogs], ["noCogsThin", noCogsThin], ["cyclical", cyc], ["belowGross", belowGross], ["capCommodity", capCommodity], ["grossAlsoSwung", grossAlsoSwung], ["chargeDriven", chargeDriven], ["lossGoodGM", lossGoodGM], ["lossNoGM", lossNoGM], ["costPlus", costPlus], ["negWC", negWC], ["heavyCapex", heavyCapex]]) {
+  check(`facts only, no gloss, in the ${name} read`, t && !GLOSS.test(t) && !/—/.test(t));
+}
 
 // ---- the industry-lens capstone: a complete sentence, the one thing the margins can't show, named industries only ----
 
@@ -195,7 +218,7 @@ check("a generic computer-hardware SIC gets NO canned clause (the repetition sou
 check("a financial gets no industry clause here", industryLensClause(co({ sic: "6022", om: 0.30 })) === null);
 const railClause = industryLensClause(co({ sic: "4011", om: 0.39, gm: null }));
 check("the capstone is a single, complete, terminated sentence (no dangling fragment)",
-  railClause && /^Read this kind of business on /.test(railClause) && /\.$/.test(railClause) && (railClause.match(/\./g) || []).length === 1);
+  railClause && /^Industry lens: /.test(railClause) && /\.$/.test(railClause) && (railClause.match(/\./g) || []).length === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

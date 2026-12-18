@@ -62,7 +62,7 @@ function cell(r, name) {
   if (!t) return { status: "na", text: "not in the data yet" };
   const s = t.status;
   if (name === "Adequate size") {
-    if (s === "na") return { status: s, text: `yours to apply · ${t.value}` };
+    if (s === "na") return { status: s, text: `not converted to dollars · ${t.value}` };
     return { status: s, text: s === "pass" ? t.value : `${t.value}, ${fmtMoney(t.delta, ccy)} short of $2B` };
   }
   if (name === "Strong liquidity") {
@@ -94,7 +94,7 @@ const rowData = (r) => ({
   name: r.name,
   cells: [
     ...CRITERIA.map((c) => cell(r, c.name)),
-    { status: "na", text: "yours to apply", href: `/c/${r.ticker}#sec-price` },
+    { status: "na", text: "enter a price", href: `/c/${r.ticker}#sec-price` },
   ],
 });
 
@@ -156,12 +156,9 @@ const colCount = CRITERIA.length + 2; // company + six criteria + moderate price
     <h1>The defensive workbook</h1>
     <p class="principle">{test.principle}</p>
     <p class="explain">
-      Graham ran the whole Dow through these tests and printed the table, every figure beside its
-      verdict, so a reader could recompute any cell by hand. This page does the same for the record
-      here: one row per company, one column per criterion, the filed figure in every cell, and where
-      a test is missed, the shortfall in the test's own units. The seventh test, a moderate price,
-      needs the one number this site does not carry; every row leaves it where it belongs, with you,
-      on the company page.
+      One row per company, one column per criterion, the filed figure in every cell; a missed test
+      shows its shortfall. The seventh test, a moderate price, needs a price and is not computed
+      here.
     </p>
   </header>
 
@@ -171,10 +168,7 @@ const colCount = CRITERIA.length + 2; // company + six criteria + moderate price
       defensive criterion.
     </p>
     <p class="gvStats">As a group: {groupParts.join(", ")}.</p>
-    <p class="gvNote">
-      {refreshed ? `Data as of ${refreshed}. ` : ""}The medians describe this list as it stands; they
-      are not a grade.
-    </p>
+    {refreshed ? <p class="gvNote">Data as of {refreshed}.</p> : null}
   </section>
 
   <div class="tableWrap">
@@ -232,16 +226,13 @@ const colCount = CRITERIA.length + 2; // company + six criteria + moderate price
   </div>
 
   <p class="remainder">
-    {remainder.toLocaleString()} further companies fail two or more of the testable criteria; each
-    company page carries its full panel.{thin > 0 ? ` Another ${thin.toLocaleString()} carry fewer than five testable criteria, a record too thin for this table; their panels are on their pages as well.` : ""}
+    {remainder.toLocaleString()} further companies fail two or more of the testable criteria.{thin > 0 ? ` Another ${thin.toLocaleString()} carry fewer than five testable criteria and are not listed.` : ""}
   </p>
 
   <p class="foot">
-    From the company's SEC filings, computed the same way as on its page. The criteria are
-    Graham's own, from the defensive-investor chapters of The Intelligent Investor; the price test
-    is left to the company page, where you bring the price. Banks, insurers and REITs
-    are absent by design: their pages read them on their own statements (return on equity, the
-    combined ratio, funds from operations), and Graham's operating tests are a category error there.
+    From each company's SEC filings. The criteria are from the defensive-investor chapters of The
+    Intelligent Investor. Banks, insurers and REITs are excluded; the operating tests do not apply
+    to them.
   </p>
 
   <style>
