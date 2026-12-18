@@ -210,7 +210,15 @@ export function parseInstance(xml, { form, filed, accn, foreign = false }) {
 // overall (a document that shares almost nothing with the record proves nothing), and no more
 // than a fifth of overlapping tags in disagreement (a filing restating that much of itself is a
 // re-baselining nothing should be read out of early).
-export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeShare = 0.2 } = {}) {
+//
+// `admitRestated` (the foreign annual scope): a tag whose comparatives the filing restates is not
+// held back but taken as restated, its restated comparatives included. For a US filer a held tag
+// waits a day or two for companyfacts to arbitrate; for a foreign report the feed has stopped
+// carrying, nothing would ever arbitrate it and the line would stay empty for good (TSM's cash,
+// Itaú's other assets). The document-level floors still refuse a filing that restates much of
+// itself, and the restated figures enter dated by the filing, so the reader takes them over the
+// feed's older ones exactly as it takes a restatement the feed carries.
+export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeShare = 0.2, admitRestated = false } = {}) {
   const g = facts?.facts;
   if (!g) return { merged: 0, refused: "no companyfacts payload" };
   const key = (u) => `${u.start || ""}|${u.end}`;
@@ -252,7 +260,8 @@ export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeSh
   let merged = 0;
   for (const ns of ["us-gaap", "ifrs-full", "dei"]) {
     for (const [tag, node] of Object.entries(parsed.facts[ns] || {})) {
-      if (disagreeTags.has(`${ns}:${tag}`)) continue; // the restated tags wait for the API
+      const restated = disagreeTags.has(`${ns}:${tag}`);
+      if (restated && !admitRestated) continue; // the restated tags wait for the API
       g[ns] ||= {};
       const target = (g[ns][tag] ||= { units: {} });
       for (const [unit, arr] of Object.entries(node.units)) {
@@ -267,18 +276,19 @@ export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeSh
           if (!prev || (f._dec ?? -Infinity) > (prev._dec ?? -Infinity)) best.set(k, f);
         }
         const slot = (target.units[unit] ||= []);
-        const existing = new Set(slot.map((u) => key(u)));
+        const existing = new Set(slot.map((u) => (restated ? `${key(u)}|${u.val}` : key(u))));
         for (const f of best.values()) {
-          if (existing.has(key(f))) continue;
+          if (existing.has(restated ? `${key(f)}|${f.val}` : key(f))) continue;
           const { _dec, ...clean } = f; // keep merged facts companyfacts-shaped
           slot.push(clean);
-          existing.add(key(f));
+          existing.add(restated ? `${key(f)}|${f.val}` : key(f));
           merged++;
         }
       }
     }
   }
-  return { merged, overlaps, held: disagreeTags.size ? `${disagreeTags.size} restated tag(s) held back (${examples[0] || ""})` : null };
+  const what = admitRestated ? "taken as restated" : "held back";
+  return { merged, overlaps, held: disagreeTags.size ? `${disagreeTags.size} restated tag(s) ${what} (${examples[0] || ""})` : null };
 }
 
 // The whole move, called per company from the fetch loop: does the latest periodic filing
@@ -356,7 +366,7 @@ async function foreignAnnualMerge(facts, sub, cik, { headers, warn, get }) {
       const base = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${filing.accn.replace(/-/g, "")}`;
       const parsed = await bestInstance(base, filing, { headers, get });
       if (!parsed) { warn(`${filing.form} filed ${filing.filed} (${filing.accn}): no readable XBRL instance in the filing`); break; }
-      const res = mergeFilingFacts(facts, parsed);
+      const res = mergeFilingFacts(facts, parsed, { admitRestated: true });
       if (res.refused) { warn(`${filing.form} filed ${filing.filed} (${filing.accn}) not read: ${res.refused}`); break; }
       if (res.held) warn(`${filing.form} filed ${filing.filed} (${filing.accn}): ${res.held}`);
       read.push({ ...res, form: filing.form, filed: filing.filed, reportDate: filing.reportDate, accn: filing.accn });

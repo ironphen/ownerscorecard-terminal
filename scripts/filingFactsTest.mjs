@@ -100,6 +100,14 @@ ok("a period the feed already has is not duplicated", f1.facts["ifrs-full"].Reve
 const f2 = feed();
 const m2 = mergeFilingFacts(f2, parseInstance(ifrsInstance({ restate: { Revenue: 1100 } }), { form: "20-F", filed: "2026-03-25", accn: "A1", foreign: true }));
 ok("one restated line holds back that line only", !m2.refused && !f2.facts["ifrs-full"].Revenue.units.EUR.some((r) => r.end === "2025-12-31") && f2.facts["ifrs-full"].ProfitLoss.units.EUR.some((r) => r.end === "2025-12-31"));
+const f2b = feed();
+const m2b = mergeFilingFacts(f2b, parseInstance(ifrsInstance({ restate: { Revenue: 1100 } }), { form: "20-F", filed: "2026-03-25", accn: "A1", foreign: true }), { admitRestated: true });
+const revB = f2b.facts["ifrs-full"].Revenue.units.EUR;
+ok("foreign scope: a restated line is taken as restated, new year and restated comparative", !m2b.refused && revB.some((r) => r.end === "2025-12-31" && r.val === 1200) && revB.some((r) => r.end === "2024-12-31" && r.val === 1100 && r.filed === "2026-03-25") && /taken as restated/.test(m2b.held || ""));
+ok("foreign scope: the feed's own figure stays beside it, older", revB.some((r) => r.end === "2024-12-31" && r.val === 1000 && r.filed === "2025-03-20"));
+const f3b = feed();
+const m3b = mergeFilingFacts(f3b, parseInstance(ifrsInstance({ restate: { Revenue: 1, ProfitLoss: 2, GrossProfit: 3, CostOfSales: 4 } }), { form: "20-F", filed: "2026-03-25", accn: "A1", foreign: true }), { admitRestated: true });
+ok("foreign scope: a report restating much of itself is still refused whole", !!m3b.refused);
 const f3 = feed();
 const m3 = mergeFilingFacts(f3, parseInstance(ifrsInstance({ restate: { Revenue: 1, ProfitLoss: 2, GrossProfit: 3, CostOfSales: 4 } }), { form: "20-F", filed: "2026-03-25", accn: "A1", foreign: true }));
 ok("a report restating much of itself is refused whole", !!m3.refused && !f3.facts["ifrs-full"].ProfitLoss.units.EUR.some((r) => r.end === "2025-12-31"));
