@@ -2482,6 +2482,18 @@ async function main() {
       totalAssets: hi.assets,
       rouAsset: hi.operatingLeaseAsset,
     });
+    // ONE YEAR'S TOTAL DEBT, EVERY TAG READ AT THAT YEAR: the component pair against the split
+    // and aggregate totals. The record's rows and its current lines both read this, so they cannot
+    // disagree. Until 2026-12-18 the current figure was the max over each tag's NEWEST value,
+    // whatever year that value belonged to — the stale-current class the tripwire above exists to
+    // kill, on the one composite line it never reached. Williams-Sonoma's FY2026 debt read $300M
+    // from a term loan repaid in 2021, Brinker's $1,292M from a tag last used in 2017 against a
+    // true $448M, Abercrombie's $299M from 2015 against none, GE's $136B from the GE Capital era
+    // against $22B: 687 of 2,821 records carried a current debt figure that was not the latest
+    // year's. Measured against the debt maturity table in each filer's own 10-K, the year's own
+    // figure is the closer one at 50 of the 64 filers that have both; the old one at 7, all filers
+    // whose long-term debt left the tag chain (Deere), which their record rows already under-read.
+    const debtOfYear = (fy) => maxOf(hi.ltd[fy] != null || hi.cur[fy] != null ? (hi.ltd[fy] || 0) + (hi.cur[fy] || 0) : null, splitYear(fy), aggYear(fy));
     // The insurance desk's Wave A lines (scripts/insuranceLines.mjs): float components, the
     // discipline lines, and the reserve-development honesty meter, each behind its own gate.
     // Only filers carrying premiums data are touched; everyone else pays nothing here. F2: missing
@@ -2581,7 +2593,7 @@ async function main() {
           acquisitionSpend: ha.acquisitionSpend[fy] ?? null,
           goodwillImpairment: ha.goodwillImpairment[fy] ?? null,
           assetImpairment: ha.assetImpairment[fy] ?? null,
-          totalDebt: maxOf(hi.ltd[fy] != null || hi.cur[fy] != null ? (hi.ltd[fy] || 0) + (hi.cur[fy] || 0) : null, splitYear(fy), aggYear(fy)),
+          totalDebt: debtOfYear(fy),
           stockholdersEquity: hi.equity[fy] ?? null,
           minorityInterest: eqGate.minorityInterest[fy] ?? null,
           temporaryEquity: eqGate.temporaryEquity[fy] ?? null,
@@ -2903,11 +2915,20 @@ async function main() {
         return bas && (dil == null || days(dil, bas) > 730 && bas > dil) ? { sharesBasis: "basic" } : {};
       })()),
       lines: {
-        operatingIncome: deriveOpInc(oi?.val ?? null, revLatest, pick(CONCEPTS.costsAndExpenses), pick(CONCEPTS.netIncome), pick(CONCEPTS.incomeTaxExpense), pick(CONCEPTS.interestExpense)),
+        // The stale-current tripwire, applied to the operating line itself. `oi` is the newest year
+        // the OperatingIncomeLoss chain carries, and for a filer that stopped tagging it that is an
+        // old year: TJX's fiscal 2019 operating income ($4,763M) was served as fiscal 2026's
+        // against $7,378M, KLA's $772M against $5,890M, Devon's 2016 loss against a 2025 profit —
+        // 127 records in all (2026-12-18). A figure from behind the anchor year is dropped, and the
+        // derivation below then reads the year's own costs, or its pretax profit plus interest,
+        // exactly as the record's row for the same year does.
+        operatingIncome: deriveOpInc(oi && anchor?.fy != null && oi.fy != null && oi.fy < anchor.fy ? null : (oi?.val ?? null), revLatest, pick(CONCEPTS.costsAndExpenses), pick(CONCEPTS.netIncome), pick(CONCEPTS.incomeTaxExpense), pick(CONCEPTS.interestExpense)),
         interestExpense: pick(CONCEPTS.interestExpense),
         revenue: revLatest,
         netIncome: pick(CONCEPTS.netIncome),
-        totalDebt,
+        // The record's own series at the anchor year, never the newest value of each tag (see
+        // debtOfYear above).
+        totalDebt: anchor?.fy != null ? debtOfYear(anchor.fy) : totalDebt,
         cashFromOps: pick(CONCEPTS.cashFromOps),
         cfInvesting: anchor?.fy != null ? (ha.cashWalk[anchor.fy]?.cfi ?? null) : null,
         cfFinancing: anchor?.fy != null ? (ha.cashWalk[anchor.fy]?.cff ?? null) : null,
