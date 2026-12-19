@@ -118,6 +118,9 @@ async function getJSON(url) {
 // Total debt is read by one library function for every balance date (the years, the trailing
 // twelve months, the latest quarter), so the three cannot disagree on a rule.
 import { DEBT_TAGS, debtByYear, trailingDebt, liabilitiesWall } from "../src/lib/debt.mjs";
+// Stock comp from the notes where the cash flow statement does not tag it, on two agreeing
+// witnesses (src/lib/stockComp.mjs).
+import { STOCK_COMP_EXPENSE, STOCK_COMP_EQUITY, stockCompWitnessed, stockCompFromNotes } from "../src/lib/stockComp.mjs";
 
 // Concept tags in priority order. Companies report under different tags, so we
 // try each and take the first that yields a usable annual figure.
@@ -2416,6 +2419,21 @@ async function main() {
       goodwillImpairment: collectAnnual(facts, CONCEPTS.goodwillImpairment),
       assetImpairment: collectAnnual(facts, CONCEPTS.assetImpairment),
     };
+    // Stock comp for the years the cash flow statement leaves untagged, where the notes expense and
+    // the equity statement's recognition line agree (src/lib/stockComp.mjs). The years are the ones
+    // the record will show owner earnings for: its history rows (below) with operating cash.
+    const sbcNotes = stockCompFromNotes({
+      cashFlow: ha.stockBasedComp,
+      expense: collectAnnual(facts, [STOCK_COMP_EXPENSE]),
+      equity: collectAnnual(facts, [STOCK_COMP_EQUITY]),
+      years: Object.keys(ha.revenue).map(Number).sort((a, b) => a - b).slice(-historyDepth(ticker)).filter((fy) => ha.cashFromOps[fy] != null),
+    });
+    if (sbcNotes.filled.length) {
+      ha.stockBasedComp = sbcNotes.series;
+      console.warn(`  ! ${ticker} stock comp: filled from the notes expense and the equity statement, agreeing within 2%, for ${sbcNotes.filled.map((y) => `FY${y}`).join(", ")}`);
+    } else if (sbcNotes.refused) {
+      console.warn(`  ! ${ticker} stock comp: no add-back in its latest year, and the two notes witnesses do not both stand for FY${sbcNotes.refused}; the record stays before stock comp`);
+    }
     // Fill any year with no weighted-average share count using the period-end count (asset
     // managers and former partnerships like KKR report only shares outstanding), then correct
     // any year a filer tagged its counts in millions rather than units, so per-share figures
@@ -2833,7 +2851,14 @@ async function main() {
               return null;
             })(),
             intangibleAmortization: tf(CONCEPTS.intangibleAmortization),
-            stockBasedComp: tf(CONCEPTS.stockBasedComp),
+            // The add-back where tagged. Else, for a record the notes fill moved, the same two
+            // witnesses over the same trailing window; on the fiscal year itself, the year's figure.
+            stockBasedComp: tf(CONCEPTS.stockBasedComp) ?? (() => {
+              if (!sbcNotes.filled.length) return null;
+              if (ttmRev.isFY && anchor?.fy != null) return ha.stockBasedComp[anchor.fy] ?? null;
+              const e = ttmFlow(facts, [STOCK_COMP_EXPENSE]), q = ttmFlow(facts, [STOCK_COMP_EQUITY]);
+              return e && q && e.asOf === ttmRev.asOf && q.asOf === ttmRev.asOf ? stockCompWitnessed(e.val, q.val) : null;
+            })(),
             // Dividends ride the same trailing basis as netIncome, so any surface splitting
             // profit into paid-out and retained never mixes a TTM numerator with an FY
             // dividend (the mixed-vintage class the comment above warns about). Also what
@@ -3077,7 +3102,8 @@ async function main() {
           if (anchor?.fy != null && e.fy != null && e.fy < anchor.fy) return null;
           return e.val ?? null;
         })(),
-        stockBasedComp: pick(CONCEPTS.stockBasedComp),
+        // The add-back where the filer tags it; else the year the notes fill above supplied.
+        stockBasedComp: pick(CONCEPTS.stockBasedComp) ?? (anchor?.fy != null && sbcNotes.filled.includes(String(anchor.fy)) ? (ha.stockBasedComp[anchor.fy] ?? null) : null),
         // Both legs must come from the same fiscal year before they are added; a current-year
         // selling line summed onto a prior-year administrative one would be a new wrong number.
         // Read from the record's own cleaned series at the anchor year, so the current figure
