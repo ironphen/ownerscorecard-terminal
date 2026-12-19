@@ -6,6 +6,7 @@ import { splitFactorsByFy } from "../lib/capital.mjs";
 import { cashPayout, debtToAssets } from "../lib/reits.mjs";
 import { combinedRatio, lossRatio, expenseRatio, floatOf, insuranceFloat, costOfFloatAveraged } from "../lib/insurers.mjs";
 import { medicalLossRatio } from "../lib/managedCare.mjs";
+import { summaryWindows, summarize, pctSigned, pctPlain } from "../lib/recordSummary.mjs";
 import Term from "./Term.astro";
 
 const { company } = Astro.props;
@@ -60,27 +61,33 @@ const fmtCount = (v) => {
   return `${Math.round(v / 1e3)}K`;
 };
 const xStr = (v, dp = 1) => (v == null ? "—" : `${v.toFixed(dp)}×`);
+// Raw numbers behind a row's cells, for the summary columns (recordSummary.mjs). A row's `n` reads
+// the figure its cell prints; the summary only ever takes a year whose cell printed, so every guard
+// in a row's `get` (debt trust, operating-line trust, n/m) carries over without being restated.
+const absOf = (v) => (v == null ? null : Math.abs(v));
+const ratioOf = (n, d) => (n == null || !d ? null : n / d);
+const ps = (n, L) => (n != null && L && L.sharesDiluted ? n / L.sharesDiluted : null);
 
 // Row catalog, each reads one fiscal year's `lines`. `short` is the mobile label;
 // `g` groups the row for the banded layout (1 earnings, 2 returns & cash, 3 balance
 // sheet & capital), mirroring the order an owner reads a Value Line page.
 const ROW = {
   // --- group 1: what it earned ---
-  revenue: { label: "Revenue", short: "Revenue", g: 1, get: (L) => money(topLineRevenue(L, company)) },
+  revenue: { label: "Revenue", short: "Revenue", g: 1, s: "g", n: (L) => topLineRevenue(L, company), get: (L) => money(topLineRevenue(L, company)) },
   // The filer's first subtraction in dollars (record-table survey Build 6): the filed GrossProfit
   // subtotal where one exists, revenue less the cost line otherwise, refused wherever the margin is.
-  grossProfitRow: { label: "Gross profit", short: "Gross prof.", g: 1, get: (L) => money(grossProfitAbs(L)) },
-  grossMargin: { label: "Gross margin", short: "Gross mgn", g: 1, get: (L) => { const v = grossMargin(L); return v == null ? "—" : marginStr(v, 1, 0); } },
-  opMargin: { label: "Operating margin", short: "Op. mgn", g: 1, get: (L) => (oiOk ? marginStr(L.operatingIncome, L.revenue) : "—") },
-  nii: { label: "Net interest income", short: "Net int.", g: 1, get: (L) => money(L.netInterestIncome) },
-  premiums: { label: "Premiums earned", short: "Premiums", g: 1, get: (L) => money(L.premiumsEarned) },
-  invInc: { label: "Investment income", short: "Inv. inc.", g: 1, get: (L) => money(L.investmentIncome) },
-  provision: { label: "Credit-loss provision", short: "Provision", g: 1, kind: "neutral", get: (L) => money(L.provisionForCreditLosses) },
+  grossProfitRow: { label: "Gross profit", short: "Gross prof.", g: 1, s: "g", n: (L) => grossProfitAbs(L), get: (L) => money(grossProfitAbs(L)) },
+  grossMargin: { label: "Gross margin", short: "Gross mgn", g: 1, s: "a", n: (L) => grossMargin(L), get: (L) => { const v = grossMargin(L); return v == null ? "—" : marginStr(v, 1, 0); } },
+  opMargin: { label: "Operating margin", short: "Op. mgn", g: 1, s: "a", n: (L) => ratioOf(L.operatingIncome, L.revenue), get: (L) => (oiOk ? marginStr(L.operatingIncome, L.revenue) : "—") },
+  nii: { label: "Net interest income", short: "Net int.", g: 1, s: "g", n: (L) => L.netInterestIncome, get: (L) => money(L.netInterestIncome) },
+  premiums: { label: "Premiums earned", short: "Premiums", g: 1, s: "g", n: (L) => L.premiumsEarned, get: (L) => money(L.premiumsEarned) },
+  invInc: { label: "Investment income", short: "Inv. inc.", g: 1, s: "g", n: (L) => L.investmentIncome, get: (L) => money(L.investmentIncome) },
+  provision: { label: "Credit-loss provision", short: "Provision", g: 1, kind: "neutral", s: "t", n: (L) => L.provisionForCreditLosses, get: (L) => money(L.provisionForCreditLosses) },
   // The filer's own pretax subtotal (record-table survey Build 5): the income statement's last
   // stop before the government's share, and the denominator Gate E holds the tax rate to.
-  pretax: { label: "Pretax income", short: "Pretax", g: 1, get: (L) => money(L.pretaxIncome) },
-  netIncome: { label: "Net income", short: "Net inc.", g: 1, get: (L) => money(L.netIncome) },
-  netMargin: { label: "Net margin", short: "Net mgn", g: 1, get: (L) => marginStr(L.netIncome, L.revenue) },
+  pretax: { label: "Pretax income", short: "Pretax", g: 1, s: "g", n: (L) => L.pretaxIncome, get: (L) => money(L.pretaxIncome) },
+  netIncome: { label: "Net income", short: "Net inc.", g: 1, s: "g", n: (L) => L.netIncome, get: (L) => money(L.netIncome) },
+  netMargin: { label: "Net margin", short: "Net mgn", g: 1, s: "a", n: (L) => ratioOf(L.netIncome, L.revenue), get: (L) => marginStr(L.netIncome, L.revenue) },
   // --- group 4: the per-share array, a Value Line page's heart — every owner figure reduced to one
   // share, so the share-count effect is legible: revenue can climb while revenue/share stalls (dilution)
   // or outruns it (buybacks). Owner earnings and free cash flow per share are the GBM upgrade to Value
@@ -88,52 +95,52 @@ const ROW = {
   // The share basis is diluted for nearly every filer; the exceptions (Exxon's pattern) tag only a
   // basic weighted average, and the fetcher marks them — calling a basic count "diluted" is a wrong
   // word even when the two are numerically identical (2026-07-18).
-  eps: { label: company?.sharesBasis === "basic" ? "EPS (basic)" : "EPS (diluted)", short: "EPS", g: 4, get: (L) => perShare(L.netIncome, L.sharesDiluted) },
-  revenuePS: { label: "Revenue / share", short: "Rev/sh", g: 4, get: (L) => perShare(topLineRevenue(L, company), L.sharesDiluted) },
-  ownerEarningsPS: { label: "Owner earnings / share", short: "OE/sh", g: 4, get: (L) => perShare(ownerEarningsAbs(L, company), L.sharesDiluted) },
-  fcfPS: { label: "Free cash flow / share", short: "FCF/sh", g: 4, get: (L) => perShare(freeCashFlowAbs(L), L.sharesDiluted) },
-  capexPS: { label: "Cap. spending / share", short: "Capex/sh", g: 4, get: (L) => perShare(L.capex != null ? Math.abs(L.capex) : null, L.sharesDiluted) },
+  eps: { label: company?.sharesBasis === "basic" ? "EPS (basic)" : "EPS (diluted)", short: "EPS", g: 4, s: "g", n: (L) => ps(L.netIncome, L), get: (L) => perShare(L.netIncome, L.sharesDiluted) },
+  revenuePS: { label: "Revenue / share", short: "Rev/sh", g: 4, s: "g", n: (L) => ps(topLineRevenue(L, company), L), get: (L) => perShare(topLineRevenue(L, company), L.sharesDiluted) },
+  ownerEarningsPS: { label: "Owner earnings / share", short: "OE/sh", g: 4, s: "g", n: (L) => ps(ownerEarningsAbs(L, company), L), get: (L) => perShare(ownerEarningsAbs(L, company), L.sharesDiluted) },
+  fcfPS: { label: "Free cash flow / share", short: "FCF/sh", g: 4, s: "g", n: (L) => ps(freeCashFlowAbs(L), L), get: (L) => perShare(freeCashFlowAbs(L), L.sharesDiluted) },
+  capexPS: { label: "Cap. spending / share", short: "Capex/sh", g: 4, s: "g", n: (L) => ps(absOf(L.capex), L), get: (L) => perShare(L.capex != null ? Math.abs(L.capex) : null, L.sharesDiluted) },
   // --- group 2: the cash an owner can take, shown as Buffett's bridge so the figure is
   // transparent, operating cash flow, less capex, equals owner earnings. Capex is never
   // hidden: it is half the definition, and in the AI build-out increasingly the half that
   // moves (Capcom's capex nearly halves its owner earnings; Microsoft's capex/revenue has
   // tripled). Then the returns earned on the capital tied up. ---
-  cashFromOps: { label: "Operating cash flow", short: "Op. cash", g: 2, get: (L) => money(L.cashFromOps) },
+  cashFromOps: { label: "Operating cash flow", short: "Op. cash", g: 2, s: "g", n: (L) => L.cashFromOps, get: (L) => money(L.cashFromOps) },
   // The other two thirds of the cash-flow statement (record-table survey Build 8), as-filed and
   // ungated; the Change-in-cash cell is Gate C's — it renders only where the walk closed on the
   // filer's own delta, so a reader adding the column always lands on it. Signed as filed: heavy
   // investing outflow is a fact of the year, not a verdict, so no tone color.
-  cfInvesting: { label: "Investing cash flow", short: "Inv. cash", g: 2, kind: "neutral", get: (L) => money(L.cfInvesting) },
-  cfFinancing: { label: "Financing cash flow", short: "Fin. cash", g: 2, kind: "neutral", get: (L) => money(L.cfFinancing) },
-  fxEffect: { label: "Exchange-rate effect", short: "FX", g: 2, kind: "neutral", get: (L) => money(L.fxEffect) },
-  deltaCash: { label: "Change in cash", short: "Δ cash", g: 2, kind: "neutral", get: (L) => money(L.deltaCash) },
+  cfInvesting: { label: "Investing cash flow", short: "Inv. cash", g: 2, kind: "neutral", s: "t", n: (L) => L.cfInvesting, get: (L) => money(L.cfInvesting) },
+  cfFinancing: { label: "Financing cash flow", short: "Fin. cash", g: 2, kind: "neutral", s: "t", n: (L) => L.cfFinancing, get: (L) => money(L.cfFinancing) },
+  fxEffect: { label: "Exchange-rate effect", short: "FX", g: 2, kind: "neutral", s: "t", n: (L) => L.fxEffect, get: (L) => money(L.fxEffect) },
+  deltaCash: { label: "Change in cash", short: "Δ cash", g: 2, kind: "neutral", s: "t", n: (L) => L.deltaCash, get: (L) => money(L.deltaCash) },
   // Stock comp as filed, the third term of owner earnings, set directly above it so the row's
   // arithmetic can be checked down the column: operating cash − maintenance capex − stock comp.
-  stockComp: { label: "Stock comp", short: "Stock comp", g: 2, kind: "neutral", get: (L) => money(L.stockBasedComp) },
-  ownerEarnings: { label: "Owner earnings", short: "Owner earn.", g: 2, get: (L) => { const oe = ownerEarningsAbs(L, company); return oe == null ? "—" : money(oe); } },
-  oeMargin: { label: "Owner earnings margin", short: "OE mgn", g: 2, get: (L) => marginStr(ownerEarningsAbs(L, company), L.revenue) },
+  stockComp: { label: "Stock comp", short: "Stock comp", g: 2, kind: "neutral", s: "g", n: (L) => L.stockBasedComp, get: (L) => money(L.stockBasedComp) },
+  ownerEarnings: { label: "Owner earnings", short: "Owner earn.", g: 2, s: "g", n: (L) => ownerEarningsAbs(L, company), get: (L) => { const oe = ownerEarningsAbs(L, company); return oe == null ? "—" : money(oe); } },
+  oeMargin: { label: "Owner earnings margin", short: "OE mgn", g: 2, s: "a", n: (L) => ratioOf(ownerEarningsAbs(L, company), L.revenue), get: (L) => marginStr(ownerEarningsAbs(L, company), L.revenue) },
   // Free cash flow sits beside owner earnings as the conventional figure: operating cash less all
   // capital spending, before stock comp. Against owner earnings the gap is the growth capex owner
   // earnings excludes, less the stock comp it deducts, so neither a build-out nor a pay packet can
   // hide behind the higher figure. The note under the table says which side of stock comp each sits on.
-  freeCashFlow: { label: "Free cash flow", short: "FCF", g: 2, get: (L) => { const f = freeCashFlowAbs(L); return f == null ? "—" : money(f); } },
-  fcfMargin: { label: "Free cash flow margin", short: "FCF mgn", g: 2, get: (L) => marginStr(freeCashFlowAbs(L), L.revenue) },
-  roic: { label: "ROIC", short: "ROIC", g: 2, get: (L) => { if (!debtOk || !oiOk) return "—"; const r = roicValue(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  freeCashFlow: { label: "Free cash flow", short: "FCF", g: 2, s: "g", n: (L) => freeCashFlowAbs(L), get: (L) => { const f = freeCashFlowAbs(L); return f == null ? "—" : money(f); } },
+  fcfMargin: { label: "Free cash flow margin", short: "FCF mgn", g: 2, s: "a", n: (L) => ratioOf(freeCashFlowAbs(L), L.revenue), get: (L) => marginStr(freeCashFlowAbs(L), L.revenue) },
+  roic: { label: "ROIC", short: "ROIC", g: 2, s: "a", n: (L) => roicValue(L), get: (L) => { if (!debtOk || !oiOk) return "—"; const r = roicValue(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
   // The same return with the operating lease liability counted as capital and the interest inside
   // the rent as profit (fundamentals.mjs roicWithLeasesValue). Only where the tile's rule finds a
   // return to report (leaseRowOn above), and only for the years the record carries lease terms —
   // fiscal 2019 at the earliest, when the liability first reached the balance sheet. The sparse-row
   // floor below keeps the row off a record that carries fewer than three such years.
-  roicLeases: { label: "ROIC incl. operating leases", short: "ROIC+leases", g: 2, get: (L) => { if (!leaseRowOn || !debtOk) return "—"; const r = roicWithLeasesValue(L, company); if (r == null) return "—"; const n = (r * 100).toFixed(0); return `${n === "-0" ? "0" : n}%`; } },
-  roe: { label: "Return on equity", short: "ROE", g: 2, get: (L) => { const r = returnOnEquity(L); return r == null || !(L.stockholdersEquity > 0) ? "—" : `${(r * 100).toFixed(0)}%`; } },
-  // Retained to equity — Value Line's "Retained to Com Eq", and the engine behind the per-share growth
+  roicLeases: { label: "ROIC incl. operating leases", short: "ROIC+leases", g: 2, s: "a", n: (L) => roicWithLeasesValue(L, company), get: (L) => { if (!leaseRowOn || !debtOk) return "—"; const r = roicWithLeasesValue(L, company); if (r == null) return "—"; const n = (r * 100).toFixed(0); return `${n === "-0" ? "0" : n}%`; } },
+  roe: { label: "Return on equity", short: "ROE", g: 2, s: "a", n: (L) => returnOnEquity(L), get: (L) => { const r = returnOnEquity(L); return r == null || !(L.stockholdersEquity > 0) ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  // Retained to equity — Value Line's "Retained to Com Eq", and the engine behind the per-share rates
   // block: earnings kept (net income less dividends) as a share of equity is the rate book value
   // compounds from within, i.e. return on equity × the share of earnings retained. Neutral, not a verdict:
   // a high rate means heavy reinvestment, a low or negative one means cash returned — good or bad only
   // against the returns that reinvestment earns. Dividends-null reads as full retention (none paid)
   // only for a company that never shows a dividend; for a payer a null year is a gap in the data, and
   // pretending it retained everything would print an ROE-size jump beside the real cells — so "—".
-  retainedToEquity: { label: "Retained to equity", short: "Retained/eq", g: 2, kind: "neutral", get: (L) => {
+  retainedToEquity: { label: "Retained to equity", short: "Retained/eq", g: 2, kind: "neutral", s: "a", n: (L) => ratioOf(L.netIncome - (absOf(L.dividendsPaid) || 0), L.stockholdersEquity), get: (L) => {
     if (L.netIncome == null || !(L.stockholdersEquity > 0)) return "—";
     if (L.dividendsPaid == null && everPaidDiv) return "—"; // unknown, not zero, for a dividend payer
     // A partnership's null is missing data, never "none paid": distributions file under tags the
@@ -143,44 +150,44 @@ const ROW = {
     const div = L.dividendsPaid != null ? Math.abs(L.dividendsPaid) : 0;
     return marginStr(L.netIncome - div, L.stockholdersEquity, 0);
   } },
-  roa: { label: "Return on assets", short: "ROA", g: 2, get: (L) => { const r = returnOnAssets(L); return r == null ? "—" : `${(r * 100).toFixed(1)}%`; } },
-  rotce: { label: "Return on tangible equity", short: "ROTCE", g: 2, get: (L) => { const r = returnOnTangibleEquity(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
-  efficiency: { label: "Efficiency ratio", short: "Effic.", g: 2, get: (L) => { const r = efficiencyRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  roa: { label: "Return on assets", short: "ROA", g: 2, s: "a", n: (L) => returnOnAssets(L), get: (L) => { const r = returnOnAssets(L); return r == null ? "—" : `${(r * 100).toFixed(1)}%`; } },
+  rotce: { label: "Return on tangible equity", short: "ROTCE", g: 2, s: "a", n: (L) => returnOnTangibleEquity(L), get: (L) => { const r = returnOnTangibleEquity(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  efficiency: { label: "Efficiency ratio", short: "Effic.", g: 2, s: "a", n: (L) => efficiencyRatio(L), get: (L) => { const r = efficiencyRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
   // The banks' interest legs: NII becomes a checked subtotal a reader can add.
-  intIncome: { label: "Interest income", short: "Int. inc.", g: 1, get: (L) => money(L.totalInterestIncome) },
-  intExpenseBank: { label: "Interest expense", short: "Int. exp.", g: 1, kind: "neutral", get: (L) => money(L.totalInterestExpense) },
+  intIncome: { label: "Interest income", short: "Int. inc.", g: 1, s: "g", n: (L) => L.totalInterestIncome, get: (L) => money(L.totalInterestIncome) },
+  intExpenseBank: { label: "Interest expense", short: "Int. exp.", g: 1, kind: "neutral", s: "g", n: (L) => L.totalInterestExpense, get: (L) => money(L.totalInterestExpense) },
   // The insurer's written-vs-earned pair and the two halves of the combined ratio.
-  premiumsWritten: { label: "Premiums written (net)", short: "Prem. written", g: 1, get: (L) => money(L.premiumsWrittenNet) },
-  expenseRatioRow: { label: "Expense ratio", short: "Expense", g: 2, get: (L) => { const r = expenseRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  premiumsWritten: { label: "Premiums written (net)", short: "Prem. written", g: 1, s: "g", n: (L) => L.premiumsWrittenNet, get: (L) => money(L.premiumsWrittenNet) },
+  expenseRatioRow: { label: "Expense ratio", short: "Expense", g: 2, s: "a", n: (L) => expenseRatio(L), get: (L) => { const r = expenseRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
   // The honesty meter, finally on the record: the filer's own restatement of what its old
   // accident years actually cost. Signed as filed — negative is favorable (reserves released),
   // the sign convention verified pool-wide by the insurance desk (uniform; TRV's flipped custom
   // tag corrected at extraction).
-  reserveDev: { label: "Prior-yr reserve development", short: "Reserve dev.", g: 2, kind: "dev", get: (L) => money(L.reserveDevelopmentPriorYear) },
+  reserveDev: { label: "Prior-yr reserve development", short: "Reserve dev.", g: 2, kind: "dev", s: "t", n: (L) => L.reserveDevelopmentPriorYear, get: (L) => money(L.reserveDevelopmentPriorYear) },
   // The bank's loan book beside the reserve held against it — the balance-sheet band opens on
   // what the bank actually owns.
-  loans: { label: "Loans held for investment", short: "Loans", g: 3, get: (L) => money(L.loansHeldForInvestment) },
-  allowance: { label: "Credit-loss allowance", short: "Allowance", g: 3, kind: "neutral", get: (L) => money(L.allowanceForCreditLosses) },
-  intExpense: { label: "Interest expense", short: "Int. exp.", g: 3, kind: "neutral", get: (L) => money(L.interestExpense) },
-  combined: { label: "Combined ratio", short: "Combined", g: 2, get: (L) => { const c = combinedRatio(L); return c == null ? "—" : `≈ ${(c * 100).toFixed(0)}%`; } },
-  lossRatio: { label: "Loss ratio", short: "Loss", g: 2, get: (L) => { const r = lossRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
-  mlr: { label: "Medical loss ratio", short: "MLR", g: 1, get: (L) => { const r = medicalLossRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
-  cashOps: { label: "Cash from operations", short: "Op. cash", g: 2, get: (L) => money(L.cashFromOps) },
+  loans: { label: "Loans held for investment", short: "Loans", g: 3, s: "g", n: (L) => L.loansHeldForInvestment, get: (L) => money(L.loansHeldForInvestment) },
+  allowance: { label: "Credit-loss allowance", short: "Allowance", g: 3, kind: "neutral", s: "g", n: (L) => L.allowanceForCreditLosses, get: (L) => money(L.allowanceForCreditLosses) },
+  intExpense: { label: "Interest expense", short: "Int. exp.", g: 3, kind: "neutral", s: "g", n: (L) => L.interestExpense, get: (L) => money(L.interestExpense) },
+  combined: { label: "Combined ratio", short: "Combined", g: 2, s: "a", n: (L) => combinedRatio(L), get: (L) => { const c = combinedRatio(L); return c == null ? "—" : `≈ ${(c * 100).toFixed(0)}%`; } },
+  lossRatio: { label: "Loss ratio", short: "Loss", g: 2, s: "a", n: (L) => lossRatio(L), get: (L) => { const r = lossRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  mlr: { label: "Medical loss ratio", short: "MLR", g: 1, s: "a", n: (L) => medicalLossRatio(L), get: (L) => { const r = medicalLossRatio(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  cashOps: { label: "Cash from operations", short: "Op. cash", g: 2, s: "g", n: (L) => L.cashFromOps, get: (L) => money(L.cashFromOps) },
   // Capex sits in group 2, inside the owner-earnings bridge above, because it is a direct
   // subtraction from the cash an owner can take, not a balance-sheet afterthought.
-  capex: { label: "Capex", short: "Capex", g: 2, get: (L) => (L.capex != null ? money(Math.abs(L.capex)) : "—") },
-  capexToRev: { label: "Capex / revenue", short: "Capex/rev", g: 2, get: (L) => marginStr(L.capex != null ? Math.abs(L.capex) : null, L.revenue) },
-  capexToDep: { label: "Capex vs depreciation", short: "Capex/dep", g: 2, get: (L) => (L.capex != null && L.depreciation ? `${(Math.abs(L.capex) / L.depreciation).toFixed(2)}×` : "—") },
+  capex: { label: "Capex", short: "Capex", g: 2, s: "g", n: (L) => absOf(L.capex), get: (L) => (L.capex != null ? money(Math.abs(L.capex)) : "—") },
+  capexToRev: { label: "Capex / revenue", short: "Capex/rev", g: 2, s: "a", n: (L) => ratioOf(absOf(L.capex), L.revenue), get: (L) => marginStr(L.capex != null ? Math.abs(L.capex) : null, L.revenue) },
+  capexToDep: { label: "Capex vs depreciation", short: "Capex/dep", g: 2, s: "ax", n: (L) => ratioOf(absOf(L.capex), L.depreciation), get: (L) => (L.capex != null && L.depreciation ? `${(Math.abs(L.capex) / L.depreciation).toFixed(2)}×` : "—") },
   // --- group 3: what it owns and owes, and what owners get ---
-  sbcToRev: { label: "Stock comp / revenue", short: "SBC/rev", g: 3, get: (L) => marginStr(L.stockBasedComp, L.revenue) },
-  shares: { label: company?.sharesBasis === "basic" ? "Shares out (basic avg)" : "Shares out (diluted)", short: "Shares", g: 4, get: (L) => fmtCount(L.sharesDiluted) },
-  totalDebt: { label: "Total debt", short: "Debt", g: 3, get: (L) => (debtOk ? money(L.totalDebt) : "—") },
-  deposits: { label: "Deposits", short: "Deposits", g: 3, get: (L) => money(L.deposits) },
-  cash: { label: "Cash & investments", short: "Cash+inv", g: 3, get: (L) => { const v = liquidAssets(L); return v == null ? "—" : money(v); } },
+  sbcToRev: { label: "Stock comp / revenue", short: "SBC/rev", g: 3, s: "a", n: (L) => ratioOf(L.stockBasedComp, L.revenue), get: (L) => marginStr(L.stockBasedComp, L.revenue) },
+  shares: { label: company?.sharesBasis === "basic" ? "Shares out (basic avg)" : "Shares out (diluted)", short: "Shares", g: 4, s: "g", n: (L) => L.sharesDiluted, get: (L) => fmtCount(L.sharesDiluted) },
+  totalDebt: { label: "Total debt", short: "Debt", g: 3, s: "g", n: (L) => L.totalDebt, get: (L) => (debtOk ? money(L.totalDebt) : "—") },
+  deposits: { label: "Deposits", short: "Deposits", g: 3, s: "g", n: (L) => L.deposits, get: (L) => money(L.deposits) },
+  cash: { label: "Cash & investments", short: "Cash+inv", g: 3, s: "g", n: (L) => liquidAssets(L), get: (L) => { const v = liquidAssets(L); return v == null ? "—" : money(v); } },
   // The portfolio total as-filed (record-table survey Build 7): for an insurer the portfolio IS
   // the business, and the liquid-assets composite understated Chubb's book 23-fold. Heads the
   // insurer balance-sheet band; component-only taggers (Berkshire, Aflac) prune to a dash.
-  investmentsTotal: { label: "Investments (total)", short: "Investments", g: 3, get: (L) => money(L.investmentsTotal) },
+  investmentsTotal: { label: "Investments (total)", short: "Investments", g: 3, s: "g", n: (L) => L.investmentsTotal, get: (L) => money(L.investmentsTotal) },
   netDebt: {
     label: "Net debt / (cash)", short: "Net debt", g: 3, kind: "netdebt",
     get: (L) => {
@@ -189,13 +196,13 @@ const ROW = {
       return money((L.totalDebt || 0) - (liquidAssets(L) || 0));
     },
   },
-  intCov: { label: "Interest coverage", short: "Int. cov.", g: 3, get: (L) => (L.operatingIncome != null && L.interestExpense != null && L.interestExpense > 0 ? xStr(L.operatingIncome / L.interestExpense) : "—") },
+  intCov: { label: "Interest coverage", short: "Int. cov.", g: 3, s: "ax", n: (L) => ratioOf(L.operatingIncome, L.interestExpense), get: (L) => (L.operatingIncome != null && L.interestExpense != null && L.interestExpense > 0 ? xStr(L.operatingIncome / L.interestExpense) : "—") },
   // The claims run completes (record-table survey Build 10, behind Gate A): every dollar of the
   // filer's own liabilities total, the mezzanine standing between debt and equity, and the
   // outside shareholders' slice — so the balance-sheet band closes on an identity the reader
   // can check by addition. The NCI row suppresses where Gate B stored including-NCI equity
   // (printing it again would double-count).
-  totalLiabilitiesRow: { label: "Total liabilities", short: "Total liab.", g: 3, kind: "neutral", get: (L) => money(L.totalLiabilities) },
+  totalLiabilitiesRow: { label: "Total liabilities", short: "Total liab.", g: 3, kind: "neutral", s: "g", n: (L) => L.totalLiabilities, get: (L) => money(L.totalLiabilities) },
   redeemableRow: { label: "Redeemable interests", short: "Redeemable", g: 3, kind: "neutral", get: (L) => money(L.temporaryEquity) },
   nciRow: { label: "Noncontrolling interests", short: "NCI", g: 3, kind: "neutral", get: (L) => (company?.equityBasis ? "—" : money(L.minorityInterest)) },
   ndEbitda: {
@@ -209,7 +216,7 @@ const ROW = {
       return nd <= 0 ? "net cash" : xStr(nd / ebitda);
     },
   },
-  debtAssets: { label: "Debt / assets", short: "Debt/assets", g: 3, get: (L) => { const d = debtToAssets(L); return d == null ? "—" : `${(d * 100).toFixed(0)}%`; } },
+  debtAssets: { label: "Debt / assets", short: "Debt/assets", g: 3, s: "a", n: (L) => debtToAssets(L), get: (L) => { const d = debtToAssets(L); return d == null ? "—" : `${(d * 100).toFixed(0)}%`; } },
   // THE FLOAT RECORD (solvency-sight Build 6): the through-cycle view Buffett's letters print for
   // Berkshire, computed per year on the desk's full arithmetic — never the old gross-reserves
   // reading, which overstated every cedent. ONE BASIS PER ROW: the row resolves on the dominant
@@ -223,54 +230,54 @@ const ROW = {
   // resolves on the same basis — a cross-basis or gap-year average is two records dressed as one.
   // Negative is favorable (paid to hold), so the row colors like reserve development.
   costOfFloatRow: { label: "Cost of float (avg)", short: "Float cost", g: 2, kind: "dev", get: (L, i) => (cofCellsByIdx ? cofCellsByIdx[i] : "—") },
-  dps: { label: "Dividends / share", short: "Div/sh", g: 4, get: (L) => perShare(L.dividendsPaid != null ? Math.abs(L.dividendsPaid) : null, L.sharesDiluted) },
-  payoutNI: { label: "Dividend payout", short: "Payout", g: 3, get: (L) => marginStr(L.dividendsPaid != null ? Math.abs(L.dividendsPaid) : null, L.netIncome > 0 ? L.netIncome : null, 0) },
-  payout: { label: "Dividend / operating cash", short: "Payout", g: 3, get: (L) => { const p = cashPayout(L); return p == null ? "—" : `${(p * 100).toFixed(0)}%`; } },
-  bvps: { label: "Book value / share", short: "BVPS", g: 4, get: (L) => perShare(L.stockholdersEquity, L.sharesDiluted) },
-  tbvps: { label: "Tangible book / share", short: "TBVPS", g: 4, get: (L) => perShare(tangibleEquity(L), L.sharesDiluted) },
+  dps: { label: "Dividends / share", short: "Div/sh", g: 4, s: "g", n: (L) => ps(absOf(L.dividendsPaid), L), get: (L) => perShare(L.dividendsPaid != null ? Math.abs(L.dividendsPaid) : null, L.sharesDiluted) },
+  payoutNI: { label: "Dividend payout", short: "Payout", g: 3, s: "a", n: (L) => ratioOf(absOf(L.dividendsPaid), L.netIncome > 0 ? L.netIncome : null), get: (L) => marginStr(L.dividendsPaid != null ? Math.abs(L.dividendsPaid) : null, L.netIncome > 0 ? L.netIncome : null, 0) },
+  payout: { label: "Dividend / operating cash", short: "Payout", g: 3, s: "a", n: (L) => cashPayout(L), get: (L) => { const p = cashPayout(L); return p == null ? "—" : `${(p * 100).toFixed(0)}%`; } },
+  bvps: { label: "Book value / share", short: "BVPS", g: 4, s: "g", n: (L) => ps(L.stockholdersEquity, L), get: (L) => perShare(L.stockholdersEquity, L.sharesDiluted) },
+  tbvps: { label: "Tangible book / share", short: "TBVPS", g: 4, s: "g", n: (L) => ps(tangibleEquity(L), L), get: (L) => perShare(tangibleEquity(L), L.sharesDiluted) },
   // --- fuller income-statement, cash-flow and balance-sheet detail, so the record reads as the
   // whole three-statement snapshot a Value Line page gives, not just the headline lines. Money
   // balances and flows carry no good/bad tone (kind: neutral); a goodwill write-down is the one
   // that does (kind: charge), since it is the admission a past deal was worth less than its price. ---
-  sga: { label: "SG&A / revenue", short: "SG&A/rev", g: 1, kind: "neutral", get: (L) => marginStr(L.sgaExpense, L.revenue, 0) },
-  rnd: { label: "R&D / revenue", short: "R&D/rev", g: 1, kind: "neutral", get: (L) => marginStr(L.researchDevelopment, L.revenue, 0) },
-  opIncome: { label: "Operating income", short: "Op. inc.", g: 1, get: (L) => (oiOk ? money(L.operatingIncome) : "—") },
-  taxRate: { label: "Effective tax rate", short: "Tax rate", g: 1, kind: "neutral", get: (L) => { const r = effectiveTaxRate(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
+  sga: { label: "SG&A / revenue", short: "SG&A/rev", g: 1, kind: "neutral", s: "a", n: (L) => ratioOf(L.sgaExpense, L.revenue), get: (L) => marginStr(L.sgaExpense, L.revenue, 0) },
+  rnd: { label: "R&D / revenue", short: "R&D/rev", g: 1, kind: "neutral", s: "a", n: (L) => ratioOf(L.researchDevelopment, L.revenue), get: (L) => marginStr(L.researchDevelopment, L.revenue, 0) },
+  opIncome: { label: "Operating income", short: "Op. inc.", g: 1, s: "g", n: (L) => L.operatingIncome, get: (L) => (oiOk ? money(L.operatingIncome) : "—") },
+  taxRate: { label: "Effective tax rate", short: "Tax rate", g: 1, kind: "neutral", s: "a", n: (L) => effectiveTaxRate(L), get: (L) => { const r = effectiveTaxRate(L); return r == null ? "—" : `${(r * 100).toFixed(0)}%`; } },
   // Depreciation is an add-back, always positive; a negative tag is a sign error, so show its magnitude.
-  depreciation: { label: "Depreciation", short: "Deprec.", g: 2, kind: "neutral", get: (L) => (L.depreciation == null ? "—" : money(Math.abs(L.depreciation))) },
+  depreciation: { label: "Depreciation", short: "Deprec.", g: 2, kind: "neutral", s: "g", n: (L) => absOf(L.depreciation), get: (L) => (L.depreciation == null ? "—" : money(Math.abs(L.depreciation))) },
   // The rest of what turns profit into operating cash: the change in working capital and the other
   // non-cash items the cash-flow statement reconciles (deferred tax, gains, equity-method profit
   // booked through investing). Operating cash less net income, depreciation and stock comp — the same
   // figure the owner-earnings bridge carries — so a year where cash and profit part ways is legible
   // in the record, not only in the bridge. Big swings here are usually timing — receivables, payables,
   // tax and accrual balances shifting between years — not a change in the business's earning power.
-  wcOther: { label: "Working capital & other", short: "WC & other", g: 2, kind: "neutral", get: (L) => (L.cashFromOps != null && L.netIncome != null ? money(L.cashFromOps - L.netIncome - (L.depreciation || 0) - (L.stockBasedComp || 0)) : "—") },
-  acquisitions: { label: "Acquisitions", short: "Acquis.", g: 2, kind: "neutral", get: (L) => (L.acquisitionSpend != null ? money(Math.max(0, L.acquisitionSpend)) : "—") },
-  dividendsPaidAbs: { label: "Dividends paid", short: "Div. paid", g: 2, get: (L) => (L.dividendsPaid != null ? money(Math.abs(L.dividendsPaid)) : "—") },
-  buybacksAbs: { label: "Buybacks", short: "Buybacks", g: 2, get: (L) => (L.buybacks != null ? money(Math.abs(L.buybacks)) : "—") },
-  receivables: { label: "Receivables", short: "Receiv.", g: 3, kind: "neutral", get: (L) => money(L.receivables) },
-  inventoryRow: { label: "Inventory", short: "Invent.", g: 3, kind: "neutral", get: (L) => money(L.inventory) },
-  accountsPayable: { label: "Accounts payable", short: "Payables", g: 3, kind: "neutral", get: (L) => money(L.accountsPayable) },
-  currentAssets: { label: "Current assets", short: "Cur. assets", g: 3, kind: "neutral", get: (L) => money(L.currentAssets) },
-  currentLiabilities: { label: "Current liabilities", short: "Cur. liab.", g: 3, kind: "neutral", get: (L) => money(L.currentLiabilities) },
+  wcOther: { label: "Working capital & other", short: "WC & other", g: 2, kind: "neutral", s: "t", n: (L) => L.cashFromOps != null && L.netIncome != null ? L.cashFromOps - L.netIncome - (L.depreciation || 0) - (L.stockBasedComp || 0) : null, get: (L) => (L.cashFromOps != null && L.netIncome != null ? money(L.cashFromOps - L.netIncome - (L.depreciation || 0) - (L.stockBasedComp || 0)) : "—") },
+  acquisitions: { label: "Acquisitions", short: "Acquis.", g: 2, kind: "neutral", s: "t", n: (L) => L.acquisitionSpend != null ? Math.max(0, L.acquisitionSpend) : null, get: (L) => (L.acquisitionSpend != null ? money(Math.max(0, L.acquisitionSpend)) : "—") },
+  dividendsPaidAbs: { label: "Dividends paid", short: "Div. paid", g: 2, s: "g", n: (L) => absOf(L.dividendsPaid), get: (L) => (L.dividendsPaid != null ? money(Math.abs(L.dividendsPaid)) : "—") },
+  buybacksAbs: { label: "Buybacks", short: "Buybacks", g: 2, s: "t", n: (L) => absOf(L.buybacks), get: (L) => (L.buybacks != null ? money(Math.abs(L.buybacks)) : "—") },
+  receivables: { label: "Receivables", short: "Receiv.", g: 3, kind: "neutral", s: "g", n: (L) => L.receivables, get: (L) => money(L.receivables) },
+  inventoryRow: { label: "Inventory", short: "Invent.", g: 3, kind: "neutral", s: "g", n: (L) => L.inventory, get: (L) => money(L.inventory) },
+  accountsPayable: { label: "Accounts payable", short: "Payables", g: 3, kind: "neutral", s: "g", n: (L) => L.accountsPayable, get: (L) => money(L.accountsPayable) },
+  currentAssets: { label: "Current assets", short: "Cur. assets", g: 3, kind: "neutral", s: "g", n: (L) => L.currentAssets, get: (L) => money(L.currentAssets) },
+  currentLiabilities: { label: "Current liabilities", short: "Cur. liab.", g: 3, kind: "neutral", s: "g", n: (L) => L.currentLiabilities, get: (L) => money(L.currentLiabilities) },
   // Fixed assets, the missing tangible anchor of band 3 (record-table survey Build 3).
-  netPPERow: { label: "Net PP&E", short: "Net PP&E", g: 3, kind: "neutral", get: (L) => money(L.netPPE) },
+  netPPERow: { label: "Net PP&E", short: "Net PP&E", g: 3, kind: "neutral", s: "g", n: (L) => L.netPPE, get: (L) => money(L.netPPE) },
   // The regulated balance sheet's own pair (record-table survey Build 9), as-filed and never
   // netted: what the commission owes the shareholders, and what the shareholders owe the
   // ratepayers. Both neutral — a net regulatory liability position is economics, not a fault.
-  regAssets: { label: "Regulatory assets", short: "Reg. assets", g: 3, kind: "neutral", get: (L) => money(L.regulatoryAssets) },
-  regLiabilities: { label: "Regulatory liabilities", short: "Reg. liab.", g: 3, kind: "neutral", get: (L) => money(L.regulatoryLiabilities) },
-  goodwillRow: { label: "Goodwill", short: "Goodwill", g: 3, kind: "neutral", get: (L) => money(L.goodwill) },
-  totalAssets: { label: "Total assets", short: "Assets", g: 3, kind: "neutral", get: (L) => money(L.totalAssets) },
+  regAssets: { label: "Regulatory assets", short: "Reg. assets", g: 3, kind: "neutral", s: "g", n: (L) => L.regulatoryAssets, get: (L) => money(L.regulatoryAssets) },
+  regLiabilities: { label: "Regulatory liabilities", short: "Reg. liab.", g: 3, kind: "neutral", s: "g", n: (L) => L.regulatoryLiabilities, get: (L) => money(L.regulatoryLiabilities) },
+  goodwillRow: { label: "Goodwill", short: "Goodwill", g: 3, kind: "neutral", s: "g", n: (L) => L.goodwill, get: (L) => money(L.goodwill) },
+  totalAssets: { label: "Total assets", short: "Assets", g: 3, kind: "neutral", s: "g", n: (L) => L.totalAssets, get: (L) => money(L.totalAssets) },
   // A partnership's book is partners' capital, and the extractor says which basis won
   // (record-table survey Build 4) — calling Enterprise Products' capital "shareholders'
   // equity" would be the wrong word for a business with no shareholders.
-  equity: { label: company?.equityLabel || "Shareholders’ equity", short: company?.equityLabel ? "Capital" : "Equity", g: 3, kind: "neutral", get: (L) => money(L.stockholdersEquity) },
-  operatingWC: { label: "Operating working capital", short: "Oper. WC", g: 3, kind: "neutral", get: (L) => ((L.receivables != null || L.inventory != null) ? money((L.receivables || 0) + (L.inventory || 0) - (L.accountsPayable || 0)) : "—") },
-  currentRatio: { label: "Current ratio", short: "Curr. ratio", g: 3, kind: "neutral", get: (L) => (L.currentAssets != null && L.currentLiabilities > 0 ? xStr(L.currentAssets / L.currentLiabilities, 1) : "—") },
-  goodwillImp: { label: "Goodwill written down", short: "GW imp.", g: 3, kind: "charge", get: (L) => (L.goodwillImpairment ? money(Math.abs(L.goodwillImpairment)) : "—") },
-  feeIncome: { label: "Noninterest income", short: "Fee inc.", g: 1, get: (L) => money(L.noninterestIncome) },
-  realEstate: { label: "Real estate (gross)", short: "RE gross", g: 3, kind: "neutral", get: (L) => money(L.realEstateGross) },
+  equity: { label: company?.equityLabel || "Shareholders’ equity", short: company?.equityLabel ? "Capital" : "Equity", g: 3, kind: "neutral", s: "g", n: (L) => L.stockholdersEquity, get: (L) => money(L.stockholdersEquity) },
+  operatingWC: { label: "Operating working capital", short: "Oper. WC", g: 3, kind: "neutral", s: "g", n: (L) => (L.receivables != null || L.inventory != null) ? (L.receivables || 0) + (L.inventory || 0) - (L.accountsPayable || 0) : null, get: (L) => ((L.receivables != null || L.inventory != null) ? money((L.receivables || 0) + (L.inventory || 0) - (L.accountsPayable || 0)) : "—") },
+  currentRatio: { label: "Current ratio", short: "Curr. ratio", g: 3, kind: "neutral", s: "ax", n: (L) => ratioOf(L.currentAssets, L.currentLiabilities > 0 ? L.currentLiabilities : null), get: (L) => (L.currentAssets != null && L.currentLiabilities > 0 ? xStr(L.currentAssets / L.currentLiabilities, 1) : "—") },
+  goodwillImp: { label: "Goodwill written down", short: "GW imp.", g: 3, kind: "charge", s: "t0", n: (L) => L.goodwillImpairment ? Math.abs(L.goodwillImpairment) : null, get: (L) => (L.goodwillImpairment ? money(Math.abs(L.goodwillImpairment)) : "—") },
+  feeIncome: { label: "Noninterest income", short: "Fee inc.", g: 1, s: "g", n: (L) => L.noninterestIncome, get: (L) => money(L.noninterestIncome) },
+  realEstate: { label: "Real estate (gross)", short: "RE gross", g: 3, kind: "neutral", s: "g", n: (L) => L.realEstateGross, get: (L) => money(L.realEstateGross) },
 };
 
 // The full three-statement snapshot for an operating company, in Value Line's spirit: the income
@@ -453,8 +460,36 @@ const ROW_CONCEPT = {
 // genuinely populated core stands out instead of being lost among sparse specialist rows.
 const minFill = cols.length >= 6 ? 3 : 2;
 const rows = chosen
-  .map((r) => ({ label: r.label, short: r.short || r.label, kind: r.kind || "plain", g: r.g || 1, concept: ROW_CONCEPT[r.label] || null, cells: cols.map((c, i) => r.get(c.lines, i, cols)) }))
+  .map((r) => ({ label: r.label, short: r.short || r.label, kind: r.kind || "plain", g: r.g || 1, concept: ROW_CONCEPT[r.label] || null, s: r.s || null, n: r.n || null, cells: cols.map((c, i) => r.get(c.lines, i, cols)) }))
   .filter((r) => r.cells.filter((c) => c !== "—").length >= minFill);
+
+// THE SUMMARY COLUMNS (recordSummary.mjs): a fold-out between the latest fiscal year and the TTM,
+// closed by default. Rates for levels and flows, means for ratios, totals for the lumpy flows, each
+// window ending on the latest fiscal year so the TTM beside it reads against the record. A year
+// counts only where its cell printed (printed() below), so the table's guards hold here too.
+const sumFys = cols.filter((c) => !c.ttm && c.lines).map((c) => Number(c.label));
+const sumWins = summaryWindows(sumFys);
+const printed = (c) => c !== "—" && c !== "n/m" && c !== "net cash";
+const SUM_WORD = { g: "CAGR", a: "average", ax: "average", t: "total", t0: "total" };
+rows.forEach((r) => {
+  r.sum = sumWins.map(() => null);
+  if (!r.s || !r.n) return;
+  const pts = [];
+  cols.forEach((c, i) => { if (!c.ttm && c.lines && printed(r.cells[i])) pts.push({ fy: Number(c.label), v: r.n(c.lines) }); });
+  r.sum = sumWins.map((w) => {
+    const x = summarize(pts, r.s, w, sumFys);
+    if (!x) return null;
+    const span = x.from != null && x.from !== x.to ? `FY${x.from}–FY${x.to}` : `FY${x.to}`;
+    if (x.nm) return { text: "n/m", title: `No ${SUM_WORD[r.s]}: FY${x.from} or FY${x.to} is zero or negative` };
+    const text = r.s === "g" ? pctSigned(x.value) : r.s === "ax" ? xStr(x.value) : r.s === "a" ? pctPlain(x.value) : money(x.value);
+    const short = r.s === "g" && w.full && x.yrs !== w.n ? `${x.yrs}-yr` : null;
+    return { text, short, title: `${r.label}: ${r.s === "g" ? `${x.yrs}-yr CAGR` : r.s === "a" || r.s === "ax" ? `${x.count}-yr average` : `${x.count}-yr total`}, ${span}` };
+  });
+});
+const sumOn = sumWins.length > 0 && rows.some((r) => r.sum.some(Boolean));
+const nSum = sumOn ? sumWins.length + 1 : 0; // the windows plus the fold-out's toggle column
+const sumAt = cols.findIndex((c) => c.ttm); // the fold-out opens just left of the TTM, or at the right edge
+const sumBefore = (i) => sumOn && i === (sumAt === -1 ? cols.length : sumAt);
 // The float row's label carries its basis (one basis per row, decided above once the whole
 // series was in hand) — the concept link was resolved on the static "Float" key before renaming.
 if (floatRowLabel) { const fr = rows.find((r) => r.label === "Float"); if (fr) fr.label = floatRowLabel; }
@@ -501,67 +536,38 @@ const cellClass = (kind, c) => {
   return neg ? "neg" : "";
 };
 
-// --- Per-share growth: Value Line's "annual rates of change (per sh)", the one part of its page GBM
-// actually used that the record lacked. Buffett's lens — over the long run a share compounds at roughly
-// return on equity times the share of earnings retained — so the realized per-share CAGR is the record's
-// bottom line. Past only, never an estimate; computed off the same split-normalized shares as the table.
-const psVal = (n, L) => (n != null && L && L.sharesDiluted ? n / L.sharesDiluted : null);
-const PS_GROWTH = [
-  { label: "Revenue / share", f: (L) => psVal(topLineRevenue(L, company), L) },
-  { label: "Owner earnings / share", f: (L) => psVal(ownerEarningsAbs(L, company), L) },
-  { label: "EPS", f: (L) => psVal(L.netIncome, L) },
-  { label: "Dividends / share", f: (L) => psVal(L.dividendsPaid != null ? Math.abs(L.dividendsPaid) : null, L) },
-  // Capital spending per share, in Value Line's per-share order (after dividends, before book value). Its
-  // realized CAGR set beside revenue/share's tells whether capital intensity is rising faster than the top
-  // line — the Chanos read — or holding; never an estimate, withheld when capex isn't tagged.
-  { label: "Capital spending / share", f: (L) => psVal(L.capex != null ? Math.abs(L.capex) : null, L) },
-  { label: "Book value / share", f: (L) => psVal(L.stockholdersEquity, L) },
-];
-const fyCols = cols.filter((c) => !c.ttm && c.lines); // CAGR reads realized fiscal years, not the TTM stub
-// Compound annual rate between the first and last fiscal year a metric has (within an optional window).
-// Needs two positive endpoints and a real span — a series that starts at or below zero has no meaningful
-// CAGR, so it reads "—" rather than a fabricated number.
-function cagrOver(f, windowYears) {
-  const pts = fyCols.map((c) => ({ fy: Number(c.label), v: f(c.lines) })).filter((p) => p.v != null && isFinite(p.v));
-  if (pts.length < 2) return null;
-  const b = pts[pts.length - 1];
-  let a = pts[0];
-  if (windowYears) { const cand = pts.filter((p) => p.fy >= b.fy - windowYears && p.fy < b.fy); a = cand.length ? cand[0] : null; }
-  if (!a) return null;
-  const yrs = b.fy - a.fy;
-  if (yrs <= 0 || a.v <= 0 || b.v <= 0) return null;
-  return { rate: Math.pow(b.v / a.v, 1 / yrs) - 1, yrs };
-}
-const fullSpan = fyCols.length ? Number(fyCols[fyCols.length - 1].label) - Number(fyCols[0].label) : 0;
-const growth = PS_GROWTH
-  .map((m) => ({ label: m.label, concept: ROW_CONCEPT[m.label] || null, full: cagrOver(m.f, null), five: cagrOver(m.f, 5) }))
-  .filter((g) => g.full || g.five);
-const showGrowth = growth.length >= 2 && fullSpan >= 3;
-const pctRate = (g) => (g == null ? "—" : `${g.rate >= 0 ? "+" : "−"}${(Math.abs(g.rate) * 100).toFixed(1)}%`);
-// A metric can have fewer years than the record (NVIDIA's owner earnings reach back only four years
-// of a nine-year table), and a rate must carry the span it was realized over — so where a metric's
-// actual span falls short of the column header, the cell says so beside the figure.
-const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
+// The table's column order: the fiscal years, the fold-out (its toggle seam, then one column per
+// window) just left of the TTM, then the TTM. The toggle column always shows; the window columns
+// only while the fold-out is open (class sumOpen on the table, set by the script).
+const slots = [];
+cols.forEach((c, i) => { if (sumBefore(i)) slots.push({ sum: true }); slots.push({ i }); });
+if (sumBefore(cols.length)) slots.push({ sum: true });
+const sxClass = (k, x) => `sx ${k === sumWins.length - 1 ? "sxLast" : ""} ${x && x.text === "n/m" ? "sxNm" : ""}`;
 ---
 
 {hist.length >= 3 ? (
-  <section class="tenyear">
+  <section class="tenyear" data-sum={sumOn ? "1" : null}>
     <div class="head">
       <h3 class="secTitle">The record, {hist[0].fy}–{hist[hist.length - 1].fy}</h3>
       <span class="hint">realized figures from each filing · older years to the left</span>
     </div>
     <div class="scrollbox">
     <div class="wrap">
-      <table>
+      <table class="rec">
         {/* Value Line's orientation: the row labels ride the RIGHT edge, the freshest column (TTM)
             sits immediately left of them, and history trails off leftward — the eye lands on the
             label, reads now, and drifts left for the past. The wrapper opens scrolled fully right. */}
         <thead>
           <tr>
-            {cols.map((c, i) => (
-              <th class={`${i === lastI ? "last" : ""} ${c.ttm ? "ttm" : ""}`}>
-                <span class="yf">{c.label}</span><span class="ys">{c.ttm ? c.label : yShort(c.label)}</span>
-                {c.sub ? <span class="sub">{c.sub}</span> : null}
+            {slots.map((sl) => sl.sum ? (
+              <>
+                <th class="sxT"><button type="button" class="sxBtn" aria-expanded="false" title="Show CAGRs and averages"><span class="sxGlyph">Σ</span></button></th>
+                {sumWins.map((w, k) => <th class={sxClass(k, null)}>{w.label}<span class="sub">{w.full ? "full record" : "CAGR · avg"}</span></th>)}
+              </>
+            ) : (
+              <th class={`${sl.i === lastI ? "last" : ""} ${cols[sl.i].ttm ? "ttm" : ""}`}>
+                <span class="yf">{cols[sl.i].label}</span><span class="ys">{cols[sl.i].ttm ? cols[sl.i].label : yShort(cols[sl.i].label)}</span>
+                {cols[sl.i].sub ? <span class="sub">{cols[sl.i].sub}</span> : null}
               </th>
             ))}
             <th class="rowlabel"></th>
@@ -571,11 +577,16 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
           {rows.map((r) => (
             <>
               {r.bandStart && BAND[r.g] ? (
-                <tr class="band"><td class="bandfill" colspan={cols.length}></td><th class="rowlabel band">{BAND[r.g]}</th></tr>
+                <tr class="band"><td class="bandfill" colspan={cols.length + nSum}></td><th class="rowlabel band">{BAND[r.g]}</th></tr>
               ) : null}
               <tr>
-                {r.cells.map((c, i) => (
-                  <td class={`${i === lastI ? "last" : ""} ${cols[i].ttm ? "ttm" : ""} ${cellClass(r.kind, c)}`}>{c}</td>
+                {slots.map((sl) => sl.sum ? (
+                  <>
+                    <td class="sxT"></td>
+                    {r.sum.map((x, k) => <td class={sxClass(k, x)} title={x ? x.title : null}>{x ? x.text : ""}{x && x.short ? <span class="sxSpan"> ({x.short})</span> : null}</td>)}
+                  </>
+                ) : (
+                  <td class={`${sl.i === lastI ? "last" : ""} ${cols[sl.i].ttm ? "ttm" : ""} ${cellClass(r.kind, r.cells[sl.i])}`}>{r.cells[sl.i]}</td>
                 ))}
                 <th class="rowlabel"><span class="lf">{r.concept ? <Term id={r.concept}>{r.label}</Term> : r.label}</span><span class="ls">{r.short}</span></th>
               </tr>
@@ -586,28 +597,11 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
     </div>
     <div class="fadeL" aria-hidden="true"></div>
     </div>
+    {sumOn ? (
+      <p class="sxNote">To FY{sumFys[sumFys.length - 1]}. Amounts: compound annual rate. Ratios: average of the years. Buybacks, acquisitions, write-downs and cash-flow legs: total. Hover a cell for its years.</p>
+    ) : null}
     {shareNotes.length || basisNotes.length ? (
       <div class="basis">{[...shareNotes, ...basisNotes].map((n) => <p class="basisNote">{n}</p>)}</div>
-    ) : null}
-    {showGrowth ? (
-      <div class="growth">
-        <div class="ghead">
-          <span class="gtitle">Per-share growth</span>
-          <span class="gnote">the realized rate an owner's share compounded</span>
-        </div>
-        <table class="gtab">
-          <thead><tr><th class="rowlabel"></th><th>{fullSpan}-yr</th><th>5-yr</th></tr></thead>
-          <tbody>
-            {growth.map((g) => (
-              <tr>
-                <th class="rowlabel">{g.concept ? <Term id={g.concept}>{g.label}</Term> : g.label}</th>
-                <td class={g.full ? (g.full.rate < 0 ? "neg" : "pos") : ""}>{pctRate(g.full)}{g.full ? <span class="yr">/yr{spanNote(g.full, fullSpan)}</span> : null}</td>
-                <td class={g.five ? (g.five.rate < 0 ? "neg" : "pos") : ""}>{pctRate(g.five)}{g.five ? <span class="yr">/yr{spanNote(g.five, 5)}</span> : null}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     ) : null}
   </section>
 ) : null}
@@ -647,22 +641,28 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
   td.pos { color: var(--good, #1a7a3c); }
   tbody tr:hover td, tbody tr:hover th.rowlabel { background: var(--surface-2); }
 
+  /* The summary fold-out (CAGRs, averages, totals) between the latest fiscal year and the TTM. The
+     toggle column is a slim seam that always shows; the window columns only while open. */
+  table.rec:not(.sumOpen) .sx { display: none; }
+  .rec th.sxT, .rec td.sxT { width: 22px; min-width: 22px; padding: 0; border-left: 1px solid var(--rule-strong); border-right: 1px solid var(--rule-strong); background: var(--surface-2); }
+  .rec thead th.sxT { vertical-align: middle; }
+  .rec tr.band td.bandfill { border-left: none; }
+  .sxBtn { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 22px; height: 30px; font-family: var(--sans); font-size: 13px; font-weight: 700; color: var(--accent); }
+  .sxBtn:hover { background: var(--accent-tint); }
+  .sxBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .rec.sumOpen .sxBtn { color: var(--ink); }
+  .rec th.sx, .rec td.sx { background: var(--surface-2); color: var(--ink-soft); }
+  .rec thead th.sx { color: var(--muted); }
+  .rec td.sx.sxNm { color: var(--faint); }
+  .rec .sxSpan { color: var(--muted); font-size: 10.5px; }
+  .rec tbody tr:hover td.sx { background: var(--rule-soft); }
+  .rec th.sx.sxLast, .rec td.sx.sxLast { border-right: 1px solid var(--rule-strong); }
+  .sxNote { display: none; font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+  .tenyear.sumOpen .sxNote { display: block; }
+
   /* The share-count basis, named: a split restatement or a real issuance under the table. */
   .basis { margin: 8px 0 0; }
   .basisNote { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
-
-  /* Per-share growth (Value Line's "annual rates of change per sh"): a compact CAGR block under the
-     record, the compounding an owner actually earned. Sits apart from the year grid since it summarizes
-     the whole span rather than reading a column. */
-  .growth { margin: 16px 0 0; max-width: 420px; }
-  .ghead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 2px solid var(--rule-strong); padding-top: 9px; }
-  .gtitle { font-family: var(--sans); font-weight: 600; color: var(--muted); font-size: 13px; }
-  .gnote { font-family: var(--sans); font-size: 11.5px; color: var(--muted); }
-  .gtab { width: 100%; margin-top: 7px; white-space: nowrap; }
-  .gtab thead th { text-align: right; font-size: 11px; color: var(--muted); padding: 3px 10px 5px; border-bottom: 1px solid var(--rule); }
-  .gtab tbody th.rowlabel { text-align: left; font-weight: 600; color: var(--ink); padding: 6px 14px 6px 0; position: static; background: none; font-size: 13px; }
-  .gtab td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
-  .gtab .yr { color: var(--muted); font-size: 10.5px; margin-left: 1px; }
 
   /* Short labels are hidden until the screen is narrow, where they buy column room. */
   .ls, .ys { display: none; }
@@ -722,6 +722,20 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
       float.appendChild(ftable);
       document.body.appendChild(float);                      // body: fixed positioning, no transformed ancestor
 
+      // The summary fold-out: one button in the year row opens the CAGR / average columns. The choice
+      // carries from page to page, so a reader who keeps it open sees it open on the next company.
+      const btn = table.querySelector(".sxBtn");
+      const KEY = "osc.recordSummary";
+      function setSum(open, save) {
+        table.classList.toggle("sumOpen", open);
+        ftable.classList.toggle("sumOpen", open);
+        sec.classList.toggle("sumOpen", open);
+        if (btn) { btn.setAttribute("aria-expanded", open ? "true" : "false"); btn.title = open ? "Hide CAGRs and averages" : "Show CAGRs and averages"; }
+        if (save) { try { localStorage.setItem(KEY, open ? "1" : "0"); } catch (e) {} }
+        shown = false; syncWidths(); userScrolled = false; pinRight(); fadeSync(); position();
+      }
+      if (btn) btn.addEventListener("click", function () { setSum(!table.classList.contains("sumOpen"), true); });
+
       const cbar = document.querySelector(".cbar");
       let shown = false;
 
@@ -765,6 +779,10 @@ const spanNote = (g, header) => (g && g.yrs !== header ? ` (${g.yrs}-yr)` : "");
           shown = false;
         }
       }
+
+      let saved = null;
+      try { saved = localStorage.getItem(KEY); } catch (e) {}
+      if (btn && saved === "1") setSum(true, false);
 
       // Horizontal scroll of the table moves the floating row in lockstep; the copy's first cell stays
       // pinned left exactly as the table's row-label column does, since `float` is itself a scroll box.
