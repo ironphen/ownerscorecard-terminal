@@ -2851,10 +2851,12 @@ async function main() {
               return null;
             })(),
             intangibleAmortization: tf(CONCEPTS.intangibleAmortization),
-            // The add-back where tagged. Else, for a record the notes fill moved, the same two
-            // witnesses over the same trailing window; on the fiscal year itself, the year's figure.
-            stockBasedComp: tf(CONCEPTS.stockBasedComp) ?? (() => {
-              if (!sbcNotes.filled.length) return null;
+            // The add-back where tagged. A record whose latest year the notes fill supplied tags no
+            // yearly add-back, and a trailing add-back stitched for it is a fragment: Cognex's read
+            // $1.4M beside $48.5M for the year, Vicor's $1.8M beside $16.8M, Fate's $2.4M beside
+            // $24.9M (2026-12-19). For those the trailing figure is the same two witnesses over the
+            // same window, or on the fiscal year itself the year's figure, or none.
+            stockBasedComp: !(anchor?.fy != null && sbcNotes.filled.includes(String(anchor.fy))) ? tf(CONCEPTS.stockBasedComp) : (() => {
               if (ttmRev.isFY && anchor?.fy != null) return ha.stockBasedComp[anchor.fy] ?? null;
               const e = ttmFlow(facts, [STOCK_COMP_EXPENSE]), q = ttmFlow(facts, [STOCK_COMP_EQUITY]);
               return e && q && e.asOf === ttmRev.asOf && q.asOf === ttmRev.asOf ? stockCompWitnessed(e.val, q.val) : null;
