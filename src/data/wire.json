@@ -1,7 +1,507 @@
 {
-  "asOf": "2026-12-19",
+  "asOf": "2026-12-21",
   "source": "SEC EDGAR, recent filings",
   "items": [
+    {
+      "ticker": "A",
+      "name": "Agilent Technologies Inc.",
+      "form": "10-K",
+      "date": "2026-12-21",
+      "label": "Annual report",
+      "grave": false,
+      "accn": "0001090872-26-000108",
+      "url": "https://www.sec.gov/Archives/edgar/data/1090872/000109087226000108/a-20261031.htm",
+      "performance": {
+        "period": "2026-10-31",
+        "basis": "fy",
+        "rev": {
+          "yoy": 8.7,
+          "cur": 7551000000,
+          "prior": 6948000000
+        },
+        "oi": {
+          "yoy": 15.3,
+          "cur": 1705000000,
+          "prior": 1479000000
+        },
+        "driver": null,
+        "driverLine": null,
+        "check": null
+      }
+    },
+    {
+      "ticker": "AMGN",
+      "name": "Amgen Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Entered a material agreement",
+      "grave": false,
+      "accn": "0001193125-26-504465",
+      "url": "https://www.sec.gov/Archives/edgar/data/318154/000119312526504465/amgn-20261219.htm",
+      "performance": null
+    },
+    {
+      "ticker": "AROC",
+      "name": "Archrock",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0001104659-26-139321",
+      "url": "https://www.sec.gov/Archives/edgar/data/1389050/000110465926139321/tm2632274d1_8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "ASPI",
+      "name": "ASP Isotopes Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001193125-26-504395",
+      "url": "https://www.sec.gov/Archives/edgar/data/1921865/000119312526504395/aspi-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "ASST",
+      "name": "Strive Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001628280-26-080533",
+      "url": "https://www.sec.gov/Archives/edgar/data/1920406/000162828026080533/asst-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "BKV",
+      "name": "BKV Corporation",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Entered a material agreement",
+      "grave": false,
+      "accn": "0001104659-26-139349",
+      "url": "https://www.sec.gov/Archives/edgar/data/1838406/000110465926139349/tm2632270d1_8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "BMNP",
+      "name": "Bitmine Immersion Technologies, Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001493152-26-057580",
+      "url": "https://www.sec.gov/Archives/edgar/data/1829311/000149315226057580/form8-k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "BMNR",
+      "name": "BitMine Immersion Technologies Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001493152-26-057580",
+      "url": "https://www.sec.gov/Archives/edgar/data/1829311/000149315226057580/form8-k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CARS",
+      "name": "Cars.com Inc. Common Stock",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Entered a material agreement",
+      "grave": false,
+      "accn": "0001193125-26-504359",
+      "url": "https://www.sec.gov/Archives/edgar/data/1683606/000119312526504359/d157020d8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CBAN",
+      "name": "Colony Bankcorp Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001104659-26-139405",
+      "url": "https://www.sec.gov/Archives/edgar/data/711669/000110465926139405/cban-20261217x8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CCBG",
+      "name": "Capital City Bank Group",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0002071876-26-000278",
+      "url": "https://www.sec.gov/Archives/edgar/data/726601/000207187626000278/i26471_ccbg-8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "COF",
+      "name": "Capital One Financial Corporation",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001193125-26-504393",
+      "url": "https://www.sec.gov/Archives/edgar/data/927628/000119312526504393/d193636d8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CORZ",
+      "name": "Core Scientific Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Took on a financial obligation",
+      "grave": false,
+      "accn": "0001839341-26-000037",
+      "url": "https://www.sec.gov/Archives/edgar/data/1839341/000183934126000037/core-20261218.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CORZW",
+      "name": "Core Scientific Inc. Tranche 1",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Took on a financial obligation",
+      "grave": false,
+      "accn": "0001839341-26-000037",
+      "url": "https://www.sec.gov/Archives/edgar/data/1839341/000183934126000037/core-20261218.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CORZZ",
+      "name": "Core Scientific Inc. Tranche 2",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Took on a financial obligation",
+      "grave": false,
+      "accn": "0001839341-26-000037",
+      "url": "https://www.sec.gov/Archives/edgar/data/1839341/000183934126000037/core-20261218.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CPAY",
+      "name": "Corpay Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0001175454-26-000071",
+      "url": "https://www.sec.gov/Archives/edgar/data/1175454/000117545426000071/flt-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CRBG",
+      "name": "Corebridge Financial Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001140361-26-048932",
+      "url": "https://www.sec.gov/Archives/edgar/data/1889539/000114036126048932/ef20088187_8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "CRNC",
+      "name": "Cerence Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0001628280-26-080534",
+      "url": "https://www.sec.gov/Archives/edgar/data/1768267/000162828026080534/crnc-20261216.htm",
+      "performance": null
+    },
+    {
+      "ticker": "DCH",
+      "name": "Dauch Corporation",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001062231-26-000158",
+      "url": "https://www.sec.gov/Archives/edgar/data/1062231/000106223126000158/dch-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "EBF",
+      "name": "Ennis Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reported results",
+      "grave": false,
+      "accn": "0001193125-26-504523",
+      "url": "https://www.sec.gov/Archives/edgar/data/33002/000119312526504523/ebf-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "EPAC",
+      "name": "Enerpac Tool Group",
+      "form": "DEF 14A",
+      "date": "2026-12-21",
+      "label": "Proxy statement",
+      "grave": false,
+      "accn": "0001140361-26-048937",
+      "url": "https://www.sec.gov/Archives/edgar/data/6955/000114036126048937/ny20082735x1_def14a.htm",
+      "performance": null
+    },
+    {
+      "ticker": "EPC",
+      "name": "Edgewell Personal Care",
+      "form": "DEF 14A",
+      "date": "2026-12-21",
+      "label": "Proxy statement",
+      "grave": false,
+      "accn": "0001104659-26-139428",
+      "url": "https://www.sec.gov/Archives/edgar/data/1096752/000110465926139428/tm262933-1_def14a.htm",
+      "performance": null
+    },
+    {
+      "ticker": "EQH",
+      "name": "Equitable Holdings Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0000950142-26-003343",
+      "url": "https://www.sec.gov/Archives/edgar/data/1333986/000095014226003343/eh260869028_8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "FIGR",
+      "name": "Figure Technology Solutions Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0001493152-26-057577",
+      "url": "https://www.sec.gov/Archives/edgar/data/2064124/000149315226057577/form8-k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "FVR",
+      "name": "FrontView REIT Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Entered a material agreement",
+      "grave": false,
+      "accn": "0001193125-26-504110",
+      "url": "https://www.sec.gov/Archives/edgar/data/1988494/000119312526504110/fvr-20261218.htm",
+      "performance": null
+    },
+    {
+      "ticker": "JBGS",
+      "name": "JBG SMITH Properties",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001104659-26-139352",
+      "url": "https://www.sec.gov/Archives/edgar/data/1689796/000110465926139352/tm2632424d1_8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "MET",
+      "name": "MetLife Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001099219-26-000072",
+      "url": "https://www.sec.gov/Archives/edgar/data/1099219/000109921926000072/met-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "MSTR",
+      "name": "Strategy Inc Common Stock Class A",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001193125-26-504333",
+      "url": "https://www.sec.gov/Archives/edgar/data/1050446/000119312526504333/mstr-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "NWS",
+      "name": "News Corporation",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001564708-26-000286",
+      "url": "https://www.sec.gov/Archives/edgar/data/1564708/000156470826000286/nws-20261218.htm",
+      "performance": null
+    },
+    {
+      "ticker": "NWSA",
+      "name": "News Corp",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001564708-26-000286",
+      "url": "https://www.sec.gov/Archives/edgar/data/1564708/000156470826000286/nws-20261218.htm",
+      "performance": null
+    },
+    {
+      "ticker": "PACB",
+      "name": "Pacific Biosciences of California Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0001299130-26-000149",
+      "url": "https://www.sec.gov/Archives/edgar/data/1299130/000129913026000149/pacb-20261217.htm",
+      "performance": null
+    },
+    {
+      "ticker": "SATA",
+      "name": "Strive, Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001628280-26-080533",
+      "url": "https://www.sec.gov/Archives/edgar/data/1920406/000162828026080533/asst-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "SATS",
+      "name": "EchoStar  Corporation",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001628280-26-080533",
+      "url": "https://www.sec.gov/Archives/edgar/data/1920406/000162828026080533/asst-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "SPNT",
+      "name": "SiriusPoint Ltd.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001576018-26-000108",
+      "url": "https://www.sec.gov/Archives/edgar/data/1576018/000157601826000108/tpre-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "SRPT",
+      "name": "Sarepta",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Executive or board change",
+      "grave": false,
+      "accn": "0001193125-26-504225",
+      "url": "https://www.sec.gov/Archives/edgar/data/873303/000119312526504225/d192825d8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "STRC",
+      "name": "Strategy Inc",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001193125-26-504333",
+      "url": "https://www.sec.gov/Archives/edgar/data/1050446/000119312526504333/mstr-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "STRD",
+      "name": "Strategy Inc",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001193125-26-504333",
+      "url": "https://www.sec.gov/Archives/edgar/data/1050446/000119312526504333/mstr-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "STRF",
+      "name": "Strategy Inc",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001193125-26-504333",
+      "url": "https://www.sec.gov/Archives/edgar/data/1050446/000119312526504333/mstr-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "STRK",
+      "name": "Strategy Inc",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001193125-26-504333",
+      "url": "https://www.sec.gov/Archives/edgar/data/1050446/000119312526504333/mstr-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "THO",
+      "name": "Thor Industries",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0000730263-26-000044",
+      "url": "https://www.sec.gov/Archives/edgar/data/730263/000073026326000044/tho-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "TRGP",
+      "name": "Targa Resources Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Entered a material agreement",
+      "grave": false,
+      "accn": "0001193125-26-503758",
+      "url": "https://www.sec.gov/Archives/edgar/data/1389170/000119312526503758/d160598d8k.htm",
+      "performance": null
+    },
+    {
+      "ticker": "TT",
+      "name": "Trane Technologies plc",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Entered a material agreement",
+      "grave": false,
+      "accn": "0001628280-26-080525",
+      "url": "https://www.sec.gov/Archives/edgar/data/1466258/000162828026080525/tt-20261219.htm",
+      "performance": null
+    },
+    {
+      "ticker": "VOYA",
+      "name": "Voya Financial Inc.",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Other event",
+      "grave": false,
+      "accn": "0001535929-26-000202",
+      "url": "https://www.sec.gov/Archives/edgar/data/1535929/000153592926000202/voya-20261221.htm",
+      "performance": null
+    },
+    {
+      "ticker": "VST",
+      "name": "Vistra",
+      "form": "8-K",
+      "date": "2026-12-21",
+      "label": "Reg FD disclosure",
+      "grave": false,
+      "accn": "0001140361-26-048913",
+      "url": "https://www.sec.gov/Archives/edgar/data/1692819/000114036126048913/ef20088225_8k.htm",
+      "performance": null
+    },
     {
       "ticker": "AEO",
       "name": "American Eagle",
@@ -8732,730 +9232,6 @@
       "grave": false,
       "accn": "0001628280-26-078520",
       "url": "https://www.sec.gov/Archives/edgar/data/1533615/000162828026078520/xrn-20261211.htm",
-      "performance": null
-    },
-    {
-      "ticker": "AA",
-      "name": "Alcoa",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001193125-26-492710",
-      "url": "https://www.sec.gov/Archives/edgar/data/1675149/000119312526492710/d138605d8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ADAM",
-      "name": "Adamas Trust Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001273685-26-000080",
-      "url": "https://www.sec.gov/Archives/edgar/data/1273685/000127368526000080/nymt-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ADAMI",
-      "name": "Adamas Trust, Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001273685-26-000080",
-      "url": "https://www.sec.gov/Archives/edgar/data/1273685/000127368526000080/nymt-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ADAML",
-      "name": "Adamas Trust, Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001273685-26-000080",
-      "url": "https://www.sec.gov/Archives/edgar/data/1273685/000127368526000080/nymt-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ADAMM",
-      "name": "Adamas Trust, Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001273685-26-000080",
-      "url": "https://www.sec.gov/Archives/edgar/data/1273685/000127368526000080/nymt-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ADAMN",
-      "name": "Adamas Trust, Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001273685-26-000080",
-      "url": "https://www.sec.gov/Archives/edgar/data/1273685/000127368526000080/nymt-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ADAMZ",
-      "name": "Adamas Trust, Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001273685-26-000080",
-      "url": "https://www.sec.gov/Archives/edgar/data/1273685/000127368526000080/nymt-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "AGX",
-      "name": "Argan Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001104659-26-136248",
-      "url": "https://www.sec.gov/Archives/edgar/data/100591/000110465926136248/agx-20261210x8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "AI",
-      "name": "C3.ai Inc.",
-      "form": "10-Q",
-      "date": "2026-12-10",
-      "label": "Quarterly report",
-      "grave": false,
-      "accn": "0001577526-26-000200",
-      "url": "https://www.sec.gov/Archives/edgar/data/1577526/000157752626000200/ai-20261031.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "quarter",
-        "rev": {
-          "yoy": -29.1,
-          "cur": 53245000,
-          "prior": 75147000
-        },
-        "oi": null,
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "ALK",
-      "name": "Alaska Air",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0000766421-26-000052",
-      "url": "https://www.sec.gov/Archives/edgar/data/766421/000076642126000052/alk-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "APD",
-      "name": "Air Products and Chemicals Inc.",
-      "form": "DEF 14A",
-      "date": "2026-12-10",
-      "label": "Proxy statement",
-      "grave": false,
-      "accn": "0001308179-26-000456",
-      "url": "https://www.sec.gov/Archives/edgar/data/2969/000130817926000456/apd-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ARI",
-      "name": "Apollo Commercial Real Estate Finance, Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001193125-26-492402",
-      "url": "https://www.sec.gov/Archives/edgar/data/1467760/000119312526492402/d923951d8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ASH",
-      "name": "Ashland",
-      "form": "DEF 14A",
-      "date": "2026-12-10",
-      "label": "Proxy statement",
-      "grave": false,
-      "accn": "0001193125-26-493282",
-      "url": "https://www.sec.gov/Archives/edgar/data/1674862/000119312526493282/ash-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "AVX",
-      "name": "Avax One Technology Ltd.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001493152-26-056112",
-      "url": "https://www.sec.gov/Archives/edgar/data/1826397/000149315226056112/form8-k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "AXP",
-      "name": "American Express Company",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Current report",
-      "grave": false,
-      "accn": "0000004962-26-000450",
-      "url": "https://www.sec.gov/Archives/edgar/data/4962/000000496226000450/axp-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "AYI",
-      "name": "Acuity",
-      "form": "DEF 14A",
-      "date": "2026-12-10",
-      "label": "Proxy statement",
-      "grave": false,
-      "accn": "0001144215-26-000066",
-      "url": "https://www.sec.gov/Archives/edgar/data/1144215/000114421526000066/ayi-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BBW",
-      "name": "Build-A-Bear Workshop Inc.",
-      "form": "10-Q",
-      "date": "2026-12-10",
-      "label": "Quarterly report",
-      "grave": false,
-      "accn": "0001437749-26-039303",
-      "url": "https://www.sec.gov/Archives/edgar/data/1113809/000143774926039303/bbw20261031_10q.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "quarter",
-        "rev": {
-          "yoy": -8.3,
-          "cur": 112543000,
-          "prior": 122679000
-        },
-        "oi": {
-          "yoy": -57.5,
-          "cur": 4563000,
-          "prior": 10729000
-        },
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "BCAL",
-      "name": "California BanCorp",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001493152-26-056182",
-      "url": "https://www.sec.gov/Archives/edgar/data/1795815/000149315226056182/form8-k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BCPC",
-      "name": "Balchem",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001140361-26-047679",
-      "url": "https://www.sec.gov/Archives/edgar/data/9326/000114036126047679/ef20087505_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BILL",
-      "name": "BILL Holdings",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Shareholder vote",
-      "grave": false,
-      "accn": "0001628280-26-078403",
-      "url": "https://www.sec.gov/Archives/edgar/data/1786352/000162828026078403/bill-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BKE",
-      "name": "Buckle",
-      "form": "10-Q",
-      "date": "2026-12-10",
-      "label": "Quarterly report",
-      "grave": false,
-      "accn": "0000885245-26-000048",
-      "url": "https://www.sec.gov/Archives/edgar/data/885245/000088524526000048/bke-20261031.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "quarter",
-        "rev": {
-          "yoy": 2.6,
-          "cur": 329202000,
-          "prior": 320837000
-        },
-        "oi": {
-          "yoy": -2.5,
-          "cur": 59387000,
-          "prior": 60914000
-        },
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "BKKT",
-      "name": "Bakkt Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001628280-26-078453",
-      "url": "https://www.sec.gov/Archives/edgar/data/1820302/000162828026078453/bakkt-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BNED",
-      "name": "Barnes & Noble Education Inc",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Delisting or listing-rule notice",
-      "grave": true,
-      "accn": "0001634117-26-000129",
-      "url": "https://www.sec.gov/Archives/edgar/data/1634117/000163411726000129/bned-20261206.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BTBT",
-      "name": "Bit Digital Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001213900-26-128444",
-      "url": "https://www.sec.gov/Archives/edgar/data/1710350/000121390026128444/ea0315032-8k_bitdigital.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BTU",
-      "name": "Peabody Energy Corporation Common Stock",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001064728-26-000077",
-      "url": "https://www.sec.gov/Archives/edgar/data/1064728/000106472826000077/btu-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "BWXT",
-      "name": "BWX Technologies Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001104659-26-136103",
-      "url": "https://www.sec.gov/Archives/edgar/data/1486957/000110465926136103/tm2631570d1_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "C",
-      "name": "Citigroup Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001104659-26-136290",
-      "url": "https://www.sec.gov/Archives/edgar/data/831001/000110465926136290/c-20261209x8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CAR",
-      "name": "Avis Budget Group Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0000950142-26-003247",
-      "url": "https://www.sec.gov/Archives/edgar/data/723612/000095014226003247/eh260862362_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CASY",
-      "name": "Casey's General",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Current report",
-      "grave": false,
-      "accn": "0001999371-26-027429",
-      "url": "https://www.sec.gov/Archives/edgar/data/726958/000199937126027429/casey-8k_121026.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CDP",
-      "name": "Copt Defense Properties",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0000860546-26-000055",
-      "url": "https://www.sec.gov/Archives/edgar/data/860546/000086054626000055/cdp-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CIEN",
-      "name": "Ciena Corporation",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reported results",
-      "grave": false,
-      "accn": "0001628280-26-078279",
-      "url": "https://www.sec.gov/Archives/edgar/data/936395/000162828026078279/cien-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CLDX",
-      "name": "Celldex Therapeutics Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Entered a material agreement",
-      "grave": false,
-      "accn": "0001104659-26-136287",
-      "url": "https://www.sec.gov/Archives/edgar/data/744218/000110465926136287/tm2631501d3_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CMCO",
-      "name": "Columbus McKinnon Corporation",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001005229-26-000075",
-      "url": "https://www.sec.gov/Archives/edgar/data/1005229/000100522926000075/cmco-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "COO",
-      "name": "The Cooper Companies Inc.",
-      "form": "10-K",
-      "date": "2026-12-10",
-      "label": "Annual report",
-      "grave": false,
-      "accn": "0001628280-26-078440",
-      "url": "https://www.sec.gov/Archives/edgar/data/711404/000162828026078440/coo-20261031.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "fy",
-        "rev": {
-          "yoy": 3.8,
-          "cur": 4246300000,
-          "prior": 4092400000
-        },
-        "oi": {
-          "yoy": -13.9,
-          "cur": 587800000,
-          "prior": 682900000
-        },
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "COSO",
-      "name": "CoastalSouth Bancshares Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001193125-26-492920",
-      "url": "https://www.sec.gov/Archives/edgar/data/1297107/000119312526492920/coso-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "COST",
-      "name": "Costco Wholesale Corp.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reported results",
-      "grave": false,
-      "accn": "0000909832-26-000181",
-      "url": "https://www.sec.gov/Archives/edgar/data/909832/000090983226000181/cost-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CRH",
-      "name": "CRH Public Ltd Co",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001193125-26-492693",
-      "url": "https://www.sec.gov/Archives/edgar/data/849395/000119312526492693/d121621d8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CRL",
-      "name": "Charles River Labs",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Entered a material agreement",
-      "grave": false,
-      "accn": "0000950103-26-019111",
-      "url": "https://www.sec.gov/Archives/edgar/data/1100682/000095010326019111/dp258372_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CSTL",
-      "name": "Castle Biosciences Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001628280-26-078313",
-      "url": "https://www.sec.gov/Archives/edgar/data/1447362/000162828026078313/cstl-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "CXW",
-      "name": "CoreCivic Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001193125-26-493174",
-      "url": "https://www.sec.gov/Archives/edgar/data/1070985/000119312526493174/d171977d8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "EIX",
-      "name": "Edison International",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0000827052-26-000079",
-      "url": "https://www.sec.gov/Archives/edgar/data/827052/000082705226000079/eix-20261204x8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ELV",
-      "name": "Elevance Health Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001156039-26-000077",
-      "url": "https://www.sec.gov/Archives/edgar/data/1156039/000115603926000077/elv-20261209.htm",
-      "performance": null
-    },
-    {
-      "ticker": "ERIE",
-      "name": "Erie Indemnity Company",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001628280-26-078401",
-      "url": "https://www.sec.gov/Archives/edgar/data/922621/000162828026078401/erie-20261204.htm",
-      "performance": null
-    },
-    {
-      "ticker": "FBYD",
-      "name": "Falcon's Beyond Global Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001193125-26-493272",
-      "url": "https://www.sec.gov/Archives/edgar/data/1937987/000119312526493272/fbyd-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "FCBC",
-      "name": "First Community Bankshares Inc. (VA)",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Current report",
-      "grave": false,
-      "accn": "0001437749-26-039378",
-      "url": "https://www.sec.gov/Archives/edgar/data/859070/000143774926039378/fcbc20261210_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "FIZZ",
-      "name": "National Beverage",
-      "form": "10-Q",
-      "date": "2026-12-10",
-      "label": "Quarterly report",
-      "grave": false,
-      "accn": "0001437749-26-039390",
-      "url": "https://www.sec.gov/Archives/edgar/data/69891/000143774926039390/fizz20261031_10q.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "quarter",
-        "rev": {
-          "yoy": 7.8,
-          "cur": 310879000,
-          "prior": 288331000
-        },
-        "oi": {
-          "yoy": -25.8,
-          "cur": 43043000,
-          "prior": 58046000
-        },
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "FLXS",
-      "name": "Flexsteel Industries Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Shareholder vote",
-      "grave": false,
-      "accn": "0001193125-26-493339",
-      "url": "https://www.sec.gov/Archives/edgar/data/37472/000119312526493339/flxs-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "FPS",
-      "name": "Forgent Power Solutions Inc.",
-      "form": "DEF 14A",
-      "date": "2026-12-10",
-      "label": "Proxy statement",
-      "grave": false,
-      "accn": "0002080126-26-000052",
-      "url": "https://www.sec.gov/Archives/edgar/data/2080126/000208012626000052/fps-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "FWDI",
-      "name": "Forward Industries Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Entered a material agreement",
-      "grave": false,
-      "accn": "0001683168-26-009393",
-      "url": "https://www.sec.gov/Archives/edgar/data/38264/000168316826009393/forward_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "GCO",
-      "name": "Genesco Inc.",
-      "form": "10-Q",
-      "date": "2026-12-10",
-      "label": "Quarterly report",
-      "grave": false,
-      "accn": "0001193125-26-492813",
-      "url": "https://www.sec.gov/Archives/edgar/data/18498/000119312526492813/gco-20261031.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "quarter",
-        "rev": {
-          "yoy": -3,
-          "cur": 597758000,
-          "prior": 616217000
-        },
-        "oi": {
-          "yoy": 79.9,
-          "cur": 15428000,
-          "prior": 8576000
-        },
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "GIII",
-      "name": "G-III Apparel",
-      "form": "10-Q",
-      "date": "2026-12-10",
-      "label": "Quarterly report",
-      "grave": false,
-      "accn": "0001104659-26-136291",
-      "url": "https://www.sec.gov/Archives/edgar/data/821002/000110465926136291/giii-20261031x10q.htm",
-      "performance": {
-        "period": "2026-10-31",
-        "basis": "quarter",
-        "rev": {
-          "yoy": -5.7,
-          "cur": 932585000,
-          "prior": 988649000
-        },
-        "oi": {
-          "yoy": -37.3,
-          "cur": 70360000,
-          "prior": 112301000
-        },
-        "driver": null,
-        "driverLine": null,
-        "check": null
-      }
-    },
-    {
-      "ticker": "GKOS",
-      "name": "Glaukos Corporation",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001193125-26-492970",
-      "url": "https://www.sec.gov/Archives/edgar/data/1192448/000119312526492970/gkos-20261210.htm",
-      "performance": null
-    },
-    {
-      "ticker": "GME",
-      "name": "GameStop Corp.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Other event",
-      "grave": false,
-      "accn": "0001193125-26-493260",
-      "url": "https://www.sec.gov/Archives/edgar/data/1326380/000119312526493260/d86160d8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "GT",
-      "name": "The Goodyear Tire & Rubber Company",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001628280-26-078424",
-      "url": "https://www.sec.gov/Archives/edgar/data/42582/000162828026078424/gt-20261207.htm",
-      "performance": null
-    },
-    {
-      "ticker": "HOG",
-      "name": "Harley-Davidson Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Reg FD disclosure",
-      "grave": false,
-      "accn": "0001104659-26-136089",
-      "url": "https://www.sec.gov/Archives/edgar/data/793952/000110465926136089/tm2631635d1_8k.htm",
-      "performance": null
-    },
-    {
-      "ticker": "HPQ",
-      "name": "HP Inc.",
-      "form": "8-K",
-      "date": "2026-12-10",
-      "label": "Executive or board change",
-      "grave": false,
-      "accn": "0001140361-26-047696",
-      "url": "https://www.sec.gov/Archives/edgar/data/47217/000114036126047696/ef20087471_8k.htm",
       "performance": null
     }
   ]
