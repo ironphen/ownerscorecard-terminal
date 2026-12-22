@@ -83,7 +83,7 @@ const keep = new Set(SOURCE_TAGS);
 let unread = 0;
 async function addMissing(c, about) {
   const r = about?.filings?.recent;
-  if (!r) return;
+  if (!r || !about.tickers?.length) return; // a subsidiary's copy of its parent's filing is no use
   const filed = new Set(Object.values(c.f).flatMap((u) => Object.values(u).flatMap((rows) => rows.map((x) => x[4]))));
   for (let i = 0; i < r.form.length; i++) {
     if (!/^10-[KQ]T?$/.test(r.form[i]) || !r.isXBRL[i] || r.filingDate[i] < "2020-01-01" || filed.has(r.filingDate[i])) continue;
@@ -135,7 +135,7 @@ await pool(6, list, async (cik) => {
   companies.push(readCompany(await company(cik)));
   if (++n % 250 === 0) console.log(`  ${n} read`);
 });
-if (unread > 40) { console.error(`::error::OSC 500: ${unread} filings missing from the SEC's feed could not be read`); process.exit(1); }
+if (unread > 12) { console.error(`::error::OSC 500: ${unread} filings missing from the SEC's feed could not be read`); process.exit(1); }
 companies.sort((a, b) => a.cik - b.cik);
 
 const data = buildIndex(companies, { asOf: new Date().toISOString().slice(0, 10) });
