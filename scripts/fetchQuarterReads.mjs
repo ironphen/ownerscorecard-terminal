@@ -5,6 +5,7 @@
 //
 //   npm run fetch:quarters
 //   ONLY_TICKERS=CAT,DE npm run fetch:quarters     (read these, whatever is on file)
+//   QUARTER_ALL=1 npm run fetch:quarters          (read every company again)
 //   QUARTER_DUMP=1 ONLY_TICKERS=CAT …              (print the filings to the log, write nothing)
 import fs from "node:fs";
 import path from "node:path";
@@ -62,7 +63,7 @@ async function main() {
   const save = () => { if (!dump) { fs.writeFileSync(`${FILE}.tmp`, compactJson({ source: "SEC EDGAR, 10-Q Item 2", companies: out })); fs.renameSync(`${FILE}.tmp`, FILE); } };
   for (const c of companies) {
     if (only.size && !only.has(c.ticker.toUpperCase())) continue;
-    const end = quarterDue(c, only.size ? null : old[c.ticker]);
+    const end = quarterDue(c, only.size || process.env.QUARTER_ALL === "1" ? null : old[c.ticker]);
     if (!end) continue;
     if (Date.now() > until) { console.log("Out of time; the rest are read next run."); break; }
     try {

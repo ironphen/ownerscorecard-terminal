@@ -34,6 +34,7 @@ import { hasOilGasData, oilGasLines, OILGAS_LINE_NAMES } from "./oilGasLines.mjs
 import { rateRegulatedConceptCount, utilitiesLines } from "./utilitiesLines.mjs";
 import { freshFilingMerge } from "./filingFacts.mjs";
 import { equityByYear } from "./equityGate.mjs";
+import { recordTrail } from "./trailingRevenue.mjs";
 // Desk lines are deterministic extractions: the same facts give the same lines every run, so an
 // absence is always a deliberate gate, never a transient tag miss — the field carry-over below
 // must never resurrect one from a prior file (Wells Fargo's withheld charge-offs came back from
@@ -1530,13 +1531,14 @@ function quarterFlowMap(facts, tags, unit = "USD", pickMax = false, nonNegative 
 // The last n quarters: liquidity (current assets/liabilities, cash) as instants, and revenue/earnings
 // as three-month flows, merged on the period end. Drives the trend and the recent-quarter momentum;
 // every figure raw, so the ratios are derived in page code and never need re-fetching.
-function quarterSeries(facts, revTags, n = 8, pickMaxRev = false) {
+// revenue: the quarters already read (recordTrail), else the chain's own.
+function quarterSeries(facts, revTags, n = 8, pickMaxRev = false, revenue = null) {
   const ca = instantMap(facts, CONCEPTS.currentAssets);
   const cl = instantMap(facts, CONCEPTS.currentLiabilities);
   const cash = instantMap(facts, CONCEPTS.cashAndEquivalents);
   // pickMaxRev = the same cohorts whose ANNUAL revenue reads pick-max (REIT/insurer/lessor/
   // broker): whichever tag carries the larger quarter is the real top line.
-  const rev = quarterFlowMap(facts, revTags, "USD", pickMaxRev, true); // revenue: a negative derived Q4 is withheld
+  const rev = revenue || quarterFlowMap(facts, revTags, "USD", pickMaxRev, true); // revenue: a negative derived Q4 is withheld
   const ni = quarterFlowMap(facts, CONCEPTS.netIncome);
   const oi = quarterFlowMap(facts, CONCEPTS.operatingIncome);
   const ends = [...new Set([...Object.keys(ca), ...Object.keys(rev)])].sort();
@@ -2774,8 +2776,22 @@ async function main() {
     // Trailing twelve months, the freshest 12-month picture; folds in any
     // quarter filed since the last 10-K. Flows are TTM-summed; balance sheet and
     // share count are taken at the latest quarter.
-    const tf = (tags, unit = "USD") => ttmFlow(facts, tags, unit)?.val ?? null;
-    let ttmRev = ttmFlow(facts, revTags, "USD", isReitCo || isInsurerCo || isLessorCo || isBrokerCo);
+    // ttmFlow's last resort is the newest full year a tag carries, however old. A line whose tag was
+    // abandoned before the record's own year is not trailing anything and reads null, the rule capex
+    // already had below.
+    const tf = (tags, unit = "USD") => {
+      const e = ttmFlow(facts, tags, unit);
+      if (!e || (anchor?.end && new Date(e.asOf).getTime() < new Date(anchor.end).getTime() - 14 * 86400000)) return null;
+      return e.val;
+    };
+    const largestRev = isReitCo || isInsurerCo || isLessorCo || isBrokerCo;
+    // The trailing year and the quarters read the element that won the annual figure, not the chain
+    // (scripts/trailingRevenue.mjs). The chain alone gave Archer-Daniels a trailing revenue of $25B
+    // beside an $80B year.
+    const trail = recordTrail(facts, revLatest != null ? { val: revLatest, end: latestRev.end } : null, [...revTags, ...IDENTITY_REV_POOL, "RegulatedOperatingRevenue"],
+      isBankCo ? CONCEPTS.netInterestIncome.flatMap((a) => CONCEPTS.noninterestIncome.map((b) => [a, b])) : [],
+      { ttm: ttmFlow(facts, revTags, "USD", largestRev), quarters: quarterFlowMap(facts, revTags, "USD", largestRev, true) });
+    let ttmRev = trail.ttm;
     // A TTM older than the annual record it sits beside is a frozen carry-over — the stitch found
     // its freshest four quarters on a tag the filer abandoned (DTE stranded at Q1 2018, BPOP at
     // 2012) — and showing it as "current" is a wrong number, which is worse than a missing one.
@@ -2968,7 +2984,7 @@ async function main() {
             intangibleAssets: instq("intangibleAssets", CONCEPTS.intangibleAssets),
             sharesOutstanding: freshShareScale(pickInstant(facts, CONCEPTS.sharesOutstanding, "shares", fyEnds)?.val ?? null),
           },
-          series: quarterSeries(facts, revTags, 8, isReitCo || isInsurerCo || isLessorCo || isBrokerCo),
+          series: quarterSeries(facts, revTags, 8, largestRev, trail.quarters),
         }
       : null;
 
