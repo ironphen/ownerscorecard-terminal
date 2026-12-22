@@ -146,7 +146,7 @@ check("bullets set in one paragraph are several points", splitBullets("• Highe
 
 // ---- a foreign company's annual report ----
 {
-  const { inDollars, foreignBlocks, readAnnual } = await import("./filingRead.mjs");
+  const { inDollars, ofTheWhole } = await import("./filingRead.mjs");
   check("a company's own money reads as dollars, and the conversion in brackets goes", inDollars("Net revenues were RMB6,452.0 million (US$922.6 million) in 2025.", "CNY") === "Net revenues were $6,452.0 million in 2025.", inDollars("Net revenues were RMB6,452.0 million (US$922.6 million) in 2025.", "CNY"));
   check("an amount before its currency word", inDollars("rose to 7.5 billion euros", "EUR") === "rose to $7.5 billion", inDollars("rose to 7.5 billion euros", "EUR"));
   check("counts are not money", inDollars("sold 12 million tonnes and 3 million units", "EUR") === "sold 12 million tonnes and 3 million units");
@@ -156,6 +156,9 @@ check("bullets set in one paragraph are several points", splitBullets("• Highe
   const html = `<html><body><p><b>Item 4. Information on the Company</b></p>${fill}<p><b>Item 5. Operating and Financial Review and Prospects</b></p>${fill}<p><b>A. Operating Results</b></p><p>${q} ${why}</p><p><b>Item 6. Directors, Senior Management and Employees</b></p>${fill}</body></html>`;
   const r = readAnnual(html, co, "2025-12-31", null, "20-F");
   check("Item 5 of a 20-F gives the cause, in the words as filed", r?.why?.[0]?.key === "revenue" && r.why[0].quote === why, r);
+  const whole = (quote, cur, delta, key = "netInterestIncome") => ofTheWhole({ key, quote }, { cur, delta });
+  check("one division's level is not the company's", !whole("Net interest income was $17,869 million, an increase of $1,168 million, or 7%, reflecting volume growth.", 26154e6, 1e9) && whole("Net interest income was $26,150 million, up 5%, reflecting volume growth.", 26154e6, 1e9));
+  check("revenue that fell was not raised", !whole("Revenues for the year were $75.1 billion, a decrease of 13%, primarily driven by increased contributions from Infrastructure.", 75.1e9, -10.9e9, "revenue"));
   check("a report with nothing in it gives nothing", readAnnual("<p>x</p>", co, "2025-12-31", null, "20-F") === null);
 }
 

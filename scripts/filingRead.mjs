@@ -187,7 +187,7 @@ const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|
 const NEUTRAL_HEAD = /^(?:(?:consolidated |our |selected |discussion of |review of |summary of |analysis of |comparison of |condensed )*(?:results? of (?:our )?(?:consolidated )?operations|operating results|results|financial (?:results|performance|review|highlights|overview|summary)|overview|executive (?:overview|summary)|general|highlights|liquidity(?: and capital resources)?|cash flows?(?: (?:analysis|summary|discussion))?|sources and uses of (?:cash|funds)|operating expenses|costs and expenses|expenses|operating costs and expenses|statements? of (?:operations|income|cash flows)|net sales and gross profit|performance summary|consolidated)\b.*|.*\b(?:compared (?:to|with)|versus|vs\.?|years? ended|fiscal years?)\b.*|(?:fiscal )?20\d\d.*|item\s*7.*|management'?s? discussion.*)$/i;
 const WHOLE = /[.!?:]["')]*$/;
 // A cause that names nothing, or sends the reader elsewhere.
-const EMPTY_CAUSE = /\bthe following (?:reasons|factors|items)\.$|\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted|explained) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bpreviously (?:described|discussed|mentioned|noted)\b|\breflects? (?:an? )?(?:increase|decrease|growth) of [\d.]+(?:%| percent) on an underlying basis\b|\bas discussed in ["“]/i;
+const EMPTY_CAUSE = /\bthe same (?:factors|reasons)\b|\bthe following (?:reasons|factors|items)\.$|\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted|explained) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bpreviously (?:described|discussed|mentioned|noted)\b|\breflects? (?:an? )?(?:increase|decrease|growth) of [\d.]+(?:%| percent) on an underlying basis\b|\bas discussed in ["“]/i;
 // A cause that is no cause of this line: net income up on "an increase in net income", or revenue up on
 // the payroll, which is an expense paragraph standing where the revenue one should.
 export function hollowCause(s, key) {
@@ -847,6 +847,17 @@ export function foreignBlocks(blocks, currency = "USD", whole = false) {
 
 // Everything above for one 10-K, or null when it yields nothing. `report` is the attached annual
 // report, { html, url }, when the form itself only points to it.
+// A foreign report has no Item 7 to keep the reader to the group's own discussion, so the sentence is held
+// to the record: a level it states is the company's (Toronto-Dominion's Canadian bank earns $17.9B of
+// its $26.2B of net interest income), and revenue that fell was not raised by its cause.
+export function ofTheWhole(r, change) {
+  if (!change) return true;
+  const m = r.quote.match(/\b(?:was|were|totall?ed|to|at)\s+\$([\d,]+(?:\.\d+)?)\s*(million|billion)/i);
+  const stated = m ? Number(m[1].replace(/,/g, "")) * (/b/i.test(m[2]) ? 1e9 : 1e6) : null;
+  if (stated && change.cur > 0 && Math.abs(stated - change.cur) > 0.05 * change.cur) return false;
+  return !(r.key === "revenue" && change.delta < 0 && /\b(?:driven by|due to|attributable to|result of)\s+(?:an?\s+)?(?:increase|increased|higher|growth|stronger)\b/i.test(r.quote));
+}
+
 // foreign: the form, "20-F" or "40-F", when it is a foreign company's.
 export function readAnnual(html, company, reportDate, report = null, foreign = null) {
   const changes = yearChanges(company, reportDate);
@@ -860,7 +871,7 @@ export function readAnnual(html, company, reportDate, report = null, foreign = n
     const quote = told.raw.get(r.quote), points = r.points?.map((x) => told.raw.get(x) || (inDollars(x, company.currency) === x ? x : null));
     return quote && !points?.includes(null) ? { ...r, quote, ...(points ? { points } : {}) } : null;
   }).filter(Boolean));
-  const why = asFiled(whyMoved(blocks, changes, fy, company.periodEnd, company.name));
+  const why = asFiled(whyMoved(blocks, changes, fy, company.periodEnd, company.name).filter((r) => !told || ofTheWhole(r, changes[r.key])));
   let parts = why.some((r) => r.key === "revenue") ? [] : asFiled(partsMoved(blocks, changes.revenue, fy, company.periodEnd));
   if (!parts.length && !why.some((r) => r.key === "revenue" || r.key === "netIncome")) parts = asFiled(earningsMoved(blocks, changes.netIncome, fy, company.periodEnd));
   const customers = customersOf(factsOf(html, /ConcentrationRiskPercentage/), form, company.periodEnd);

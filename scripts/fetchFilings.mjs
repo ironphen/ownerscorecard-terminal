@@ -25,6 +25,7 @@ import { pathToFileURL } from "node:url";
 import { fetch } from "undici";
 import zlib from "node:zlib";
 import { extractDebtMaturity } from "./debtMaturity.mjs";
+import { debtTable } from "./debtTable.mjs";
 import { blocksOf, factsOf } from "./filingBlocks.mjs";
 import { readAnnual, discussesYear, describeCompany } from "./filingRead.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
@@ -1269,7 +1270,14 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
     try { about = describeCompany(blocksOf(source), record.name, record.ticker); } catch { about = null; }
   }
   if (record && f.form === "10-K") {
-    try { annualRead = readAnnual(source, record, f.reportDate, await attachedReport(cik, accnNoDash, url, source)); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
+    let report = null;
+    try { report = await attachedReport(cik, accnNoDash, url, source); annualRead = readAnnual(source, record, f.reportDate, report); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
+    // The debt note's own table, held to the balance sheet, before the one found in the running text.
+    try {
+      const debt = totalDebtMillions > 0 ? totalDebtMillions * 1e6 : null;
+      const table = debtTable(blocksOf(source), f.reportDate, debt) || (report && debtTable(blocksOf(report.html), f.reportDate, debt));
+      if (table) debtMaturity = table;
+    } catch (e) { console.warn(`  ! ${record.ticker}: debt table ${e.message}`); }
   } else if (record && /^(?:20|40)-F$/.test(f.form)) {
     // A 40-F is a wrapper: the discussion is the exhibit the Canadian route above settled on.
     try {

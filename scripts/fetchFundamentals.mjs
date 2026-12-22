@@ -118,7 +118,7 @@ async function getJSON(url) {
 
 // Total debt is read by one library function for every balance date (the years, the trailing
 // twelve months, the latest quarter), so the three cannot disagree on a rule.
-import { DEBT_TAGS, debtByYear, trailingDebt, liabilitiesWall } from "../src/lib/debt.mjs";
+import { DEBT_TAGS, debtByYear, debtSchedule, trailingDebt, liabilitiesWall } from "../src/lib/debt.mjs";
 // Stock comp from the notes where the cash flow statement does not tag it, on two agreeing
 // witnesses (src/lib/stockComp.mjs).
 import { STOCK_COMP_EXPENSE, STOCK_COMP_EQUITY, stockCompWitnessed, stockCompFromNotes } from "../src/lib/stockComp.mjs";
@@ -3180,6 +3180,8 @@ async function main() {
       // warnings) travel with the record so the display layer can label what extraction decided.
       ...(ins && (ins.flags.dacIncludesVoba || ins.flags.receivableIncludesOther || ins.flags.expenseRatioWhole || ins.flags.warns?.length) ? { insuranceFlags: ins.flags } : {}),
       ...(bank && Object.keys(bank.flags).length ? { bankFlags: bank.flags } : {}),
+      // The company's own tagged table of when its debt falls due, where it stands beside the debt line.
+      debtSchedule: anchor?.fy != null ? debtSchedule(debtRead.byYear[anchor.fy], anchor.end) : null,
       // The lease-maturity ladder (operating + finance), from the clean ASC 842 XBRL buckets. Each ladder
       // is reconciled (buckets sum to the undiscounted total; total less imputed interest = the discounted
       // liability) and stored only if it ties out — a self-validating wall, the companion to the debt one.
