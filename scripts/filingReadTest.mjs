@@ -112,6 +112,12 @@ check("the notes' sentence, its defined terms dropped",
     === "Skyworks Solutions, Inc., together with its consolidated subsidiaries, is a global supplier of analog semiconductors for mobile and automotive markets.");
 check("a statement of accounting policy is not a description", about("Acme Corp", "ACME", h("1. Organization and Basis of Presentation"), p("The Company is required to consolidate its subsidiaries under U.S. GAAP in the financial statements of its products.")) === null);
 
+const notes = (...b) => [h("1. Nature of Business"), ...b.map((x) => p(x))];
+check("where it was incorporated gives way to what it does", about("Ryerson Holding Corporation", "RYZ", ...notes("Ryerson Holding Corporation, a Delaware corporation, is the parent company of Joseph T. Ryerson & Son, Inc.", "We are a metals service center providing value-added processing and distribution of industrial metals with operations in the U.S.")).startsWith("We are a metals service center"));
+check("a holding company that says what it runs still describes itself", about("TXNM Energy Inc.", "TXNM", ...notes("TXNM is an investor-owned holding company with two regulated utilities providing electricity and electric services in New Mexico and Texas.")).startsWith("TXNM is an investor-owned"));
+check("a subsidiary's sentence is not the company's", about("Ameren Corporation", "AEE", ...notes("Ameren Illinois is a utility that supplies electric and natural gas service to central and southern Illinois.", "Ameren is a public utility company that operates rate-regulated electric generation, transmission, and distribution businesses in Missouri and Illinois.")).startsWith("Ameren is a public utility"));
+check("nothing but the holding structure is no description", about("Valhi Inc.", "VHI", ...notes("Valhi, Inc. is primarily a holding company with services.")) === null);
+
 // ---- a whole filing ----
 const company = { ticker: "ACME", name: "Acme Corp", fy: 2026, periodEnd: E, lines: { totalAssets: 9e9 }, history: [{ fy: 2025, lines: { revenue: 4086.9 * M } }, { fy: 2026, lines: { revenue: 3959.6 * M } }] };
 const html = `<html><body><p><b>Item 7. Management's Discussion and Analysis</b></p>${filler.map((b) => `<p>${b.x}</p>`).join("")}<p><b>Net Revenue</b></p><p>${swks}</p><p><b>Item 8. Financial Statements</b></p><p>End.</p></body></html>`;

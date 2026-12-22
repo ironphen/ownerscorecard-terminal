@@ -688,17 +688,25 @@ const NOT_WHAT = /\b(?:was (?:formed|founded|organized|established|created|incor
 const OBJECT = /\b(?:compan(?:y|ies)|provider|manufacturer|producer|retailer|developer|operator|maker|supplier|distributor|platform|bank|bank holding|REIT|real estate investment trust|insurer|insurance|products?|services?|solutions?|software|stores?|restaurants?|properties|equipment|systems?|devices?|therap\w+|medicines?|drugs?|vehicles?|oil|gas|energy|electric\w*|water|materials?|chemicals?|components?|semiconductors?|loans?|homes?|hotels?|casinos?|aircraft|vessels?|brands?|food|beverages?|apparel|media|network|technolog\w+|centers?|facilities|mining|gold|steel|clinics?|hospitals?|education|trucks?|freight|logistics)\b/i;
 // Said of the company, but no description of its trade.
 const ASIDE = /\b(?:headquartered|incorporated (?:in|under)|organized (?:in|under)|registered (?:under|as|pursuant)|founded in|sole general partner|emerging growth company|well-positioned|positioned to|largest markets?|internet address|distributors|bottling partners|facilities (?:throughout|located)|worldwide basis|generates? (?:its )?revenue|reportable segments|operating segments|arrangement|criteria|portfolio classes|wholly[- ]owned subsidiary (?:of|bank)|no operating business)\b/i;
-export function describeCompany(blocks, name, ticker = "") {
+// How the company is put together, or who supervises it, with no word of what it does.
+const KIND = "(?:corporation|(?:bank |financial |savings and loan |stock )?holding company|(?:limited |general )?partnership|(?:public |parent |public benefit |internally-managed )?company|limited liability company|public benefit corporation|(?:commercial |state |trust )*bank(?: and trust company)?|issuer)";
+const FORMAL = new RegExp(`\\b(?:is|are) (?:an?|the) [^,;]{0,70}?\\b${KIND}(?:\\s*$|[.,;]|\\s+(?:formed|organized|incorporated|registered|headquartered|continued|under|and (?:files|a (?:financial|bank) holding|its|has|member|the)|with its|that (?:commenced|has elected|may)|for|of|in|whose|established|based|as defined|supervised|jointly|with a history)\\b)`, "i");
+const STRUCTURE = /\b(?:coordinating the business activities|through (?:its|several|our) (?:direct |indirect |and |wholly[- ]?owned |various )*subsidiar(?:y|ies)(?:[.,]|$)|serves? as (?:our|the) (?:general partner|holding company)|owns? (?:100%|its subsidiaries)|elected to be (?:taxed|treated)|exploration stage|regulation S-K|subject to (?:regulation|supervision)|under the (?:jurisdiction|supervision)|member of the federal|reporting issuer|domestic issuer|other subsidiaries|conducts? (?:its|all) [^,.]{0,60}\b(?:operations|business|activities) (?:primarily |principally )?through|invests? its cash|has no (?:employees|operations))\b/i;
+const AIM = /\bfocused on (?:expanding|supporting|delivering|building|creating|executing|growing|driving|being)\b|\bsteward\b|\bhas an opportunity\b|\bmay make opportunistic\b/i;
+const EMPTY_WORDS = /\bholding company(?:,? whose| with (?:no|subsidiaries)| and (?:its|all))|\bis primarily a holding company\b|\b(?:one|a single|two|three|four|five|its|\d) (?:reportable |operating |business )*segments?\b(?!:)|\bsole (?:managing member|general partner|beneficial owner)\b|\b(?:directly owns|is the parent of)\b|\bdistributions to its stockholders\b|\bpart(?:y|ies) to an?\b|\bcommitment to\b|\baims to\b|\bdestination for all\b|\bto our platform\b|\binterest income\b|\bbrokerage commission income\b|\b(?:headquarters|manufacturing facilities)\b|\bexempted company\b|\bhelp create\b|\bmajor role\b|\bin all 50 states\b|\bfor (?:these|this) markets?\b|\bthis equipment\b|\bas described below\b|\bdigitally native\b|\bis a leader in the nation|\bcompany invests to provide\b/i;
+const WORKS = new RegExp(`\\b(?:that|which|and|who|with|,)\\s+(?:\\w+ ){0,3}?(?:${DOES.replace(/\?/g, "?")}|providing|offering|operating|engaged|serving|specializing|owning|manufacturing)\\b`, "i");
+const COMPANY_WORD = /^(?:inc|corp|corporation|company|co|ltd|llc|l\.?p|plc|n\.?v|holdings?|group|the|is|and|bancorp\w*|bancshares|bankshares|financial|international|partners|trust|enterprises|industries)\.?$/i;
+export function descriptionsOf(blocks, name, ticker = "") {
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const token = String(name || "").replace(/^the\s+/i, "").split(/[\s,]+/)[0].replace(/[^\w&'’.-]/g, "");
-  if (token.length < 2) return null;
+  if (token.length < 2) return [];
   const call = [esc(token), ...(ticker.length >= 3 ? [`${esc(ticker)}\\b`] : [])].join("|");
   const who = `(?:(?:${call})[^,;(]{0,60}?|the company|our company|we|the firm|the bank|the corporation|the partnership|the trust|the registrant)`;
   const tail = "(?:,? (?:inc|corp|ltd|llc|l\\.p|co|plc|n\\.v|incorporated)\\b\\.?)*(?:,? (?:a|an) [^,]{3,50} (?:corporation|company|trust|partnership),)?,?(?: (?:and|together with|through|with) (?:its|our) [^,.;]{0,80}?)?,?(?: (?:was|were) (?:founded|established|incorporated|formed)[^,.;]{0,60}? and)?";
   const isa = new RegExp(`^${who}${tail} (?:is|are) (?:currently |now |primarily )?(?:an?|the|one of|among|engaged|principally|primarily|focused)\\b`, "i");
   const does = new RegExp(`^${who}${tail} (?:primarily |principally |currently |own and |owns and )?(?:${DOES})\\b`, "i");
   const own = new RegExp(`^(?:${call})`, "i");
-  let best = null;
+  const all = [];
   const weigh = (list, base, few) => {
     let seen = 0, head = "";
     for (const b of list) {
@@ -715,7 +723,11 @@ export function describeCompany(blocks, name, ticker = "") {
         if (NOT_WHAT.test(bare.replace(/\b(?:was|were) (?:founded|established|incorporated|formed)[^,.;]{0,60}? and\b/i, ""))) return;
         const score = base + (is ? 3 : 0) + (own.test(bare) ? 1.5 : 0) + (NATURE_HEAD.test(head) ? 1 : 0) - j * 0.7 - (seen - 1) * 0.35
           - (bare.length > 300 ? 1 : 0) - (ASIDE.test(bare) ? 2.5 : 0) - (/\b(?:leading|leader|premier|world-class|innovative|best-in-class|trusted|purpose)\b/i.test(bare) ? 0.5 : 0);
-        if (!best || score > best.score) best = { score, s };
+        // "Ameren Illinois supplies…" is said of a subsidiary, not of Ameren.
+        const next = own.test(bare) ? (bare.match(new RegExp(`^(?:${esc(token)})((?: [A-Z][\\w&’'-]*)+)`)) || [])[1] : "";
+        const stranger = (next || "").trim().split(/\s+/).find((w) => w && !COMPANY_WORD.test(w) && !String(name).toLowerCase().includes(w.toLowerCase().replace(/['’]s$/, "")));
+        const less = (FORMAL.test(bare) && !WORKS.test(bare.replace(/^.*?\b(?:is|are)\b/i, "")) ? 6 : 0) + (STRUCTURE.test(bare) ? 5 : 0) + (AIM.test(bare) ? 4 : 0) + (EMPTY_WORDS.test(bare) ? 5 : 0) + (stranger ? 5 : 0);
+        all.push({ score: score - less, s });
       });
     }
   };
@@ -727,6 +739,11 @@ export function describeCompany(blocks, name, ticker = "") {
   });
   const items = itemsOf(blocks), it = items["1"] || items["4"];
   if (it) weigh(blocks.slice(it[0] + 1, Math.min(it[1], it[0] + 50)), 3.5, 18);
+  return all.sort((a, b) => b.score - a.score);
+}
+
+export function describeCompany(blocks, name, ticker = "") {
+  const best = descriptionsOf(blocks, name, ticker)[0];
   if (!best || best.score < 2.5) return null;
   // The defined terms in parentheses are for the lawyers.
   return best.s.replace(/\s*\((?:collectively|together|hereinafter|the |as |or |NYSE|NASDAQ|unaudited|")[^()]*\)/gi, "").replace(/\s+([,.;])/g, "$1").replace(/,,/g, ",").replace(/\.\.$/, ".");
