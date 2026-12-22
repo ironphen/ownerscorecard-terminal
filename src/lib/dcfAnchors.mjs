@@ -420,7 +420,9 @@ export function runOffAnchors(company) {
 export function sotpParts(company, seg) {
   if (!seg || !company) return null;
   const b = seg.bySegment;
-  if (!b?.hasOperatingIncome || seg.fy !== company.fy) return null;
+  // A company's own measure (adjusted EBITDA, profit before tax) is not operating income, and the parts
+  // here must add up to the record's.
+  if (!b?.hasOperatingIncome || b.profitMeasure || seg.fy !== company.fy) return null;
   const items = (b.items || []).filter((i) => i.revenue > 0 && isNum(i.operatingIncome) && i.operatingIncome !== 0);
   if (items.length < 2) return null;
   if (items.some((i) => /^(OperatingSegments|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment)Member$/i.test(String(i.qname || "").split(":").pop()))) return null;

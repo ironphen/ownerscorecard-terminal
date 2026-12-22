@@ -175,7 +175,7 @@ jobs:
             for i in 1 2 3 4 5; do
               git push && pushed=1 && break
               echo "push rejected; rebasing on origin/$GITHUB_REF_NAME and retrying ($i)…"
-              git pull --rebase origin "$GITHUB_REF_NAME" || { git rebase --abort; true; }
+              git pull --rebase origin "$GITHUB_REF_NAME" || node scripts/settleSegments.mjs || { git rebase --abort; true; }
               sleep $((i * 3))
             done
             # Without this check, five failed pushes end the step green and the refresh is

@@ -1,32 +1,52 @@
 ---
-// The most recent 10-Q the wire holds: a period past the last annual, so it never restates the
-// record. Its figures and the company's own sentence are shown as /wire renders them (perfLine);
-// where the 10-Q carried neither, nothing renders.
+// The last four quarters, each against the same quarter a year before. While the latest 10-Q is still on
+// the wire, its link and the company's own sentence stand with it.
 import wire from "../data/wire.json";
-import { perfLine, perfNote } from "../lib/wirePerf.mjs";
+import { fmtMoney } from "../lib/fundamentals.mjs";
+import { recentQuarters } from "../lib/quarters.mjs";
 
 const { company } = Astro.props;
+const $ = (v) => (v == null ? "—" : fmtMoney(v, company?.currency || "USD"));
 const ticker = String(company?.ticker || "").toUpperCase();
+const rows = recentQuarters(company);
 const filing = (wire?.items || [])
   .filter((it) => String(it.ticker || "").toUpperCase() === ticker && /^10-Q/.test(it.form || ""))
   .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0] || null;
-const line = filing ? perfLine(filing.performance) : null;
 const driver = filing?.performance?.driver || null;
-const filed = filing ? new Date(filing.date + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "";
-// The date links the day's wire page only when that page exists (the archive starts 2026-02-17).
-const days = import.meta.glob("../data/wire-days/*.json");
-const dayHref = filing?.date && Object.keys(days).some((p) => p.endsWith(`/${filing.date}.json`)) ? `/wire/${filing.date}` : null;
+const day = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+const pct = (v, sign = false) => (v == null || Math.abs(v) >= 10 ? "—" : `${sign && v > 0 ? "+" : ""}${(v * 100).toFixed(1).replace(/^-0\.0$/, "0.0")}%`);
+const margins = rows.some((r) => r.margin != null);
 ---
 
-{line || driver ? (
+{rows.length || driver ? (
   <section class="lq">
     <div class="head">
-      <h3 class="secTitle">The latest quarter</h3>
-      <span class="meta">{filing.form} filed {dayHref ? <a href={dayHref}>{filed}</a> : filed}{filing.url ? <> · <a href={filing.url} target="_blank" rel="noopener noreferrer">the filing →</a></> : null}</span>
+      <h3 class="secTitle">{rows.length ? "The last quarters" : "The latest quarter"}</h3>
+      {filing?.url ? <span class="meta">10-Q filed {day(filing.date)} · <a href={filing.url} target="_blank" rel="noopener noreferrer">the filing →</a></span> : null}
     </div>
-    {line ? <p class="line">{line}</p> : null}
+    {rows.length ? (
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Quarter ended</th><th class="n">Revenue</th><th class="n">Change</th>
+              {margins ? <><th class="n">Operating margin</th><th class="n">Year ago</th></> : null}
+              <th class="n">Net income</th><th class="n">Year ago</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...rows].reverse().map((r) => (
+              <tr>
+                <td>{day(r.end)}</td><td class="n">{$(r.revenue)}</td><td class="n">{pct(r.growth, true)}</td>
+                {margins ? <><td class="n">{pct(r.margin)}</td><td class="n dim">{pct(r.marginAgo)}</td></> : null}
+                <td class="n">{$(r.netIncome)}</td><td class="n dim">{$(r.netIncomeAgo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : null}
     {driver ? <p class="said">&ldquo;{driver}&rdquo;</p> : null}
-    <p class="note">{line ? perfNote(!!driver) : "No comparable figures were tagged in this filing's XBRL."}</p>
   </section>
 ) : null}
 
@@ -35,7 +55,11 @@ const dayHref = filing?.date && Object.keys(days).some((p) => p.endsWith(`/${fil
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
   .meta { font-size: 12.5px; color: var(--muted); }
   .meta a { color: var(--accent); }
-  .line { font-size: 14.5px; line-height: 1.5; margin: 9px 0 0; }
   .said { font-size: 14px; line-height: 1.55; color: var(--ink-dim); margin: 7px 0 0; max-width: 78ch; }
-  .note { font-size: 12px; color: var(--muted); margin: 7px 0 0; }
+  .scroll { overflow-x: auto; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th { font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: left; padding: 4px 0 5px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--rule); color: var(--ink); white-space: nowrap; }
+  .n { text-align: right; padding-left: 16px; }
+  .dim { color: var(--muted); }
 </style>
