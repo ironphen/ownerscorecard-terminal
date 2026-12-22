@@ -31,11 +31,13 @@ const KINDS = [
   ["schedule", null, 0, /\b(?:to (?:report|release|announce|host|present|participate|webcast|hold|attend|discuss)\b.*\b(?:results|earnings|call|conference|webcast|investor|day|forum|summit)|schedules?\b.*\b(?:call|results|release|webcast|conference|earnings)|(?:sets?|announces?) (?:date|timing|dates)\b|conference call|earnings (?:release date|call)|(?:investor|analyst) day|to present at|investor presentation|corporate presentation|financial supplement|recast |mailed proxy)/i],
   ["nonReliance", "flags", 72, /can(?:no|['’])t be relied (?:up)?on|should no longer be relied|non-?reliance on|\bto restate\b|\brestatement of (?:its |previously|prior|certain|financial)/i],
   ["bankruptcy", "flags", 66, /chapter 11|bankruptcy|going concern|restructuring support agreement|receivership/i],
-  ["delisting", "flags", 38, /\bdelist/i],
+  // A listing under threat is a red flag; one a company gives up by choice is not.
+  ["delisting", "flags", 38, /\b(?:nasdaq|nyse|exchange)\b.{0,30}\b(?:to|will) delist|\bbe delisted|(?:notice|notif|deficien|non-?complian|determination|hearing)\w*\b.*\bdelist|\bdelist\w*\b.*\b(?:notice|notif|deficien|non-?complian|determination|hearing)/i],
+  ["ownDelisting", "business", 14, /\bdelist/i],
   ["breach", "flags", 50, /\bcyber(?:attack|security (?:incident|event|breach)| ?-?attack| ?-?incident)|ransomware|unauthorized (?:activity|access|third|party|actor)|security (?:event|incident|breach)|data breach/i],
   ["split", "capital", 28, /\b(?:reverse )?(?:stock|share) split/i],
   ["spinoff", "deals", 36, /spin-?off|separation (?:of|into)|to separate (?:into|its)/i],
-  ["director", "people", 8, /\b(?:to|joins?|joining|on) (?:its |the |our )?(?:[A-Z][\w&’'.-]+ ){0,3}boards?\b|\bboard (?:member|leadership|chair\w*|appointments?|nominees?)|(?:elects?|appoints?|new|independent|as an?) (?:independent )?directors?\b/i],
+  ["director", "people", 8, /\b(?:to|joins?|joining|on) (?:its |the |our )?(?:[A-Z][\w&’'.-]+ ){0,3}boards?\b|\bboard\b.*\bappointment of\b|\bboard (?:member|leadership|chair\w*|appointments?|nominees?)|(?:elects?|appoints?|new|independent|as an?) (?:independent )?directors?\b/i],
   ["meeting", null, 0, /\b(?:annual|special) (?:general )?meeting\b/i],
   ["fda", "business", 46, /\bFDA\b.*\b(?:approv|clear|reject|complete response|grants?|accept)|\b(?:approv|clear)\w*\b.*\bFDA\b|complete response letter/i],
   ["acquired", "deals", 56, /\bto be acquired|agree(?:s|d)? to be (?:acquired|taken)|take-?private|go-?private/i],
@@ -48,6 +50,7 @@ const KINDS = [
   ["ceo", "people", 46, /\b(?:chief executive|CEO)\b.*\b(?:appoint|succe|transition|retire|step|resign|depart|named?|names|elect|promot|interim)|\b(?:appoint\w*|names?d?|elects?|promotes?|transition\w*|retire\w*|departure|succession|selects?)\b.*\b(?:chief executive|CEO)\b|\b(?:leadership|CEO) (?:transition|succession|change)/i],
   ["cfo", "people", 36, /\bchief \w+ and financial officer\b|\b(?:chief financial|CFO)\b.*\b(?:appoint|succe|transition|retire|step|resign|depart|named?|names|elect|promot|interim)|\b(?:appoint\w*|names?d?|elects?|promotes?|transition\w*|retire\w*|departure)\b.*\b(?:chief financial|CFO)\b/i],
   ["trial", "business", 32, /\bphase (?:[123]|I{1,3})[ab]?\b.*\b(?:study|trial|data|results|patients|clinical)|topline|clinical (?:trial|results|data|update|study)|\bpivotal\b|preclinical|breakthrough (?:therapy|designation)|orphan drug/i],
+  ["dividendChange", "capital", 36, /\b(?:suspend|cut|eliminat|reduc|omit)\w*\b.{0,40}\bdividend/i],
   ["prelim", "results", 38, /preliminary .*(?:results|revenue|sales)|\bguidance\b|\boutlook\b|raises (?:full|fiscal)|lowers|anticipated (?:full|fiscal|fourth|third|second|first)/i],
   ["results", "results", 28, /\b(?:reports?|announces?|posts?|delivers?|reported|achieves?)\b.*\b(?:quarter\w*|full[- ]year|fiscal|annual|year[- ]end|half)\b.*\b(?:results|earnings|sales|revenues?|net income|growth)|\b(?:quarter\w*|fiscal|full[- ]year)\b.*\bresults\b|\bresults\b.*\b(?:quarter|fiscal|year)\b|net (?:sales|income) (?:results|increase)|\bearnings\b/i],
   ["prefDividend", null, 0, /preferred (?:stock|shares?)\b.*\b(?:dividend|distribution)|(?:dividend|distribution)s?\b.*\b(?:preferred|series [a-z]\b)/i],
@@ -88,6 +91,8 @@ function atSubsidiary(after, co) {
   if (e.startsWith(co)) return /^ (?!Inc|Corp|Co\b|Company|Ltd|Limited|PLC|plc|Holdings?|Group|LLC|L\.P|LP|N\.V|S\.A|International|Technologies|The\b)[A-Z]/.test(e.slice(co.length));
   return /\b(?:LLC|Inc|Corp\w*|Company|Bank|Ltd|N\.A)\b/.test(e) || /subsidiary/.test(after.slice(0, 120));
 }
+// "President, North America" is not president of the company, so the headline says which.
+const region = (after) => { const m = /^(?:,| of| for) (?:the )?(North America|South America|Latin America|(?:the )?Americas|Europe|EMEA|Asia(?:[- ]Pacific)?|APAC|International|China|Japan|India|Canada|United States|U\.S\.)/.exec(after); return m ? `, ${m[1]}` : ""; };
 const twoWords = (n) => cleanName(n).split(" ").length >= 2;
 const NOT_NAME = /\b(?:Board|Company|Committee|Inc|Corp|Directors|Agreement|Plan|Stock|Common|Bank|Bancorp|Holdings|Group|LLC|Item|Section|Form|December|January|February|March|April|May|June|July|August|September|October|November|Merger|Credit)\b/;
 
@@ -123,14 +128,14 @@ export function readFact(codes, sentence, co) {
     // The board appointed one person to one senior office. A list of several is left alone.
     const ap = new RegExp(`\\b(?:appointed|promoted|named|elected)\\s+(?:Mr\\. |Ms\\. |Dr\\. )?(${NAME})(?:, (?:age )?\\d\\d)?,?(?:(?! who | currently| previously| served | serves )[^.]){0,60}?\\s(?:as|to serve as|to the (?:position|office|role) of|to be)\\s(?:the |its |our )?(?:Company[’']s )?(?:next |new )?(${ROLE})`).exec(s);
     const apAt = ap ? ap.index + ap[0].length - ap[2].length : 0;
-    if (ap && twoWords(ap[1]) && !NOT_NAME.test(ap[1]) && !atSubsidiary(s.slice(ap.index + ap[0].length), co) && !/\band [A-Z]\w+ [A-Z][\w.]+ (?:as|to serve)/.test(s.slice(ap.index + ap[0].length, ap.index + ap[0].length + 160))) { const role = bestRole(s.slice(apAt).split(/ of the Company| effective| to succeed|\. /)[0])?.[1] || ap[2]; return person(role, `${co} names ${cleanName(ap[1])} ${roleWords(role)}`); }
+    if (ap && twoWords(ap[1]) && !NOT_NAME.test(ap[1]) && !atSubsidiary(s.slice(ap.index + ap[0].length), co) && !/\band [A-Z]\w+ [A-Z][\w.]+ (?:as|to serve)/.test(s.slice(ap.index + ap[0].length, ap.index + ap[0].length + 160))) { const role = bestRole(s.slice(apAt).split(/ of the Company| effective| to succeed|\. /)[0])?.[1] || ap[2]; const where = region(s.slice(ap.index + ap[0].length)); return person(where ? "" : role, `${co} names ${cleanName(ap[1])} ${roleWords(role)}${where}`); }
     if (leave) {
       const verb = /retire/i.test(leave[0]) ? "retires" : /resign/i.test(leave[0]) ? "resigns" : /step/i.test(leave[0]) ? "steps down" : "departs";
       const who = new RegExp(`(?:^|, |\\bthat |\\bof |\\bwith )(${NAME})(?:,| (?:notified|informed|submitted|delivered|indicated|provided|gave|tendered|will|has|retired|resigned|stepped|transitioned))`).exec(s);
       const r = bestRole(s);
       if (who && (!twoWords(who[1]) || who[1].includes(co.split(" ")[0]))) return null;
       if (r && atSubsidiary(s.slice(r.index + r[0].length), co)) return null;
-      if (who && !NOT_NAME.test(who[1]) && r && !/independent director/i.test(s)) return person(r[1], `${poss(co)} ${roleWords(r[1])}, ${cleanName(who[1])}, ${verb}`);
+      if (who && !NOT_NAME.test(who[1]) && r && !/independent director/i.test(s)) { const where = region(s.slice(r.index + r[0].length)); return person(where ? "" : r[1], where ? `${co}: ${cleanName(who[1])}, ${roleWords(r[1])}${where}, ${verb}` : `${poss(co)} ${roleWords(r[1])}, ${cleanName(who[1])}, ${verb}`); }
       if (who && !NOT_NAME.test(who[1]) && /\bfrom (?:the |our |its )?(?:Company['’]s )?Board\b|resignation from the Board|as (?:a |an )?(?:member|(?:independent )?director)\b|retirement from the board|re-election/i.test(s) && !/\bas (?:the |its )?(?:Chief|Corporate|Executive|Senior|General)\b/.test(s)) return { kind: "director", section: "people", weight: 9, headline: `${cleanName(who[1])} ${verb === "retires" ? "retires from" : verb === "steps down" ? "steps down from" : "leaves"} the ${co} board` };
     }
   }

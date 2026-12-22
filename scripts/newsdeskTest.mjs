@@ -40,6 +40,11 @@ eq("a second account of a breach is an update", readFact(["1.05"], "As previousl
 // ---- what kind of story ----
 eq("an amended and restated agreement is no red flag", kindOf("Acme enters into Amended and Restated Credit Agreement").section !== "flags", true);
 eq("notes bought back are not a share repurchase", kindOf("Acme completed repurchases of $258 million principal amount\nof senior unsecured notes").kind !== "buyback", true);
+eq("a listing given up by choice is no red flag", kindOf("International Paper Announces the Completion of Delisting from the London Stock Exchange").section, "business");
+eq("a listing under threat is", kindOf("Acme Receives Nasdaq Delisting Determination Letter").section, "flags");
+eq("so is one an exchange ends", kindOf("Nasdaq to Delist Acme Common Stock").section, "flags");
+eq("a suspended dividend leads over the outlook beside it", kindOf("Acme Suspends Quarterly Dividend to Reinforce Liquidity, Reaffirms Outlook").kind, "dividendChange");
+eq("a regional president is named as one", h(["8.01"], "On December 21, 2026, Acme, Inc. announced that it has appointed Casey Wells as President, North America effective January 1, 2027."), "Acme names Casey Wells president, North America");
 eq("shares bought back are", kindOf("Acme Announces $200 Million Share Repurchase Program").kind, "buyback");
 eq("a name without its legal tail", [headlineName("The Hershey Company"), headlineName("ACME CORP")].map((x) => /^The |corp$/i.test(x)), [false, false]);
 
