@@ -168,13 +168,6 @@ export function capitalHistory(company) {
   const ltInvestChange = H[0].lines.longTermMarketable != null && endL.longTermMarketable != null ? endL.longTermMarketable - H[0].lines.longTermMarketable : null;
 
   const p = (x) => x / cfo;
-  let character;
-  if (p(returned) >= 0.6) character = "a cash returner (60% or more went back to owners)";
-  else if (p(capex) >= 0.5) character = "a reinvestor (half or more went into capital spending)";
-  else if (debtChange != null && debtChange < -0.2 * cfo) character = "a deleverager (debt fell by more than 20% of it)";
-  else if (cashChange != null && cashChange > 0.25 * cfo) character = "a cash builder (cash and short-term investments rose by more than 25% of it)";
-  else character = "a balanced allocator (no single use dominated)";
-
   // ---- the report-card facts ----
   // Returned against owner earnings, over the years that carry an owner-earnings figure. A record
   // read after stock comp withholds a year with no stock comp line, and that year's payout leaves
@@ -345,7 +338,7 @@ export function capitalHistory(company) {
     cfo, capex, div, bb, returned, retained,
     pReinvest: p(capex), pDiv: p(div), pBB: p(bb), pReturn: p(returned), pRetained: Math.max(0, p(retained)),
     overspent: retained < 0,
-    debtChange, cashChange, ltInvestChange, character,
+    debtChange, cashChange, ltInvestChange,
     debtStart: debtKnown ? H[0].lines.totalDebt ?? null : null, debtEnd: debtKnown ? endL.totalDebt ?? null : null,
     // report-card facts
     oeTotal, oeSpan, oeYears: oePer.length, bbOnOE, bbBeyond,

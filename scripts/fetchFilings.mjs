@@ -26,6 +26,7 @@ import { fetch } from "undici";
 import zlib from "node:zlib";
 import { extractDebtMaturity } from "./debtMaturity.mjs";
 import { blocksOf, factsOf } from "./filingBlocks.mjs";
+import { readAnnual, describeCompany } from "./filingRead.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 // Build 4 of the qualitative survey (2026-07-31): the reserve-development lane welds the one
 // MD&A / unpaid-losses-note sentence to the filed number via the shared weld law, and the
@@ -33,6 +34,7 @@ import { compactJson } from "../src/lib/dataFile.mjs";
 // insurer inside SIC 6324, is the measured false-attacher the archetype rule exists for).
 import { noteWindows, weld, jaccardDedupe } from "../src/lib/quoteWeld.mjs";
 import { financialKind } from "../src/lib/archetype.mjs";
+import { approvedLede, weakLede } from "../src/lib/business.mjs";
 // Build 11: the managed-care MLR cost-trend lane tiers the filer's sentence against the
 // desk's OWN computed medical loss ratio — the same guarded figure the scorecard shows.
 import { medicalLossRatio } from "../src/lib/managedCare.mjs";
@@ -48,6 +50,8 @@ const fundamentals = JSON.parse(fs.readFileSync(path.join(dataDir, "fundamentals
 // English text of the foreign annual report. Optional — a missing file just means no ADRs this run.
 let adrFundamentals = { companies: [] };
 try { adrFundamentals = JSON.parse(fs.readFileSync(path.join(dataDir, "fundamentals.adr.json"), "utf8")); } catch { /* no ADR pool yet */ }
+let ledeAudit = null;
+try { ledeAudit = JSON.parse(fs.readFileSync(path.join(dataDir, "ledeAudit.json"), "utf8")); } catch { /* no ledger: nothing is approved */ }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchText(url) {
@@ -1102,7 +1106,7 @@ function dumpBlocks(cik, url, html) {
   parts.forEach((p, i) => console.log(`@@${Number(cik)}|${i}|${parts.length}|${p}`));
 }
 
-async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, depTarget = null, swTarget = false, ogTarget = false, reitTarget = false, utilTarget = false, mcTarget = null, floatTarget = false) {
+async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, depTarget = null, swTarget = false, ogTarget = false, reitTarget = false, utilTarget = false, mcTarget = null, floatTarget = false, record = null) {
   const accnNoDash = f.accn.replace(/-/g, "");
   const base = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accnNoDash}`;
   let url = `${base}/${f.doc}`;
@@ -1111,6 +1115,7 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
   // a reader can be designed and measured on real filings away from CI.
   if (process.env.BIZ_DEBUG === "blocks" && !dumped.has(cik)) { dumped.add(cik); dumpBlocks(cik, url, html); }
   let text = htmlToText(html);
+  let source = html; // the document the narrative was read from
   let { business, mdna, risk } = extractSections(text, f.form);
   // Fragment-primary rescue (Wells Fargo class): the submissions feed's primaryDocument
   // points at a partial document (wfc-20251231_d2.htm, 360KB) while the complete 10-K sits
@@ -1123,7 +1128,8 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
       const docs = (await folderDocs(cik, accnNoDash)).filter((d) => !/(^|[^a-z])ex[-_.]?\d|exhibit/i.test(d.name));
       const alt = docs[0];
       if (alt && alt.name !== f.doc && alt.size > html.length * 2) {
-        const text2 = htmlToText(await fetchText(`${base}/${alt.name}`));
+        const html2 = await fetchText(`${base}/${alt.name}`);
+        const text2 = htmlToText(html2);
         const s2 = extractSections(text2, f.form);
         // Per-section merge: Wells Fargo's form part carries Item 1 Business while its
         // Exhibit-13-style sibling carries the Financial Review and Risk Factors — each
@@ -1134,7 +1140,7 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
         if (wordsOf(s2.risk) > wordsOf(risk)) { risk = s2.risk; fromAlt++; }
         // Both documents belong to the same accession; the link and the notes-bearing text
         // follow whichever supplied the greater share of the narrative.
-        if (fromAlt >= 2) { text = text2; url = `${base}/${alt.name}`; }
+        if (fromAlt >= 2) { text = text2; source = html2; url = `${base}/${alt.name}`; }
       }
     } catch { /* the primary's extraction stands */ }
   }
@@ -1240,7 +1246,16 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
   if (mcTarget && mcTarget.mlr != null && fy && f.form === "10-K") {
     try { mcRead = mlrCostTrendRead({ mdnaText: mdna, fy, mlr: mcTarget.mlr, mlrPrior: mcTarget.mlrPrior }); } catch { mcRead = null; }
   }
-  return { url, business: { ...metrics(business), lead: leadSentences(bizLeadText(business, f.form)), head: business.slice(0, 800) }, mdna: { ...md, lead: leadSentences(mdna), candor: candorSignals(mdna, md.sents) }, risk: metrics(risk), reportDate: f.reportDate, debtMaturity, reserveRead, uninsuredRead, statedFloat, swRead, ogRead, reitRead, utilRead, rateRead, mcRead };
+  // The annual read: why each line moved, who the customers are, what happened after the year end.
+  // Read from the document's own paragraphs and tagged facts, checked against the record.
+  let annualRead = null, about = null;
+  if (record) {
+    try { about = describeCompany(blocksOf(source), record.name, record.ticker); } catch { about = null; }
+  }
+  if (record && f.form === "10-K") {
+    try { annualRead = readAnnual(source, record, f.reportDate); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
+  }
+  return { annualRead, about, url, business: { ...metrics(business), lead: leadSentences(bizLeadText(business, f.form)), head: business.slice(0, 800) }, mdna: { ...md, lead: leadSentences(mdna), candor: candorSignals(mdna, md.sents) }, risk: metrics(risk), reportDate: f.reportDate, debtMaturity, reserveRead, uninsuredRead, statedFloat, swRead, ogRead, reitRead, utilRead, rateRead, mcRead };
 }
 
 // ---- executive pay (proxy statement / DEF 14A) ----
@@ -3990,7 +4005,7 @@ async function main() {
     let cur, prior;
     try {
       await sleep(THROTTLE);
-      cur = await getFiling(c.cik, filings[0], totalDebtMillions, devTarget, depTarget, swTarget, ogTarget, reitTarget, utilTarget, mcTarget, floatTarget);
+      cur = await getFiling(c.cik, filings[0], totalDebtMillions, devTarget, depTarget, swTarget, ogTarget, reitTarget, utilTarget, mcTarget, floatTarget, c);
       if (filings[1]) { await sleep(THROTTLE); prior = await getFiling(c.cik, filings[1], null, null, null, swTarget); }
     } catch (e) { console.warn(`  ! ${tk}: filing ${e.message}`); continue; }
 
@@ -4037,7 +4052,10 @@ async function main() {
       // opener for J&J, Disney, UPS, FedEx, AT&T, Marathon and dozens like them.)
       const bizLead = cur.business.lead?.length ? cur.business.lead : (cur.business.sents || []);
       const bizSents = [...bizLead, ...(cur.mdna?.lead || [])];
-      const bizLede = businessDescription(bizSents, c.name, c.ticker);
+      let bizLede = businessDescription(bizSents, c.name, c.ticker);
+      // An audited opening stands. Anywhere else the sentence the notes to the accounts give for what
+      // the company does takes the place of the scorer's pick, and waits for its own audit.
+      if (cur.about && !weakLede(cur.about) && !approvedLede(ledeAudit, tk, bizLede)) bizLede = cur.about;
       // The debt-maturity ladder, normalised from $ millions to whole dollars so the page formats it
       // with the same fmtMoney as every other line item, dated and sourced to this filing.
       const dm = cur.debtMaturity;
@@ -4086,6 +4104,7 @@ async function main() {
           // This makes that visible on real text rather than guessed; kept only when no lede was found.
           bizHead: bizLede ? undefined : (cur.business.head || null),
         },
+        ...(cur.annualRead ? { annual: cur.annualRead } : {}),
         ownerFlags: flags,
         // Retired from the record (2026-07): fog/hedge readability scores and the mdnaChange/
         // riskChange sentence diffs. Nothing on the site read them — the "what changed" section
@@ -4144,8 +4163,10 @@ async function main() {
         // filler.
         ...(cur.mcRead ? { mlrTrend: cur.mcRead } : {}),
       };
+      // A trial run (debug input "read") prints what the reader made of each filing, to be judged by eye.
+      if (process.env.BIZ_DEBUG === "read") console.log(`READ|${tk}|${JSON.stringify({ about: cur.about, annual: cur.annualRead })}`);
       ok++;
-      console.log(`  ✓ ${tk}: ${flags.length} owner-flags, MD&A ${cur.mdna.words}w` + (comp ? `, payRatio ${comp.payRatio}:1` : "") + (debtMaturity ? `, debt-wall $${(debtMaturity.total / 1e9).toFixed(1)}B` : ""));
+      console.log(`  ✓ ${tk}: ${flags.length} owner-flags, MD&A ${cur.mdna.words}w` + (cur.annualRead ? `, explains ${[...(cur.annualRead.why || []).map((x) => x.key), ...(cur.annualRead.parts ? ["parts"] : []), ...(cur.annualRead.customers ? ["customers"] : []), ...(cur.annualRead.after ? ["after"] : [])].join("/")}` : "") + (comp ? `, payRatio ${comp.payRatio}:1` : "") + (debtMaturity ? `, debt-wall $${(debtMaturity.total / 1e9).toFixed(1)}B` : ""));
     } catch (e) {
       console.warn(`  ! ${tk}: record assembly ${e.message}`);
     }

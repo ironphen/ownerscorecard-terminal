@@ -9,19 +9,16 @@
 // Deliberately NARROW to avoid duplicating the page. Durability, solvency, dilution, capital
 // allocation, goodwill-on-equity, pricing power, and the owner/promoter candor tally already live
 // in the Scorecard, Inversion, Acquisitions, Capital and the record charts. This section carries
-// ONLY the owner questions nothing else surfaces: who the revenue depends on, whether management
-// plainly owned its misses, and which reported numbers rest on management's own judgment.
+// ONLY the owner questions nothing else surfaces: which deposits could leave, how large the float is,
+// who stands behind the reserves, and whether management plainly owned its misses. Who the revenue
+// depends on is answered with the business, in BusinessRead.
 import language from "../data/language.json";
-import { fmtMoney, topLineRevenue } from "../lib/fundamentals.mjs";
-import { cleanOwnerFlags, customerConcentration } from "../lib/business.mjs";
+import { fmtMoney } from "../lib/fundamentals.mjs";
 
 const { company } = Astro.props;
 const L = language?.companies?.[company.ticker] || null;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 const src = L?.sourceUrl || null;
-const cur = company.ttm?.lines || company.lines || {};
-const curLabel = company.ttm?.lines ? "TTM" : company.fy ? `FY${company.fy}` : "latest";
-const rev = topLineRevenue(cur, company) ?? topLineRevenue(company.lines, company);
 
 const items = [];
 
@@ -108,22 +105,7 @@ if (rAttr && String(rAttr.fy) === String(company.fy)) {
   }
 }
 
-// 1. Concentration — how much of the top line rides on one buyer. The one genuinely owner-grade weld
-// kept from the old section: parsed conservatively from the company's own disclosure (the parser
-// rejects geographic / receivable / backlog bases), so it fires only where a dominant buyer is real.
-const concFlag = cleanOwnerFlags(L?.ownerFlags).find((f) => f.lens === "Customer concentration");
-if (concFlag && rev != null) {
-  const cc = customerConcentration(concFlag.quote);
-  if (cc) {
-    items.push({
-      q: "How much of the revenue rides on one buyer?",
-      fig: `≈${$(rev * cc.pct)} · ${(cc.pct * 100).toFixed(0)}% of revenue on the largest customer${cc.multi ? "s" : ""} (${curLabel})`,
-      quote: concFlag.quote,
-    });
-  }
-}
-
-// 2. Candor — did management plainly own a miss, in the first person? A rare tell (~2% of filings), so
+// 1. Candor — did management plainly own a miss, in the first person? A rare tell (~2% of filings), so
 // its presence is itself the signal. Buffett's owner-report standard; the sentence the filing can't
 // take back.
 const admissions = L?.mdna?.candor?.admissions || [];
@@ -132,22 +114,6 @@ if (admissions.length) {
     q: "Does management own its misses?",
     fig: `${admissions.length} plain admission${admissions.length === 1 ? "" : "s"} in this year's filing`,
     quote: admissions[0],
-  });
-}
-
-// 3. Critical estimates — which reported numbers rest on management's own judgment. Led by the NAMED
-// topics (specific to this filing, so differential — an insurer's reserves are not a software firm's
-// revenue timing), with GOODWILL excluded because Acquisitions already carries the goodwill read.
-// Points at the note; it welds nothing itself — the size is read in the record.
-const judgment = L?.buffettRead?.judgment;
-const critTopics = judgment && judgment.count >= 1
-  ? (judgment.topics || []).filter((t) => !/goodwill/i.test(t))
-  : [];
-if (critTopics.length) {
-  items.push({
-    q: "Which reported numbers are a judgment call?",
-    fig: `Management names ${critTopics.slice(0, 4).join(", ")} as critical estimates`,
-    note: "each rests partly on management's judgment; the filing's note sets out the assumptions",
   });
 }
 ---

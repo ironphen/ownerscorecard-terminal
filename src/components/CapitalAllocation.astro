@@ -12,7 +12,8 @@
 // split. Skipped for financials, whose capex/operating-cash framing differs.
 import { financialKind } from "../lib/archetype.mjs";
 
-const { company } = Astro.props;
+// `embedded`: drawn inside "How the cash was used", whose list of totals names the colors.
+const { company, embedded = false } = Astro.props;
 const hist = company.history || [];
 const abs = (v) => (v == null ? 0 : Math.abs(v));
 
@@ -71,9 +72,9 @@ const bars = rows.map((r, i) => {
 ---
 
 {!skip ? (
-  <section class="ca">
+  <section class={`ca ${embedded ? "in" : ""}`}>
     <div class="head">
-      <h3 class="secTitle">Where the cash went</h3>
+      <h3 class="secTitle">{embedded ? "Year by year" : "How the cash was used"}</h3>
       <span class="legend">
         <span class="lg"><i class="sw reinvest"></i>Reinvest</span>
         <span class="lg"><i class="sw buyback"></i>Buybacks</span>
@@ -113,6 +114,8 @@ const bars = rows.map((r, i) => {
   .ca { margin: 22px 0; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
   .secTitle { margin: 0; }
+  .in .head { border-bottom: 0; padding-bottom: 0; }
+  .in .secTitle { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
   .legend { display: inline-flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
   .lg { display: inline-flex; align-items: center; gap: 5px; }
   .sw { width: 10px; height: 10px; display: inline-block; border-radius: 1px; flex: 0 0 auto; }
