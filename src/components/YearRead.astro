@@ -48,8 +48,8 @@ const src = A ? L.sourceUrl : D?.sourceUrl;
         <li class={r.part ? "part" : undefined}>
           <div class="line"><span class="name">{r.name}</span><span class="move">{r.move}</span></div>
           <div class="cause">
-            <p>{r.quote}</p>
-            {r.points?.length ? <ul class="pts">{r.points.map((p) => <li>{p}</li>)}</ul> : null}
+            <p class="saidQ">{r.quote}</p>
+            {r.points?.length ? <ul class="pts">{r.points.map((p) => <li><p class="saidQ">{p}</p></li>)}</ul> : null}
           </div>
         </li>
       ))}
@@ -64,7 +64,7 @@ const src = A ? L.sourceUrl : D?.sourceUrl;
       <h3 class="secTitle">Since the balance sheet date</h3>
       {src ? <a class="src" href={src} target="_blank" rel="noopener">the filing →</a> : null}
     </div>
-    <ul>{after.map((e) => <li class="ev"><p>{e.quote}</p></li>)}</ul>
+    <ul>{after.map((e) => <li class="ev"><p class="saidQ">{e.quote}</p></li>)}</ul>
     <p class="foot">From the subsequent events note. The figures on this page do not include it.</p>
   </section>
 ) : null}
