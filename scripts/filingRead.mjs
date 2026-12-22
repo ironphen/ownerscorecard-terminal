@@ -187,7 +187,17 @@ const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|
 const NEUTRAL_HEAD = /^(?:(?:consolidated |our |selected |discussion of |review of |summary of |analysis of |comparison of |condensed )*(?:results? of (?:our )?(?:consolidated )?operations|operating results|results|financial (?:results|performance|review|highlights|overview|summary)|overview|executive (?:overview|summary)|general|highlights|liquidity(?: and capital resources)?|cash flows?(?: (?:analysis|summary|discussion))?|sources and uses of (?:cash|funds)|operating expenses|costs and expenses|expenses|operating costs and expenses|statements? of (?:operations|income|cash flows)|net sales and gross profit|performance summary|consolidated)\b.*|.*\b(?:compared (?:to|with)|versus|vs\.?|years? ended|fiscal years?)\b.*|(?:fiscal )?20\d\d.*|item\s*7.*|management'?s? discussion.*)$/i;
 const WHOLE = /[.!?:]["')]*$/;
 // A cause that names nothing, or sends the reader elsewhere.
-const EMPTY_CAUSE = /\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b/i;
+const EMPTY_CAUSE = /\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bas discussed in ["“]/i;
+// A cause that is no cause of this line: net income up on "an increase in net income", or revenue up on
+// the payroll, which is an expense paragraph standing where the revenue one should.
+export function hollowCause(s, key) {
+  if (EMPTY_CAUSE.test(s)) return true;
+  const at = s.search(CAUSE);
+  const cause = at < 0 ? "" : s.slice(at);
+  if (key === "netIncome") return /^[^,;]{0,45}\b(?:increase|decrease)s? in (?:our )?net (?:income|earnings|loss)\.$/i.test(cause);
+  if (key === "revenue") return /^[^,;]{0,30}\b(?:increase|decrease)s? in (?:personnel|payroll|compensation|headcount|employee|professional fees|operating expenses)\b/i.test(cause);
+  return false;
+}
 // "(millions of dollars)" on a line of its own names no subject.
 const UNITS = /^\(?(?:(?:dollars|amounts|u\.?s\.? dollars|in|of|usd|\$|millions?|thousands?|billions?|except|per|share|amounts?|data|and|,)\s*)+\)?$/i;
 const cleanHead = (x) => x.replace(/\s*\((?:in|dollars|amounts)\b[^)]*\)?$/i, "").replace(/^[•(]?\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]\s+/i, "").replace(/\s*\(\d+\)$/, "").replace(/[.:]$/, "").trim();
@@ -200,12 +210,15 @@ export const rateTies = (head, chg) => {
 
 const prevUp = (s, l) => new RegExp(`^(?:[^.]{0,60}, )?${POSS}(?:${l.name})(?= |,)`, "i").test(s) && AFTER_LINE.test(s.replace(new RegExp(`^(?:[^.]{0,60}, )?${POSS}(?:${l.name})(?= |,)`, "i"), "").replace(/^ (?:increased|decreased|grew|declined|rose|fell)\b/, " was"));
 
+// Several bullets set in one paragraph are several points.
+export const splitBullets = (x) => x.replace(MARK, "").split(/\s*[•●▪■◦]\s*/).map((p) => p.trim().replace(/[;,]?\s*and$/, "")).filter(Boolean);
+
 // The list that follows "…due to the following:".
 function pointsAfter(md, i) {
   const points = [];
-  for (let k = i + 1; k < md.length && points.length < 5 && (md[k].b || /^[•·●▪■○◦–-]/.test(md[k].x)); k++) points.push(md[k].x.replace(MARK, "").replace(/,? (?:primarily|mainly) (?:from|due to|driven by):$/i, "").replace(/[;,.]?(?: and)?$/, ""));
+  for (let k = i + 1; k < md.length && points.length < 5 && (md[k].b || /^[•·●▪■○◦–-]/.test(md[k].x)); k++) for (const x of splitBullets(md[k].x)) points.push(x.replace(/,? (?:primarily|mainly) (?:from|due to|driven by):$/i, "").replace(/[;,.]?(?: and)?$/, ""));
   // A list of highlights runs on to other lines; those are not causes of this one.
-  return points.filter((p) => !/^(?:total )?(?:noninterest |operating )?expenses\b|^net cash (?:provided|used)|^(?:pre-?tax|net income (?:was|increased|decreased)|diluted|return on)/i.test(p));
+  return points.slice(0, 5).filter((p) => !/^(?:total )?(?:noninterest |operating )?expenses\b|^net cash (?:provided|used)|^(?:pre-?tax|net income (?:was|increased|decreased)|diluted|return on)/i.test(p));
 }
 
 // changes: { [line key]: { pct, delta, cur } } from the record. -> [{ key, label, pct, quote, points?, check }]
@@ -254,6 +267,7 @@ export function whyMoved(blocks, changes, fy, yearEnd, company = "") {
       for (const l of LINES) {
         const chg = changes[l.key];
         if (!chg || !Number.isFinite(chg.pct)) continue;
+        if (hollowCause(s, l.key)) continue;
         if (l.key !== "revenue" && l.key !== "grossProfit" && Math.abs(chg.pct) < 1) continue; // nothing moved
         const NAME = `(?:${l.name})`;
         let up = null, anchored = false, m;

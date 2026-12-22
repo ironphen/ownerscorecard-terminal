@@ -2,7 +2,7 @@
 // The annual read (filingBlocks.mjs + filingRead.mjs), offline. The sentences are the shapes real 10-Ks
 // carry; every "refused" case below once passed a looser reader. Run with `npm test`.
 import { blocksOf, factsOf, rejoin } from "./filingBlocks.mjs";
-import { whyMoved, partsMoved, earningsMoved, revenueParts, staleYears, itemsOf, mdnaBlocks, discussesYear, customersOf, afterYearEnd, describeCompany, readAnnual, yearChanges, wrongPeriod, tieChange, partName, realCustomers, quoteSays, HOLLOW_EVENT } from "./filingRead.mjs";
+import { whyMoved, partsMoved, earningsMoved, revenueParts, staleYears, itemsOf, mdnaBlocks, discussesYear, customersOf, afterYearEnd, describeCompany, readAnnual, yearChanges, wrongPeriod, tieChange, partName, realCustomers, quoteSays, HOLLOW_EVENT, hollowCause, splitBullets } from "./filingRead.mjs";
 
 let pass = 0, fail = 0;
 const check = (name, cond) => { if (!cond) console.error(`FAIL ${name}`); cond ? pass++ : fail++; };
@@ -132,6 +132,11 @@ const cu = realCustomers([{ name: "Expedia and Booking", pct: [0.21] }, { name: 
 check("two customers joined, and a class of payer, are not customers", cu.map((r) => r.name).join() === "Expedia,Booking,");
 check("a figure for several buyers together is not one customer's", quoteSays("Revenue from five major customers accounted for approximately 86% of our revenue.", 0.86) === "group" && quoteSays("Two customers accounted for 26% and 16% of our revenue.", 0.26) === null);
 check("an event that names nothing is dropped", HOLLOW_EVENT.test("The acquisition closed on February 20, 2026.") && !HOLLOW_EVENT.test("On February 2, 2026, the Company completed the acquisition of Micromax for $500 million."));
+check("a cause that sends the reader elsewhere, or names the line itself, is hollow",
+  hollowCause("Net income fell 50.5%, primarily due to the factors previously discussed.", "netIncome") && hollowCause("Net income increased as a result of the foregoing.", "netIncome") && hollowCause("The increase was primarily attributable to an increase in net income.", "netIncome")
+    && !hollowCause("The increase in net income was primarily due to an increase in net interest income.", "netIncome"));
+check("the payroll does not raise revenue", hollowCause("The increase was due primarily to an increase in personnel costs, including stock-based compensation.", "revenue") && !hollowCause("The increase was due primarily to an increase in personnel costs.", "sgaExpense"));
+check("bullets set in one paragraph are several points", splitBullets("• Higher prices; and •Higher volume, primarily in Europe").join("|") === "Higher prices|Higher volume, primarily in Europe");
 
 console.log(`${fail ? "❌" : "✅"} filingReadTest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
