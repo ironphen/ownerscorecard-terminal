@@ -30,7 +30,9 @@ const row = (x) => x.margin
   : { name: x.label, move: pct(x.pct), quote: x.quote, points: x.points };
 why.filter((x) => x.key === "revenue").forEach((x) => add(row(x)));
 (A?.parts || []).forEach((x) => add({ name: x.name, move: money(x.change), quote: x.quote, part: true }));
-(D?.segments || []).forEach((x) => add({ name: `${x.segment}${x.metric === "operatingIncome" ? ", operating income" : ""}`, move: pct(x.pct), quote: x.sentence, part: true }));
+// A segment sentence that opens with the table above it, run into one line, is not a sentence.
+const tableRun = (q) => /\((?:dollars )?in (?:millions|thousands)\b/i.test(q);
+(D?.segments || []).filter((x) => !tableRun(x.sentence)).forEach((x) => add({ name: `${x.segment}${x.metric === "operatingIncome" ? ", operating income" : ""}`, move: pct(x.pct), quote: x.sentence, part: true }));
 why.filter((x) => x.key !== "revenue").forEach((x) => add(row(x)));
 
 const after = A?.after || [];

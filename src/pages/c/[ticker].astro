@@ -2,29 +2,12 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import fundamentals from "../../data/fundamentals.json";
 import proxyComp from "../../data/proxyComp.json";
-import Scorecard from "../../components/Scorecard.astro";
 import Portrait from "../../components/Portrait.astro";
-import TenYear from "../../components/TenYear.astro";
 import { recordCompany } from "../../lib/deepHistory.mjs";
 import historyPreXbrl from "../../data/historyPreXbrl.json";
+import CompanySections from "../../components/CompanySections.astro";
+import { SECTION_LINKS } from "../../lib/companySections.mjs";
 import SectionBar from "../../components/SectionBar.astro";
-import CurrentPosition from "../../components/CurrentPosition.astro";
-import Peers from "../../components/Peers.astro";
-import BusinessRead from "../../components/BusinessRead.astro";
-import Segments from "../../components/Segments.astro";
-import OwnersRead from "../../components/OwnersRead.astro";
-import Capital from "../../components/Capital.astro";
-import ActHeader from "../../components/ActHeader.astro";
-import Comp from "../../components/Comp.astro";
-import Valuation from "../../components/Valuation.astro";
-import CompareLink from "../../components/CompareLink.astro";
-import OwnerEarningsBridge from "../../components/OwnerEarningsBridge.astro";
-import DebtMaturity from "../../components/DebtMaturity.astro";
-import UtilityRegulatory from "../../components/UtilityRegulatory.astro";
-import UtilityRateCases from "../../components/UtilityRateCases.astro";
-import YearRead from "../../components/YearRead.astro";
-import LeaseObligations from "../../components/LeaseObligations.astro";
-import Acquisitions from "../../components/Acquisitions.astro";
 import FollowButton from "../../components/FollowButton.astro";
 import Cite from "../../components/Cite.astro";
 import TearSheet from "../../components/TearSheet.astro";
@@ -48,8 +31,6 @@ import { ORG, SITE_URL, companyDataset, corporationNode, breadcrumbList } from "
 import { dataAsOf } from "../../lib/freshness.mjs";
 import adrRatios from "../../data/adrRatios.json";
 import ogImages from "../../data/ogImages.json";
-import wire from "../../data/wire.json";
-import { perfLine, perfNote } from "../../lib/wirePerf.mjs";
 
 // ADRs (foreign 20-F filers) carry US-style tickers and the same record shape, so they get the same
 // /c/[ticker] page as a US company; only the data source and currency differ. The two pools are
@@ -89,7 +70,6 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
 
 const name = fund?.name || "";
 const cls = fund ? classify(fund) : null;
-const isFin = !!cls && ["financial", "reit"].includes(cls.sector.key);
 // Lede priority, so the hero always opens with the most concrete accurate thing: a reviewed,
 // model-drafted note (the names a human has written up, governed by docs/qualitative-doctrine.md)
 // first; else the filing's own description when it actually describes the business; else the
@@ -109,26 +89,6 @@ const bizLine = fund
 // boilerplate line or a product spec list is dropped rather than rendered broken; the stored data
 // itself is repaired at the next filings re-fetch.
 const brief = fund ? (language?.companies?.[ticker]?.brief || []).filter((s) => s && s !== bizLine && !weakLede(s)) : [];
-
-const fmtDate = (d) =>
-  d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-
-// The most recent quarterly filing (10-Q) the wire holds for this company: the interim read the ten-year
-// annual record below cannot carry. A quarter always covers a period past the last annual, so it never
-// restates the record. wire.json is joined here at build (442 items, keyed by ticker). Its figures and the
-// company's own MD&A sentence are shown exactly as /wire renders them (the same perfLine helper); where a
-// 10-Q carried no comparable XBRL, the filing and its EDGAR source stand alone. Absent, nothing renders.
-const recentFiling = fund
-  ? ((wire?.items || [])
-      .filter((it) => String(it.ticker || "").toUpperCase() === ticker && /^10-Q/.test(it.form || ""))
-      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0] || null)
-  : null;
-const recentLine = recentFiling ? perfLine(recentFiling.performance) : null;
-// The filed date links the day's wire page — the entry sits among that day's filers — but only
-// when the day page exists (the wire archive starts 2026-02-17; an older date would link a 404).
-const wireDayFiles = import.meta.glob("../../data/wire-days/*.json");
-const wireDayHref = recentFiling?.date && Object.keys(wireDayFiles).some((p) => p.endsWith(`/${recentFiling.date}.json`)) ? `/wire/${recentFiling.date}` : null;
-
 
 // This company's place in the Manual (docs/discovery-design.md feature 2): the previous and next
 // ticker in its own volume, so a reader can proceed page to page the way the manuals were read.
@@ -248,7 +208,7 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
     </div>
     {fund ? (
       <div class="meta">
-        FY{fund.fy} {fund.form}
+        FY{fund.fy} {fund.form}{fund.sourceUrl ? <> · <a href={fund.sourceUrl} target="_blank" rel="noopener">the filing →</a></> : null}
         {fund.market === "ADR" ? (
           <span class="adrBasisMeta">
             {fund.currency && fund.currency !== "USD" ? ` · figures as filed, in ${fund.currency}` : ""}
@@ -270,91 +230,12 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
       id="top"
       label={ticker}
       sub={name || ""}
-      links={[
-        { href: "#act-what", label: "The business" },
-        { href: "#act-record", label: "The record" },
-        { href: "#act-quality", label: "Quality" },
-        { href: "#act-price", label: "Price" },
-      ]}
+      links={SECTION_LINKS}
     />
   ) : null}
 
   {fund ? (
-    <section id="act-what" class="actGroup">
-      <ActHeader n="I" title="The business" lede="Who pays, where the money comes from, and why the year moved." />
-      <div id="sec-business" class="sec"><BusinessRead company={fund} /></div>
-      <div id="sec-mix" class="sec"><Segments company={fund} /></div>
-      <div id="sec-year" class="sec"><YearRead company={fund} /></div>
-    </section>
-  ) : null}
-
-  {fund ? (
-    <section id="act-record" class="actGroup">
-      <ActHeader n="II" title="The record" lede="Ten years of arithmetic, read across the cycle." />
-      {recentFiling && (recentLine || recentFiling.performance?.driver) ? (
-        <div id="sec-recent" class="sec recent">
-          <div class="recentHead">
-            <span class="recentTag">Most recent quarterly filing</span>
-            <span class="recentForm">{recentFiling.form}</span>
-            <span class="recentWhen">filed {wireDayHref ? <a href={wireDayHref}>{fmtDate(new Date(recentFiling.date + "T00:00:00Z"))}</a> : fmtDate(new Date(recentFiling.date + "T00:00:00Z"))}</span>
-            {recentFiling.url ? (
-              <a class="recentSrc" href={recentFiling.url} target="_blank" rel="noopener noreferrer">Source at SEC EDGAR &rarr;</a>
-            ) : null}
-          </div>
-          {recentLine ? <p class="recentLine">{recentLine}</p> : null}
-          {recentFiling.performance?.driver ? (
-            <p class="recentQuote">&ldquo;{recentFiling.performance.driver}&rdquo;</p>
-          ) : null}
-          <p class="recentNote">
-            {recentLine
-              ? perfNote(!!recentFiling.performance?.driver)
-              : "No comparable figures were tagged in this filing's XBRL."}
-          </p>
-        </div>
-      ) : null}
-      <div id="sec-record" class="sec"><TenYear company={recordCompany(fund, historyPreXbrl)} /></div>
-      {!isFin ? <div id="sec-bridge" class="sec"><OwnerEarningsBridge company={fund} /></div> : null}
-    </section>
-  ) : null}
-
-  {fund ? (
-    <section id="act-quality" class="actGroup">
-      <ActHeader n="III" title="Quality &amp; stewardship" lede="Returns, the balance sheet, capital allocation, and pay." />
-      <div id="sec-scorecard" class="sec"><Scorecard company={fund} sample={fundamentals.sample} peers={peerResult.peers} /></div>
-      {/* The utilities rate-case list (qualitative Build 12): the PRICING slot. A non-financial
-          company's pricing read renders just above, inside the scorecard's moat report; a
-          rate-regulated one has none, because tariffed rates mean competitive-pricing language
-          does not exist in these filings (measured: zero of sixty issuers). What sets a utility's
-          price is a commission, case by case, and this is that record — requested against
-          granted, quote-only. Renders nothing for non-utilities. */}
-      <div id="sec-ratecases" class="sec"><UtilityRateCases company={fund} /></div>
-      <div id="sec-current" class="sec"><CurrentPosition company={fund} /></div>
-      <div id="sec-debt" class="sec"><DebtMaturity company={fund} /></div>
-      {/* The utilities disallowance ledger + securitization keyhole (qualitative Build 10):
-          quote-only, beside the debt ladder — securitization bonds are the ladder's off-meter
-          sibling — and one act below the record table's regulatory pair. Renders nothing for
-          non-utilities and for zero-incidence utilities. */}
-      <div id="sec-reg" class="sec"><UtilityRegulatory company={fund} /></div>
-      <div id="sec-leases" class="sec"><LeaseObligations company={fund} /></div>
-      {!isFin ? <div id="sec-capital" class="sec"><Capital company={fund} /></div> : null}
-      <div id="sec-acq" class="sec"><Acquisitions company={fund} /></div>
-      <div id="sec-pay" class="sec"><Comp company={fund} pay={proxyComp.companies?.[ticker] ?? null} /></div>
-      {/* CUT 2026-07-25 (UX audit): Inversion ran six disconfirming tests and reported the result.
-          Across the built site it rendered on 2,139 pages and on 2,112 of them — 98.7 percent —
-          the entire output was that nothing had been found. A section whose usual message is its
-          own emptiness teaches a reader to scroll past it, which is exactly the wrong training for
-          the one page in eighty where a test does fire. The disconfirming tests are worth keeping;
-          they belong beside the figure they concern, not in a panel of their own. */}
-      <div id="sec-changes" class="sec"><OwnersRead company={fund} /></div>
-      <div id="sec-peers" class="sec"><Peers company={fund} peers={peerResult.peers} basis={peerResult.basis} subsector={peerResult.subsector} shelfNoun={peerResult.shelfNoun} sector={peerResult.sector} /></div>
-    </section>
-  ) : null}
-
-  {fund ? (
-    <section id="act-price" class="actGroup">
-      <ActHeader n="IV" title="The price" lede="What a price has to assume." />
-      <div id="sec-price" class="sec"><Valuation company={fund} peers={peerResult.peers} /><CompareLink company={fund} /></div>
-    </section>
+    <CompanySections full company={fund} record={recordCompany(fund, historyPreXbrl)} peerResult={peerResult} pay={proxyComp.companies?.[ticker] ?? null} />
   ) : null}
 
   {!fund ? <p>Nothing here for {ticker} yet.</p> : null}
@@ -409,26 +290,7 @@ const ogImageAlt = ogImage ? `${name} (${ticker}): the owner's record at a glanc
     .meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
 
 
-    /* The sticky company bar lives in SectionBar.astro (extracted 2026-07-31, UX survey item
-       16, so the JP and EU pages share it); the scroll margins its height implies stay here. */
     .sec { scroll-margin-top: 52px; }
-    .actGroup { scroll-margin-top: 46px; }
-    /* The first act follows the sticky bar directly, so it needs no big top gap; later acts
-       keep the divider the component draws. */
-    .actGroup:first-of-type :global(.actHead) { margin-top: 14px; }
-
-    /* The freshest filing, sitting above the ten-year record it cannot yet be part of. A quiet card,
-       not a callout: the record is the point, this is the note that a quarter has since been filed. */
-    .recent { border: 1px solid var(--rule-strong); border-left: 3px solid var(--accent); padding: 12px 14px; margin: 4px 0 22px; }
-    .recentHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
-    .recentTag { font-family: var(--sans); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
-    .recentForm { font-family: var(--sans); font-weight: 700; font-size: 12.5px; letter-spacing: 0.02em; color: var(--ink); }
-    .recentWhen { font-size: 12.5px; color: var(--muted); }
-    .recentSrc { font-family: var(--sans); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; margin-left: auto; flex: 0 0 auto; }
-    .recentLine { font-family: var(--serif); font-size: 15px; line-height: 1.5; color: var(--ink); margin: 9px 0 0; }
-    .recentQuote { font-family: var(--sans); font-size: 14px; line-height: 1.6; color: var(--ink-dim); margin: 8px 0 0; max-width: 72ch; }
-    .recentNote { font-size: 11.5px; color: var(--muted); margin: 8px 0 0; }
-    @media (max-width: 560px) { .recentSrc { margin-left: 0; } }
   </style>
 
 </BaseLayout>

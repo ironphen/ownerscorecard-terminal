@@ -206,7 +206,7 @@ export function moatReport(company, opts = {}) {
           basis);
       }
     } else {
-      add("Reinvestment, incremental ROIC", "returns capital", "info",
+      add("Reinvestment, incremental ROIC", dInv > 0 ? "little added" : "capital shrank", "info",
         `Invested capital went from ${$(ivE)} to ${$(ivL)} (three-year averages at each end of the record), less than the 30% growth needed to compute an incremental return.`);
     }
   }

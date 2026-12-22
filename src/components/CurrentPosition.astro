@@ -6,25 +6,16 @@
 // presents and never grades. Withheld for financials (no current/non-current split).
 import { currentPosition } from "../lib/currentPosition.mjs";
 import { fmtMoney, debtStillShort } from "../lib/fundamentals.mjs";
-import { leaseObligations } from "../lib/leases.mjs";
 
-const { company } = Astro.props;
+// `claims`: the debt and lease schedules this section draws next (lib/fixedClaims.mjs), or null. Where
+// they show, the debt-plus-leases total and the cover for next year's maturities are theirs to state.
+const { company, claims = null } = Astro.props;
 const cp = currentPosition(company);
 // The debt total is withheld where the quarter's debt figure is still short of the latest year's own
 // maturity table (debtStillShort): Dillard's quarter read $146M of debt beside a table of $322M, and
 // the tile printed "Debt incl. operating leases $179M".
 const debtOk = !debtStillShort(company, cp?.totalDebt);
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
-
-// Two lease-inclusive totals can appear on one page: this section's figure reads the QUARTERLY
-// balance sheet, whose tags carry operating leases only, while the Lease obligations section's
-// "total fixed claims" adds finance leases off the ANNUAL report. Same idea, two bases — so the
-// tile names its own basis and, when the lease section renders (the same materiality gate it
-// uses), points to that figure by name rather than leaving two unexplained totals.
-const lo = leaseObligations(company);
-const fyDebt = company?.lines?.totalDebt ?? null;
-const totalFixed = lo?.liability != null ? (fyDebt ?? 0) + lo.liability : null;
-const leaseSectionShown = !!(lo && lo.liability != null && totalFixed > 0 && lo.liability / totalFixed >= 0.10 && lo.liability >= 3e8);
 
 const x1 = (v, dp = 2) => (v == null ? "—" : `${v.toFixed(dp)}×`);
 const pc = (v, dp = 0) => (v == null ? "—" : `${v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(dp)}%`);
@@ -73,7 +64,7 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
 {cp ? (
   <section class="cpos">
     <div class="head">
-      <h3 class="secTitle">Current Position</h3>
+      <h3 class="secTitle">Current position</h3>
       <span class="asof">{cp.fresh ? "as of the latest quarter" : "as of fiscal year-end"}{cp.asOf ? `, ${fmtDate(cp.asOf)}` : ""}</span>
     </div>
     <div class="ladders">
@@ -91,7 +82,16 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
       <div class="rat">
         <span class="rlab">Current ratio</span>
         <span class="rval">{x1(cp.currentRatio)}</span>
-        <span class="rnote">current assets ÷ current liabilities · Graham asked for 2×</span>
+        <span class="rnote">current assets ÷ current liabilities</span>
+        {sp ? (
+          <span class="trend" title="Recent quarters">
+            <svg class="spk" viewBox={`0 0 ${sp.w} ${sp.h}`} preserveAspectRatio="none" aria-hidden="true">
+              {sp.oneY != null ? <line x1="0" x2={sp.w} y1={sp.oneY} y2={sp.oneY} class="one" /> : null}
+              <path d={sp.d} />
+            </svg>
+            {trendFirst ? `from ${x1(trendFirst.cr, 1)}` : null}
+          </span>
+        ) : null}
       </div>
       <div class="rat">
         <span class="rlab">Quick ratio</span>
@@ -118,8 +118,8 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
       </p>
     ) : null}
 
-    <div class="survival">
-      {cp.debtDue != null && cp.debtDue > 0 ? (
+    {(cp.debtDue > 0 && !claims?.debt) || cp.runwayYears != null ? <div class="survival">
+      {cp.debtDue != null && cp.debtDue > 0 && !claims?.debt ? (
         <div class="sv">
           <span class="svlab">Debt due this year vs. cash</span>
           <span class="svval" style={cp.debtDueCovered ? "color:var(--good)" : "color:var(--warn)"}>
@@ -135,36 +135,17 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
           <span class="svnote">cash on hand ÷ the trailing twelve months' cash consumed</span>
         </div>
       ) : null}
-      {cp.revMomentum ? (
-        <div class="sv">
-          <span class="svlab">Revenue, latest quarter vs. a year ago</span>
-          <span class="svval" style={cp.revMomentum.yoY >= 0 ? "color:var(--good)" : "color:var(--warn)"}>{cp.revMomentum.yoY >= 0 ? "+" : ""}{pc(cp.revMomentum.yoY, 1)}</span>
-        </div>
-      ) : null}
-    </div>
-
-    {sp ? (
-      <div class="trend">
-        <span class="tlab">Current ratio, recent quarters</span>
-        <svg class="spk" viewBox={`0 0 ${sp.w} ${sp.h}`} preserveAspectRatio="none" aria-hidden="true">
-          {sp.oneY != null ? <line x1="0" x2={sp.w} y1={sp.oneY} y2={sp.oneY} class="one" /> : null}
-          <path d={sp.d} />
-        </svg>
-        <span class="tval">{trendFirst ? `${x1(trendFirst.cr, 1)} → ${x1(cp.currentRatio, 1)}` : x1(cp.currentRatio, 1)}</span>
-      </div>
-    ) : null}
+    </div> : null}
 
     <div class="deeper">
-      <span class="deyebrow">Deeper floors</span>
-      <div class="dgrid">
+            <div class="dgrid">
         {cp.tangibleBook != null ? <div class="d"><span>Tangible book value</span><b>{$(cp.tangibleBook)}</b><i>equity less goodwill and intangibles</i></div> : null}
         {cp.ncav != null ? <div class="d"><span>Net current asset value</span><b>{$(cp.ncav)}</b><i>Graham's net-net: current assets less all liabilities</i></div> : null}
-        {debtOk && cp.debtPlusLeases != null && cp.debtPlusLeases > 0 ? <div class="d"><span>Debt incl. operating leases</span><b>{$(cp.debtPlusLeases)}</b><i>{cp.leases ? `${$(cp.leases)} of it operating leases` : "no operating-lease liability tagged this quarter, so debt alone"}{leaseSectionShown && totalFixed != null ? `; with finance leases, “total fixed claims” below reaches ${$(totalFixed)} (annual-report basis)` : ""}</i></div> : null}
+        {!claims?.leases && debtOk && cp.debtPlusLeases != null && cp.debtPlusLeases > 0 ? <div class="d"><span>Debt incl. operating leases</span><b>{$(cp.debtPlusLeases)}</b><i>{cp.leases ? `${$(cp.leases)} of it operating leases` : "no operating-lease liability tagged this quarter, so debt alone"}</i></div> : null}
         {cp.deferredRevenue != null && cp.deferredRevenue > 0 ? <div class="d"><span>Deferred revenue</span><b>{$(cp.deferredRevenue)}</b><i>customer cash collected before delivery</i></div> : null}
       </div>
     </div>
 
-    <p class="foot">From the company's latest filing.</p>
   </section>
 ) : null}
 
@@ -173,7 +154,6 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
   .secTitle { margin: 0; }
   .asof { font-size: 11.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); flex: 0 0 auto; }
-  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 72ch; line-height: 1.6; }
 
   .ladders { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 14px 0 0; }
   .ladHead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 4px; font-family: var(--sans); font-weight: 700; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
@@ -196,21 +176,17 @@ const trendFirst = cp && cp.series.length >= 3 ? cp.series[0] : null;
   .svval { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; text-align: right; }
   .svnote { grid-column: 1 / -1; font-size: 12px; color: var(--ink-dim); line-height: 1.45; }
 
-  .trend { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; }
-  .tlab { font-size: 11.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
-  .spk { width: 120px; height: 24px; overflow: visible; }
+  .trend { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .spk { width: 72px; height: 16px; overflow: visible; }
   .spk path { fill: none; stroke: var(--ink); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
   .spk .one { stroke: var(--faint); stroke-width: 0.75; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
-  .tval { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-soft); }
 
   .deeper { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); }
-  .deyebrow { font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
   .dgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 8px 0 0; }
   .d span { display: block; font-family: var(--sans); font-size: 11.5px; color: var(--muted); }
   .d b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink); margin: 2px 0; }
   .d i { display: block; font-style: normal; font-size: 11.5px; color: var(--ink-dim); line-height: 1.4; }
 
-  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 74ch; }
 
   @media (max-width: 620px) {
     .ladders { grid-template-columns: 1fr; gap: 14px; }

@@ -24,7 +24,7 @@ const pc = (n, d) => (n != null && d ? `${Math.round((n / d) * 100)}%` : null);
 const series = ownerEarningsBridgeSeries(company, 5);   // oldest → newest
 // The single-year bridge (company.lines) can sit on a newer vintage than the history the ledger
 // renders — the sentence then narrates a year that appears in no column, sometimes with the opposite
-// sign. So every featured figure — takeaway, bars, the note — is driven from the series' newest
+// sign. So every featured figure — takeaway, the note — is driven from the series' newest
 // column, the same column the ledger marks, and they agree by construction. Only when no history
 // year carries the bridge does the single-year figure stand in, as the ledger's one column.
 const single = ownerEarningsBridge(company);
@@ -86,12 +86,6 @@ const cell = (r, y) => {
   return $(v);
 };
 
-const oeMargin = b ? pc(b.ownerEarnings, b.revenue) : null;
-
-// The two-bar comparison reads honestly only when both endpoints are positive; with a loss or
-// negative owner earnings the ledger below carries the story and the bars are dropped.
-const showBars = !!b && b.netIncome > 0 && b.ownerEarnings > 0;
-const barMax = showBars ? Math.max(b.netIncome, b.ownerEarnings) : 0;
 
 // When a large share of reported profit didn't arrive as operating cash — the residual that
 // closes net income to CFO is a big negative — owner earnings (CFO − capex) understates the
@@ -120,7 +114,7 @@ if (b) {
 {b ? (
   <section class="oeb">
     <div class="head">
-      <h3 class="secTitle"><Term id="owner-earnings">Owner-earnings bridge</Term></h3>
+      <h3 class="secTitle"><Term id="owner-earnings">From profit to owner earnings</Term></h3>
       <span class="hmeta">
         <span class="asof">{rendered.length > 1 ? `FY${rendered[0].fy}–FY${rendered[rendered.length - 1].fy}` : (b.fy ? `FY${b.fy}` : "latest year")}</span>
         {company.sourceUrl ? <a class="src" href={company.sourceUrl} target="_blank" rel="noopener">cash-flow statement, {company.market === "JP" ? "EDINET" : "SEC EDGAR"} →</a> : null}
@@ -128,21 +122,8 @@ if (b) {
     </div>
     {takeaway ? <p class="take">{takeaway}</p> : null}
 
-    {showBars ? (
-      <div class="bars">
-        <div class="barRow">
-          <span class="blab">Reported net income</span>
-          <span class="track"><span class="fill ni" style={`width:${(b.netIncome / barMax) * 100}%`}></span></span>
-          <span class="bval">{$(b.netIncome)}</span>
-        </div>
-        <div class="barRow">
-          <span class="blab">Owner earnings</span>
-          <span class="track"><span class="fill oe" style={`width:${(b.ownerEarnings / barMax) * 100}%`}></span></span>
-          <span class="bval">{$(b.ownerEarnings)}{oeMargin ? <i> · {oeMargin} of revenue</i> : null}</span>
-        </div>
-      </div>
-    ) : null}
-
+    <details class="walk">
+      <summary>{rendered.length > 1 ? "The walk, year by year" : "The walk"}</summary>
     <div class="scroll">
       <table class="oebt">
         <thead>
@@ -164,11 +145,12 @@ if (b) {
         </tbody>
       </table>
     </div>
+    </details>
 
     {bigGap ? (
       <p class="gapnote">
           {$(Math.abs(b.other))} of {b.fy != null ? `fiscal ${b.fy}'s` : "the featured year's"} profit did not arrive as operating cash; it sits in “Working capital &amp;
-        other” above. The line does not separate a timing swing from profit booked outside operations
+        other” in the walk. The line does not separate a timing swing from profit booked outside operations
         (equity-method earnings, investment income, a heavy tax year).
       </p>
     ) : null}
@@ -195,19 +177,12 @@ if (b) {
   .hmeta { display: inline-flex; align-items: baseline; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
   .asof { font-size: 11.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); flex: 0 0 auto; }
   .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 74ch; line-height: 1.6; }
   .take { font-family: var(--serif); font-size: 15.5px; line-height: 1.55; color: var(--ink-soft); margin: 12px 0 0; max-width: 72ch; }
 
-  /* Net income vs owner earnings, side by side, so the gap is visible before the ledger. */
-  .bars { margin: 16px 0 0; display: grid; gap: 9px; }
-  .barRow { display: grid; grid-template-columns: 160px 1fr auto; align-items: center; gap: 12px; }
-  .blab { font-family: var(--sans); font-size: 12px; color: var(--muted); }
-  .track { height: 16px; background: var(--surface-2); border: 1px solid var(--rule); position: relative; }
-  .fill { display: block; height: 100%; min-width: 2px; }
-  .fill.ni { background: var(--viz-muted, var(--rule-strong)); }
-  .fill.oe { background: var(--accent); }
-  .bval { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13.5px; color: var(--ink); flex: 0 0 auto; }
-  .bval i { font-style: normal; font-weight: 400; color: var(--muted); font-size: 12px; }
+  /* Most of the walk's rows are the record table's own, five of its years; the sentence above states
+     the result, so the ledger opens on request. */
+  .walk { margin: 10px 0 0; }
+  .walk > summary { cursor: pointer; font-size: 13px; color: var(--accent); }
 
   /* The multi-year ledger: each bridge step a row, each fiscal year a column. The newest year leads
      (leftmost, accent-marked) and stays in view; older years scroll off to the right on narrow screens. */
@@ -243,14 +218,11 @@ if (b) {
   .r.ratio .lbl .lt { font-size: 12px; color: var(--muted); }
   .r.ratio .amt { font-size: 12.5px; color: var(--muted); }
 
-  .note { font-family: var(--serif); font-size: 13.5px; line-height: 1.6; color: var(--ink-soft); background: var(--accent-tint); border-left: 2px solid var(--accent); padding: 10px 14px; margin: 14px 0 0; max-width: 80ch; }
   /* The gap caveat is a quieter aside than the main note — a flag, not a headline. */
   .gapnote { font-family: var(--sans); font-size: 13px; line-height: 1.6; color: var(--muted); border-left: 2px solid var(--rule-strong); padding: 2px 0 2px 12px; margin: 12px 0 0; max-width: 80ch; }
   .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 74ch; }
 
   @media (max-width: 560px) {
-    .barRow { grid-template-columns: 110px 1fr auto; gap: 8px; }
-    .blab { font-size: 11px; }
     .oebt th, .oebt td { padding: 6px 8px; }
     .oebt .amt { font-size: 12.5px; }
     .oebt .lbl .lt { font-size: 12.5px; }

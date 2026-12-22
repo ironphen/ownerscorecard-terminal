@@ -6,21 +6,21 @@
 // welded to a figure OSC computes or to a verbatim sentence, with a pointer to verify. Present,
 // never pronounce.
 //
-// Deliberately NARROW to avoid duplicating the page. Durability, solvency, dilution, capital
-// allocation, goodwill-on-equity, pricing power, and the owner/promoter candor tally already live
-// in the Scorecard, Inversion, Acquisitions, Capital and the record charts. This section carries
-// ONLY the owner questions nothing else surfaces: which deposits could leave, how large the float is,
-// who stands behind the reserves, and whether management plainly owned its misses. Who the revenue
-// depends on is answered with the business, in BusinessRead.
+// Deliberately NARROW: only the questions no other block on the page answers. Which deposits could
+// leave, how large the float is, who stands behind the reserves (where the reserves block does not
+// already say), and whether management plainly owned its misses.
 import language from "../data/language.json";
 import { fmtMoney } from "../lib/fundamentals.mjs";
 
-const { company } = Astro.props;
+// `part`: "strength" (the deposits, the float), "returns" (who stands behind the reserves) or
+// "management" (candor): each question sits in the section it belongs to.
+const { company, part } = Astro.props;
 const L = language?.companies?.[company.ticker] || null;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
 const src = L?.sourceUrl || null;
 
-const items = [];
+const all = [];
+const items = { push: (x) => all.push({ part: x.part || "strength", ...x }) };
 
 // 0. Uninsured deposits (banks — Build 6 of the qualitative survey, 2026-07-31): the sector-correct
 // replacement for the retired customer-concentration lens, in the slot it used to occupy. A bank's
@@ -85,6 +85,7 @@ if (rAttr && String(rAttr.fy) === String(company.fy)) {
   const rq = "Who stands behind the reserve estimates?";
   if (rAttr.internal && rAttr.sentence) {
     items.push({
+      part: "returns",
       q: rq,
       fig: "Internal — the filing names no independent petroleum engineering firm",
       quote: rAttr.sentence,
@@ -96,7 +97,8 @@ if (rAttr && String(rAttr.fy) === String(company.fy)) {
     if (rFirms.length) {
       const [lead, ...rest] = rFirms;
       items.push({
-        q: rq,
+        part: "returns",
+      q: rq,
         fig: `${lead.firm} — the filing’s word: “${lead.verb}”${lead.coverage ? ` — “${lead.coverage.pct} ${lead.coverage.object}”` : ""}`,
         quote: lead.sentence,
         ...(rest.length ? { note: rest.map((f) => `The filing also names ${f.firm}: “${f.sentence}”`).join(" ") } : {}),
@@ -111,21 +113,23 @@ if (rAttr && String(rAttr.fy) === String(company.fy)) {
 const admissions = L?.mdna?.candor?.admissions || [];
 if (admissions.length) {
   items.push({
+    part: "management",
     q: "Does management own its misses?",
     fig: `${admissions.length} plain admission${admissions.length === 1 ? "" : "s"} in this year's filing`,
     quote: admissions[0],
   });
 }
+const shown = all.filter((x) => x.part === part);
 ---
 
-{items.length ? (
+{shown.length ? (
   <section class="ask">
     <div class="head">
-      <h3 class="secTitle">What an owner would ask{L?.fy ? `, FY${L.fy}` : ""}</h3>
+      <h3 class="secTitle">In the filing’s words{L?.fy ? `, FY${L.fy}` : ""}</h3>
       {src ? <a class="src" href={src} target="_blank" rel="noopener">read the 10-K →</a> : null}
     </div>
     <ul class="qs">
-      {items.map((it) => (
+      {shown.map((it) => (
         <li>
           <div class="q">{it.q}</div>
           <div class="fig">{it.fig}</div>

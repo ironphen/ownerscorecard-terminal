@@ -1,0 +1,28 @@
+---
+// A material weakness in the controls over reporting, or a restatement of past figures, in the
+// filing's words. It stands over the record because it bears on every figure in it.
+const { company, read } = Astro.props;
+const trim = (s) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > 260 ? s.slice(0, 260).replace(/\s+\S*$/, "") + "…" : s; };
+const items = [
+  read?.materialWeakness && ["Material weakness in financial controls", read.materialWeakness],
+  read?.restatement && ["Restated past financials", read.restatement],
+].filter(Boolean);
+---
+
+{items.length ? (
+  <div class="integ">
+    {items.map(([label, text]) => (
+      <div class="it"><h3 class="lbl">{label}</h3><blockquote>“{trim(text)}”</blockquote></div>
+    ))}
+    {company.sourceUrl ? <p class="src"><a href={company.sourceUrl} target="_blank" rel="noopener">the filing →</a></p> : null}
+  </div>
+) : null}
+
+<style>
+  .integ { border: 1px solid var(--warn); border-left-width: 3px; padding: 11px 14px; margin: 14px 0 0; }
+  .it + .it { margin-top: 9px; }
+  .lbl { font-family: var(--sans); font-weight: 700; font-size: 13.5px; color: var(--warn); margin: 0; }
+  blockquote { font-family: var(--serif); font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); margin: 4px 0 0; padding: 0; border: 0; max-width: 78ch; }
+  .src { font-size: 12.5px; margin: 6px 0 0; }
+  .src a { color: var(--accent); }
+</style>

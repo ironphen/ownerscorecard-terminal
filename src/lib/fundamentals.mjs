@@ -505,7 +505,7 @@ export function roic(c) {
   return {
     value: tc ? pct(j) : pct(r),
     formula: tc
-      ? `${tc.n}-yr median, range ${pct(tc.lo)}–${pct(tc.hi)}` + (r != null
+      ? `${tc.n}-yr median, range ${span(pct(tc.lo), pct(tc.hi))}` + (r != null
           ? `; ${pct(r)} latest = NOPAT ${$(nopat)} ÷ invested capital ${$(invested)}`
           : `; the latest year is left out — ${leftOut}`)
       : `NOPAT ${$(nopat)} ÷ invested capital ${$(invested)} (${noDebt ? "equity − cash, no debt on record" : "debt + equity − cash"})`,
@@ -605,7 +605,7 @@ export function ownerCash(c) {
     formula: (fullTurn || softTurn
       ? `latest ${$(oe)} = ${sum}${fullTurn ? `; positive each of the last ${recent3.length} years` : " (positive this year)"}, after an earlier loss stretch (${tc.n}-yr median ${pct(tc.median)})`
       : tc
-      ? `${tc.n}-yr median margin, range ${pct(tc.lo)}–${pct(tc.hi)}; latest ${$(oe)} = ${sum}`
+      ? `${tc.n}-yr median margin, range ${span(pct(tc.lo), pct(tc.hi))}; latest ${$(oe)} = ${sum}`
       : `Owner earnings ${$(oe)} = ${sum}`) + gap,
     tone,
     label: base + suffix,
@@ -1406,7 +1406,7 @@ export function roicWithLeases(c) {
   return {
     value: pct(j),
     formula: cycle
-      ? `${years.length}-yr median FY${first}–FY${last}, range ${pct(Math.min(...years.map((y) => y.adj)))}–${pct(Math.max(...years.map((y) => y.adj)))}; ${pct(latest)} latest = ${arithmetic}`
+      ? `${years.length}-yr median FY${first}–FY${last}, range ${span(pct(Math.min(...years.map((y) => y.adj))), pct(Math.max(...years.map((y) => y.adj))))}; ${pct(latest)} latest = ${arithmetic}`
       : `FY${c.fy}: ${arithmetic}`,
     tone: j < 0.08 ? "warn" : j < 0.15 ? "ok" : "good",
     label: plain != null ? `${pct(plain)} on debt and equity alone, ${sameYears}` : `No figure on debt and equity alone, ${cycle ? `FY${first}–FY${last}` : `FY${c.fy}`}`,
@@ -1637,6 +1637,9 @@ export function recordMedian(company, metricFn, n = 12) {
 // Whether a reading has to say what it rests on: too short to normalize at all (under three years),
 // or read on under half a record it could have been read across. Both are the same failure to a
 // reader — a figure that looks like a level and is not one — so both carry the count.
+// A range as text: a dash between two figures, "to" where either is negative ("-156%–-52%" reads as noise).
+const span = (lo, hi) => (/^[-−(]/.test(lo) || /^[-−(]/.test(hi) ? `${lo} to ${hi}` : `${lo}–${hi}`);
+
 export function shortRecord(r) {
   return !!r && r.years != null && (r.years < 3 || (r.of != null && r.years * 2 < r.of));
 }
