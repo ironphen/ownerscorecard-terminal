@@ -23,6 +23,7 @@ const rows = causeRows({
   others: (D?.segments || []).filter((x) => !tableRun(x.sentence)).map((x) => ({ name: `${x.segment}${x.metric === "operatingIncome" ? ", operating income" : ""}`, move: pctMove(x.pct), quote: x.sentence, part: true })),
 }, company.currency || "USD");
 
+const form = String(company.form || "10-K").replace(/\/A$/, "");
 const after = A?.after || [];
 const src = A ? A.url || L.sourceUrl : D?.sourceUrl;
 ---
@@ -34,7 +35,7 @@ const src = A ? A.url || L.sourceUrl : D?.sourceUrl;
       {src ? <a class="src" href={src} target="_blank" rel="noopener">the filing →</a> : null}
     </div>
     <CauseList rows={rows} />
-    <p class="foot">Management’s words, from the 10-K. Each is shown only where its direction and any change it states agree with the filed figures.</p>
+    <p class="foot">Management’s words, from the {form}. Each is shown only where its direction and any change it states agree with the filed figures.</p>
   </section>
 ) : null}
 
