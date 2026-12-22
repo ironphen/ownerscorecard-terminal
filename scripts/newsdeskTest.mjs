@@ -5,7 +5,7 @@
 // wrong on a real filing, or the shape of one.
 import { readRelease, readItems, isDateline } from "./releaseRead.mjs";
 import { parseIndex, archiveDay } from "./fetchHeadlines.mjs";
-import { readFact, kindOf, storyOf, edition, layout, headlineName, dayRows } from "../src/lib/newsdesk.mjs";
+import { readFact, kindOf, storyOf, edition, layout, sizeWeight, sumWeight, sumOf, moveOf, scaleOf, headlineName, dayRows } from "../src/lib/newsdesk.mjs";
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); console.log((ok ? "ok   " : "FAIL ") + name + (ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`)); ok ? pass++ : fail++; };
@@ -61,6 +61,27 @@ eq("a story loses rank with age", old.stories.find((s) => s.ticker === "AAA").ra
 eq("the lead is the first story", layout(ed.stories).lead.headline, ed.stories[0].headline);
 eq("no filings, no news", layout(edition([], cos, {}).stories), { lead: null, top: [], sections: [] });
 eq("an 8-K not read yet does not break the page", typeof storyOf(it("AAA", "zz"), cos[0], undefined).headline, "string");
+
+// ---- how much a story matters ----
+const big = (ticker, cik, revenue) => ({ ticker, cik, name: `${ticker} Inc`, lines: { revenue } });
+const sizes = [big("GIA", "11", 200e9), big("MID", "12", 5e9), big("SML", "13", 2e8)];
+const order = (reads) => edition(Object.keys(reads).map((t) => it(t, reads[t].id)), sizes, Object.fromEntries(Object.values(reads).map((r) => [r.id, r]))).stories.map((s) => s.ticker);
+const says = (id, headline, lead = null, figure = null) => ({ id, items: [], release: { headline, lead, figure } });
+eq("the same news ranks by the size of the company", order({ SML: says("s1", "SML Names Jane Roe Chief Executive Officer"), GIA: says("s2", "GIA Appoints John Doe Chief Executive Officer"), MID: says("s3", "MID Appoints Ann Poe Chief Executive Officer") }), ["GIA", "MID", "SML"]);
+eq("a small matter at a giant does not pass a large one at a mid-sized company", order({ GIA: says("s1", "GIA Elects Jane Roe to Board of Directors"), MID: says("s2", "MID to Acquire Other Co", "MID agreed to acquire Other Co for $3 billion in cash.") }), ["MID", "GIA"]);
+eq("a larger sum weighs more", sumWeight(5e9, 10e9) > sumWeight(5e8, 10e9), true);
+eq("and the same sum more at a smaller company", sumWeight(5e8, 1e9) > sumWeight(5e8, 100e9), true);
+eq("an unknown revenue counts as small", sizeWeight(null) < 0, true);
+eq("the price of a deal, from the sentence that states it", sumOf("deal", "Acme to Acquire Other Co", ["Acme agreed to acquire Other Co for $6.75 billion, or $6.23 billion net of tax benefits."]), 6.75e9);
+eq("a loan is not the price", sumOf("dealClosed", "Acme Completes Acquisition", ["The Credit Agreement provides for a $1.3 billion revolving credit facility.", "Acme borrowed $615 million under its term loan."]), null);
+eq("nor is a price per share", sumOf("deal", "Acme to Buy Other Co for $27.50 Per Share", ["Acme will pay $27.50 per share in cash, an equity value of approximately $1.5 billion."]), 1.5e9);
+eq("how far results moved, as stated", moveOf("Net sales were down 4 percent to $4.7 billion, including a 2-point headwind."), 4);
+eq("or as two figures", Math.round(moveOf("Net revenues of $633.1 million compared to $702.7 million in the first quarter")), 10);
+eq("a volume is not a sales figure", moveOf("Total revenue of $455.1 million, with avocado volume growth of 50% compared to last year"), null);
+eq("the sum beside the company", scaleOf({ sum: 6.75e9, revenue: 21.3e9 }), "$6.8 billion, 32% of a year’s revenue");
+eq("an impairment names its size", h(["2.06"], "Acme expects to recognize a non-cash impairment charge of approximately $305 million in its fourth quarter."), "Acme takes a $305 million impairment");
+const breaches = layout(["GIA", "MID", "SML"].map((ticker, i) => ({ ticker, kind: "breach", section: "flags", headline: ticker, rank: 9 - i })));
+eq("several breaches are one story with the others named", [breaches.lead.ticker, breaches.top.length, breaches.lead.alike], ["GIA", 0, ["MID", "SML"]]);
 
 // ---- the filing index, and what is kept of an old day ----
 eq("the index names each document's type", parseIndex('<table><tr><td>1</td><td>8-K</td><td><a href="/ix?doc=/Archives/a.htm">a.htm</a></td><td>8-K</td><td>1</td></tr></table>'), [{ type: "8-K", href: "/Archives/a.htm" }]);

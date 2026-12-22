@@ -114,7 +114,8 @@ export function readFact(codes, sentence, co) {
     return /^As (?:previously|first)/i.test(s) ? { kind: "breachUpdate", section: "flags", weight: 32, headline: `${co} updates its account of a security incident` } : { kind: "breach", section: "flags", weight: 50, headline: `${co} discloses a ${/cyber ?-?attack|ransomware/i.test(s) ? "cyberattack" : "security incident"}` };
   if (has("1.03")) return { kind: "bankruptcy", section: "flags", weight: 66, headline: `${co} files for bankruptcy protection` };
   if (has("2.04")) return { kind: "default", section: "flags", weight: 62, headline: `${co} reports an event that accelerates debt` };
-  if (has("2.06")) return { kind: "impairment", section: "flags", weight: 42, headline: `${co} takes a material impairment` };
+  const sum = has("2.06") ? sumOf("impairment", "", [s]) : null;
+  if (has("2.06")) return { kind: "impairment", section: "flags", weight: 42, headline: `${co} ${sum ? `takes a ${moneyWords(sum)} impairment` : "takes a material impairment"}` };
   if (has("3.01") && /\b(?:received|notified|receipt of)\b/i.test(s) && /not in compliance|deficien|delist|fail|below|Listing Rule|Listing Qualifications|requirement|minimum/i.test(s) && !/merger|voluntar|transfer|form 25|intent(?:ion)? to/i.test(s)) return { kind: "delisting", section: "flags", weight: 42, headline: `${co} receives a listing-rule notice` };
   if (/\b(?:authoriz|approv|increas)\w+\b[^.]*\b(?:repurchase|buy-?back)/i.test(s) && !/previously announced (?:share|stock) repurchase program (?:has|was)|warrants|10b5-1/i.test(s)) {
     const m = /\$\s?(\d[\d,.]*) (million|billion)/.exec(s);
@@ -147,16 +148,51 @@ function person(role, headline) {
   return { kind: top[0], section: "people", weight: top[1], headline };
 }
 
-// ---- the size of the company, and of the sum in the headline against it ------------------------
+// ---- how much a story matters: what happened, to how large a company, and how large it was --------
+// A company's size is its yearly revenue, ten times the revenue counting 18 points.
 export function sizeWeight(rev) {
-  if (!(rev > 0)) return -8;
-  return Math.max(-12, Math.min(30, 13 * Math.log10(rev / 1e9)));
+  if (!(rev > 0)) return -14;
+  return Math.max(-18, Math.min(42, 18 * Math.log10(rev / 1e9)));
 }
-const dollarsIn = (s) => {
-  let best = 0;
-  for (const m of String(s || "").matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)[ -]?(million|billion|trillion)/gi)) best = Math.max(best, Number(m[1].replace(/,/g, "")) * { million: 1e6, billion: 1e9, trillion: 1e12 }[m[2].toLowerCase()]);
-  return best;
-};
+// A large company lifts large news in full and small news a little: a new director at Walmart is
+// still a new director.
+const sized = (kindWeight, rev) => { const z = sizeWeight(rev); return z > 0 ? z * Math.min(1, kindWeight / 30) : z; };
+
+const UNIT = { million: 1e6, billion: 1e9, trillion: 1e12 };
+const SUM = /\$\s?(\d[\d,]*(?:\.\d+)?)(?:[ -]?(million|billion|trillion)\b)?/gi;
+const sums = (s) => [...String(s || "").matchAll(SUM)].map((m) => ({ v: Number(m[1].replace(/,/g, "")) * (m[2] ? UNIT[m[2].toLowerCase()] : 1), at: m.index, end: m.index + m[0].length })).filter((x) => x.v >= 1e6);
+
+// The one sum a story is about, by its kind: the price of a deal, the size of a buyback, a charge.
+// It is read only beside the words that say what it is; a loan taken to pay for a deal is not its price.
+const PRICE = /(?:\bfor|consideration|purchase price|valued at|value of|proceeds)\b[^$.;]{0,70}$/i;
+const SUM_BEFORE = { deal: PRICE, acquired: PRICE, dealClosed: PRICE, buyback: /(?:repurchase|purchase|buy-?back|increase)\b[^$.;]{0,110}$|\b(?:new|additional|up to)(?: an additional)? $/i, impairment: /(?:impairment|charge)\b[^$.;]{0,60}$/i, debtDeal: /(?:reduc|cut)\w*\b[^$.;]{0,60}$/i };
+const LOAN = /credit (?:facility|agreement)|term loan|revolv|borrow|senior notes|principal amount|per share[^$]{0,20}$/i;
+export function sumOf(kind, headline, texts) {
+  const before = SUM_BEFORE[kind];
+  if (!before) return null;
+  const head = sums(headline)[0];
+  if (head && !/^ ?per share/i.test(String(headline).slice(head.end))) return head.v;
+  for (const t of texts) for (const x of sums(t)) {
+    const lead = t.slice(Math.max(0, x.at - 170), x.at).split(/(?<=[a-z)]\.) (?=[A-Z])/).pop();
+    if (before.test(lead) && !LOAN.test(lead.slice(-90)) && !/^ ?(?:per share|principal)/i.test(t.slice(x.end))) return x.v;
+  }
+  return null;
+}
+// How far the results moved, from the release's own line: "decreased 4%", "$14 million, compared to $490 million".
+export function moveOf(line) {
+  const p = /\b(?:increas\w*|decreas\w*|up|down|rose|fell|grew|declin\w*|dropped|jumped)\b(?: of| by)?(?: approximately)? (\d{1,3}(?:\.\d+)?) ?(?:%|percent)/i.exec(line || "");
+  if (p) return Number(p[1]);
+  const q = /(\d{1,3}(?:\.\d+)?) ?(?:%|percent) (?:increase|decrease|decline)\b/i.exec(line || "");
+  if (q) return Number(q[1]);
+  const c = /^[^$]*(\$[^$]*)(\$[^$]*)?/.exec(line || ""), v = sums(line);
+  if (c && v.length === 2 && /compared (?:to|with)|versus|\bfrom\b/i.test(line.slice(v[0].end, v[1].at)) && !/prior quarter|previous quarter|sequential/i.test(line)) return Math.abs(v[0].v / v[1].v - 1) * 100;
+  return null;
+}
+// The sum counts twice: in dollars, and against the company that is paying or being paid.
+export function sumWeight(v, rev) {
+  if (!(v > 0)) return 0;
+  return Math.max(0, Math.min(18, 7 * Math.log10(v / 1e8))) + (rev > 0 ? Math.min(12, 25 * (v / rev)) : 0);
+}
 
 // ---- one filing, one story ----------------------------------------------------------------------
 // `read` is what scripts/fetchHeadlines.mjs kept of the filing's documents, or undefined.
@@ -164,8 +200,7 @@ export function storyOf(item, company, read) {
   const co = headlineName(company?.name || item.name);
   const rev = company ? topLineRevenue(company.lines || {}, company) : null;
   const base = { ticker: String(item.ticker).toUpperCase(), name: co, date: item.date, form: item.form, url: item.url, accn: item.accn, label: item.label };
-  const size = sizeWeight(rev);
-  const make = (o) => ({ ...base, deck: null, chart: null, ...o, weight: o.weight + (o.weight > 0 ? size : 0) });
+  const make = (o) => ({ ...base, revenue: rev, sum: null, deck: null, chart: null, ...o, weight: o.weight + (o.weight > 0 ? sized(o.weight, rev) + sumWeight(o.sum, rev) + (o.extra || 0) : 0) });
 
   if (item.form === "10-K" || item.form === "10-Q") {
     const p = item.performance;
@@ -184,37 +219,41 @@ export function storyOf(item, company, read) {
   if (item.form !== "8-K") return make({ kind: "proxy", section: null, weight: 0, source: "filing", headline: `${co} files its proxy statement` });
 
   // An archived day keeps the line that ran, not the sentences behind it.
-  if (read?.story) return { ...base, deck: null, chart: null, weight: 1, ...read.story };
+  if (read?.story) return { ...base, revenue: rev, sum: null, deck: null, chart: null, weight: 1, ...read.story };
 
   const items = read?.items || [], codes = items.map((x) => x.code);
   const said = items.map((x) => x.text?.[0]).filter(Boolean);
   const rel = read?.release;
+  const texts = [rel?.lead, ...items.flatMap((x) => x.text || [])].filter(Boolean);
   const labelGrave = item.grave ? readFact(/auditor/.test(item.label) ? ["4.01"] : /relied/.test(item.label) ? ["4.02"] : /default/.test(item.label) ? ["2.04"] : /impairment/.test(item.label) ? ["2.06"] : codes, (items.find((x) => /^(?:4\.0|2\.0[46]|3\.01)/.test(x.code))?.text || ["notice"]).join(" "), co) : null;
   // A grave item leads whatever else the filing carries.
-  if (labelGrave) return make({ ...labelGrave, source: "filing", deck: items.find((x) => /^(?:4\.0|2\.0[46]|3\.01)/.test(x.code))?.text?.[0] || said[0] || null });
+  if (labelGrave) return make({ ...labelGrave, sum: sumOf(labelGrave.kind, labelGrave.headline, texts), source: "filing", deck: (labelGrave.kind === "impairment" && items.find((x) => x.code === "2.06")?.text.find((t) => sumOf("impairment", "", [t]))) || items.find((x) => /^(?:4\.0|2\.0[46]|3\.01)/.test(x.code))?.text?.[0] || said[0] || null });
 
   if (rel?.headline) {
     const k = kindOf(rel.headline);
     const k2 = k.kind === "other" ? kindOf(rel.lead || "") : k;
     // A lead can place a story in its section, but not lift a headline that does not say it.
     const kk = k.kind === "other" ? { ...k2, weight: Math.min(k2.weight, 20) } : k;
-    const amount = rev > 0 && /^(?:deal|acquired|dealClosed|debtDeal|buyback|contract)$/.test(kk.kind) ? Math.min(16, 40 * (dollarsIn(`${rel.headline} ${rel.lead || ""}`) / rev)) : 0;
-    const same = rel.lead && kk.kind === "results" ? rel.figure : rel.lead;
+    // "Leadership changes" is the chief executive's news only where the filing names one.
+    if (kk.kind === "ceo" && !/chief executive|\bCEO\b/i.test(rel.headline) && texts.length && !texts.some((t) => /chief executive|\bCEO\b/i.test(t))) Object.assign(kk, { kind: "executive", weight: 20 });
+    const extra = kk.section === "results" ? Math.min(16, (moveOf(rel.figure) || 0) / 3) : 0;
+    const figure = kk.section === "results" ? rel.figure : null;
+    const same = kk.kind === "results" ? figure : figure || rel.lead;
     // "Reports Fourth Quarter Results", set under a letterhead that carried the name.
     const head = /^(?:Reports?|Announces?|Declares?|Appoints?|Names|Completes?|Provides?) /.test(rel.headline) ? `${co} ${rel.headline}` : rel.headline;
-    return make({ ...kk, weight: kk.weight && kk.weight + amount, source: "company", headline: head, deck: same || null });
+    return make({ ...kk, extra, sum: sumOf(kk.kind, rel.headline, texts), source: "company", headline: head, deck: same || null, figure });
   }
   // One sentence at a time, so the line under the headline is the sentence the headline came from.
   for (const x of items) for (const t of x.code === "4.01" ? [x.text.join(" ")] : x.text) {
     const f = readFact([x.code], t, co);
     if (f && !/^breach/.test(f.kind) && (/^(?:\([a-z]\) )?As (?:previously|first)/i.test(t) || opensLongAgo(t, item.date))) continue;
-    if (f) return make({ ...f, source: "filing", deck: t });
+    if (f) return make({ ...f, sum: sumOf(f.kind, f.headline, texts), source: "filing", deck: t });
   }
   // No headline of any kind: the filing's own sentence runs as a brief.
   const line = rel?.lead || said[0];
   const k = line && briefKind(briefOf(line), co);
   if (k) {
-    return make({ ...k, weight: Math.min(k.weight, 22), brief: true, source: rel?.lead ? "company" : "filing", headline: briefOf(line) });
+    return make({ ...k, weight: Math.min(k.weight, 22), sum: sumOf(k.kind, "", [line]), brief: true, source: rel?.lead ? "company" : "filing", headline: briefOf(line) });
   }
   return make({ kind: "label", section: null, weight: 1, source: "filing", headline: `${co}: ${item.label}` });
 }
@@ -253,6 +292,7 @@ function plainMove(p, span) {
 
 // ---- the edition --------------------------------------------------------------------------------
 const PER_DAY = 11; // what a story loses for each filing day it is old
+const plainHead = (s) => s.headline.toLowerCase().replace(/[^a-z0-9]/g, "");
 export function edition(items, companies, reads, { days = 4 } = {}) {
   const byTicker = new Map((companies || []).map((c) => [String(c.ticker).toUpperCase(), c]));
   const secondary = secondaryListings(companies);
@@ -271,11 +311,21 @@ export function edition(items, companies, reads, { days = 4 } = {}) {
     if (!s || !(s.weight > -90) || s.kind === "proxy" || s.kind === "label" || !s.section) continue;
     out.push({ ...s, cik: c.cik, age: age.get(it.date), rank: s.weight - PER_DAY * age.get(it.date) });
   }
+  // The two sides of one deal: a price that only one of them states is the other's too, and the
+  // larger company tells it.
+  const joint = new Map();
+  for (const s of out) if (s.section === "deals") joint.set(plainHead(s), [...(joint.get(plainHead(s)) || []), s]);
+  for (const pair of joint.values()) if (pair.length > 1) {
+    const sum = Math.max(...pair.map((s) => s.sum || 0)), rank = Math.max(...pair.map((s) => s.rank));
+    pair.sort((a, b) => (b.revenue || 0) - (a.revenue || 0));
+    pair[0].rank = rank + 0.01;
+    if (sum) pair[0].sum = sum;
+  }
   out.sort((a, b) => b.rank - a.rank || a.ticker.localeCompare(b.ticker));
   // One story a company, its strongest. Two companies that filed the same joint release get one.
   const seen = new Set(), heads = new Set();
   const stories = out.filter((s) => {
-    const h = s.headline.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const h = plainHead(s);
     // The two sides of a merger often file one release under two lengths of the same headline.
     if (seen.has(s.cik || s.ticker) || [...heads].some((x) => x === h || (Math.min(x.length, h.length) > 40 && (x.startsWith(h) || h.startsWith(x))))) return false;
     seen.add(s.cik || s.ticker); heads.add(h);
@@ -310,16 +360,25 @@ function tickerMap(companies) {
   return maps.get(companies);
 }
 
-// Lead, second stories, then a column for each section. No section may fill the top of the page.
+// "$6.8 billion, 32% of a year's revenue": the sum a story is about, set against the company.
+export function scaleOf(s) {
+  if (!(s?.sum > 0)) return null;
+  const share = s.revenue > 0 ? (s.sum / s.revenue) * 100 : null;
+  return moneyWords(s.sum) + (share >= 1 && share <= 1000 ? `, ${Math.round(share)}% of a year’s revenue` : "");
+}
+
+// Lead, second stories, then a column for each section. No section may fill the top of the page, and
+// when several companies disclose a breach in the same days it is one story, with the others named.
 export function layout(stories, { tops = 6, perSection = 5 } = {}) {
   const real = stories.filter((s) => !s.brief);
   const top = [], count = {};
   for (const s of real) {
     if (top.length >= tops + 1) break;
-    if ((count[s.section] || 0) >= 3) continue;
+    if ((count[s.section] || 0) >= 3 || (s.kind === "breach" && top.some((x) => x.kind === "breach"))) continue;
     count[s.section] = (count[s.section] || 0) + 1;
     top.push(s);
   }
+  for (const s of top) if (s.kind === "breach") s.alike = real.filter((x) => x.kind === "breach" && x !== s).map((x) => x.ticker);
   const used = new Set(top);
   const sections = SECTIONS.map(([key, title]) => ({ key, title, stories: stories.filter((s) => s.section === key && !used.has(s) && s.kind !== "filed").slice(0, perSection) })).filter((x) => x.stories.length);
   return { lead: top[0] || null, top: top.slice(1), sections };

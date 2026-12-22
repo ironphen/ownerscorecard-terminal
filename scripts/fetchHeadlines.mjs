@@ -93,7 +93,7 @@ export function readFiling(docs, it) {
 export function archiveDay(day, items, companies) {
   const reads = {};
   const { news, routine } = dayRows(items.filter((i) => i.form === "8-K" && day.reads[i.accn]), companies, day.reads);
-  for (const s of [...news, ...routine]) if (!s.bare) reads[s.accn] = { story: { kind: s.kind, section: s.section, weight: Math.round(s.weight), source: s.source, headline: s.headline } };
+  for (const s of [...news, ...routine]) if (!s.bare) reads[s.accn] = { story: { kind: s.kind, section: s.section, weight: Math.round(s.weight), source: s.source, headline: s.headline, ...(s.sum ? { sum: s.sum } : {}) } };
   return { date: day.date, archived: true, reads: Object.fromEntries(Object.entries(reads).sort(([a], [b]) => a.localeCompare(b))) };
 }
 
