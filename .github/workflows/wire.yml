@@ -5,6 +5,13 @@ name: Filing Wire
 
 on:
   workflow_dispatch:
+    inputs:
+      headline_sample:
+        description: "Print this many 8-Ks' documents to the job log and stop (commits nothing)"
+        default: ""
+      headline_offset:
+        description: "Where in the wire the sample starts"
+        default: "0"
   schedule:
     - cron: "0 11 * * 1-5" # weekdays 11:00 UTC (pre-market ET): the self-heal pass for anything the evening missed
     # The same-evening pass (2026-07-29): most 10-Qs are accepted between market close and the
@@ -25,11 +32,25 @@ permissions:
 # drop one whole refresh with no email); cross-workflow push races stay with the rebase-retry
 # loop below, which resolves them.
 concurrency:
-  group: wire
+  group: wire${{ inputs.headline_sample && '-sample' || '' }}
   cancel-in-progress: false
 
 jobs:
+  headline-sample:
+    if: inputs.headline_sample != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node scripts/fetchHeadlines.mjs --sample=${{ inputs.headline_sample }} --offset=${{ inputs.headline_offset }}
+        env:
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
   wire:
+    if: ${{ !inputs.headline_sample }}
     runs-on: ubuntu-latest
     # A normal run is ~40 minutes; the worst legitimate case — two ~30-minute crashed attempts
     # plus a full pass on the wire leg, then the tripled filers leg — approaches three hours.
@@ -57,6 +78,15 @@ jobs:
             sleep 10
           done
           exit 1
+        env:
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+      # The words behind the home page's headlines: the press release and first sentences of each new
+      # 8-K. A filing is read once, and one that fails is tried again next run. The home page stands
+      # without them, so nothing here may cost the wire its commit.
+      - name: Read the day's announcements
+        continue-on-error: true
+        timeout-minutes: 30
+        run: npm run fetch:headlines
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
       # The 10-year Treasury yield, the risk-free anchor the valuation's Graham bond test prefills.
@@ -165,10 +195,10 @@ jobs:
       - name: Commit if changed
         id: commit
         run: |
-          if ! git diff --quiet -- src/data/wire.json src/data/rates.json src/data/fundamentals.json src/data/wire-days; then
+          if ! git diff --quiet -- src/data/wire.json src/data/rates.json src/data/fundamentals.json src/data/wire-days || [ -n "$(git status --porcelain -- src/data/news-days)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add src/data/wire.json src/data/rates.json src/data/fundamentals.json src/data/wire-days
+            git add src/data/wire.json src/data/rates.json src/data/fundamentals.json src/data/wire-days src/data/news-days
             git commit -m "Refresh the filing wire, the risk-free rate, and the day's filers"
             # Rebase-and-retry so a concurrent push (an overlapping fundamentals run) can't silently
             # drop the day's wire + risk-free-rate refresh, the way a bare push otherwise would.

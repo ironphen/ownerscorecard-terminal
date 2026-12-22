@@ -4,12 +4,19 @@ import wire from "../data/wire.json";
 import fundamentals from "../data/fundamentals.json";
 import upcoming from "../data/upcoming.json";
 import { perfLine, perfNote } from "../lib/wirePerf.mjs";
-import { rollToBusinessDay, nextBusinessDays, monthPhrase, estimateRange, fmtMD } from "../lib/filingRhythm.mjs";
-import { topLineRevenue } from "../lib/fundamentals.mjs";
-import { secondaryListingsCached } from "../lib/listings.mjs";
+import { monthPhrase, estimateRange, fmtMD } from "../lib/filingRhythm.mjs";
+import { weekAhead } from "../lib/weekAhead.mjs";
 
-const known = new Set((fundamentals.companies || []).map((c) => String(c.ticker).toUpperCase()));
 const items = wire?.items || [];
+
+// The headline on the press release each 8-K attached (scripts/fetchHeadlines.mjs), the company's own.
+const newsDays = import.meta.glob("../data/news-days/*.json");
+const heads = new Map();
+for (const d of new Set(items.map((i) => i.date))) {
+  const day = await newsDays[`../data/news-days/${d}.json`]?.();
+  for (const [accn, r] of Object.entries((day?.default || day)?.reads || {})) if (r.release?.headline) heads.set(accn, r.release.headline);
+}
+const known = new Set((fundamentals.companies || []).map((c) => String(c.ticker).toUpperCase()));
 
 const fmtDate = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -54,30 +61,8 @@ for (const it of items) {
 // announcement has no deadline behind it, so a miss degrades to a bare falsehood. The lede says
 // "files", not "reports", because that is what this is.
 const nameOf = new Map((fundamentals.companies || []).map((c) => [String(c.ticker).toUpperCase(), c.name]));
-const revOf = new Map((fundamentals.companies || []).map((c) => [String(c.ticker).toUpperCase(), topLineRevenue(c.lines || {}, c) || 0]));
-// A preferred series is not a separate company coming due. Alphabet was appearing four times over
-// (GOOG, GOOGL, GOOGM, GOOGN) — the same defect the grouping tables shed on 2026-07-27, keyed on the
-// filed CIK rather than on the shape of a ticker.
-const secondary = secondaryListingsCached(fundamentals.companies || []);
 const today = new Date().toISOString().slice(0, 10);
-const week = nextBusinessDays(rollToBusinessDay(today), 5);
-const weekStart = week[0], weekEnd = week[week.length - 1];
-const weekSet = new Set(week);
-const alreadyFiled = new Set(items.map((it) => `${String(it.ticker).toUpperCase()}|${it.form}`));
-
-const dueSoon = Object.entries(upcoming.companies || {})
-  .map(([t, c]) => ({ t, ...c, range: estimateRange(c, today) }))
-  .filter((c) => c.range && !secondary.has(c.t) && !alreadyFiled.has(`${c.t}|${c.nextForm}`))
-  // An ESTIMATE belongs in the week when its window overlaps it at all; a DEADLINE belongs when the
-  // due date itself lands in it. Two different claims, so they are kept apart and labelled apart.
-  .filter((c) => (c.range.kind === "estimate"
-    ? c.range.lo <= weekEnd && c.range.hi >= weekStart
-    : weekSet.has(rollToBusinessDay(c.range.lo))))
-  // LARGEST FIRST (owner ruling, 2026-07-27), the same default order the grouping tables use, on the
-  // same reasoning: size is an objective fact, not a judgment. The old order was the ALPHABET, which
-  // under a cap kept Apple and dropped Walmart for no reason a reader could defend and held under
-  // half the band's revenue. Ties break on ticker so the set is stable across builds.
-  .sort((a, b) => (revOf.get(b.t) || 0) - (revOf.get(a.t) || 0) || a.t.localeCompare(b.t));
+const { dueSoon, weekStart, weekEnd, alreadyFiled } = weekAhead(upcoming, fundamentals.companies, items, today);
 
 const AHEAD_CAP = 120;
 const shown = dueSoon.slice(0, AHEAD_CAP);
@@ -157,7 +142,7 @@ const expectedLine = (it) => {
             <li class={it.grave ? "grave" : ""}>
               <div class="row">
                 <span class="tkr">{known.has(it.ticker) ? <a href={`/c/${it.ticker}`}>{it.ticker}</a> : it.ticker}</span>
-                <span class="what">{it.label}</span>
+                <span class="what">{it.label}{heads.get(it.accn) ? <span class="head">{heads.get(it.accn)}</span> : null}</span>
                 <span class="form">{it.form}</span>
                 {it.url ? <a class="src" href={it.url} target="_blank" rel="noopener">source →</a> : null}
               </div>
@@ -207,7 +192,8 @@ const expectedLine = (it) => {
     .row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
     .tkr { font-weight: 700; font-variant-numeric: tabular-nums; flex: 0 0 64px; }
     .tkr a { color: var(--accent); }
-    .what { flex: 1 1 auto; min-width: 200px; color: var(--ink); }
+    .what { flex: 1 1 0; min-width: 200px; color: var(--ink); }
+    .what .head { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink-soft); }
     .form { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); padding: 1px 6px; flex: 0 0 auto; }
     .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
     li.grave .what { color: var(--bad); font-weight: 600; }

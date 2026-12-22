@@ -1,0 +1,198 @@
+---
+// The front page's news: the day's filings as headlines, most consequential first. What makes a
+// story, and how the stories are ordered, is in src/lib/newsdesk.mjs; this only sets them on a page.
+import NewsChart from "./NewsChart.astro";
+import fundamentals from "../data/fundamentals.json";
+import wire from "../data/wire.json";
+import upcoming from "../data/upcoming.json";
+import { edition, layout, headlineName, standingRecord } from "../lib/newsdesk.mjs";
+import { chartFor } from "../lib/recordNews.mjs";
+import { weekAhead } from "../lib/weekAhead.mjs";
+import { fmtMD } from "../lib/filingRhythm.mjs";
+
+const companies = fundamentals.companies || [];
+const items = wire?.items || [];
+const files = import.meta.glob("../data/news-days/*.json");
+const reads = {};
+for (const d of [...new Set(items.map((i) => i.date))].sort().reverse().slice(0, 5)) {
+  const day = await files[`../data/news-days/${d}.json`]?.();
+  Object.assign(reads, (day?.default || day)?.reads || {});
+}
+const { date, stories } = edition(items, companies, reads, { days: 5 });
+const { lead, top, sections } = layout(stories);
+
+// A lead with no figures of its own is set beside the company's revenue record.
+const leadCo = lead && companies.find((c) => String(c.ticker).toUpperCase() === lead.ticker);
+const leadChart = lead?.chart || (leadCo ? chartFor(leadCo, { basis: "fy", period: leadCo.periodEnd }, "revenue") : null);
+
+const today = new Date().toISOString().slice(0, 10);
+const { dueSoon } = weekAhead(upcoming, companies, items, today);
+const nameOf = new Map(companies.map((c) => [String(c.ticker).toUpperCase(), headlineName(c.name)]));
+const due = dueSoon.slice(0, 8);
+const standing = standingRecord(companies, today);
+
+const day = items.filter((i) => i.date === date);
+const n = (x, one, many) => (x ? `${x} ${x === 1 ? one : many}` : null);
+const tally = [
+  n(new Set(day.map((i) => i.accn)).size, "filing", "filings"),
+  n(day.filter((i) => i.form === "10-K" || i.form === "10-Q").length, "annual or quarterly report", "annual and quarterly reports"),
+  n(new Set(day.filter((i) => i.label === "Executive or board change").map((i) => i.accn)).size, "leadership change", "leadership changes"),
+].filter(Boolean).join(" · ");
+const long = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+const short = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const SECTION = { results: "Results", deals: "Deals", people: "People", capital: "Capital", flags: "Red flags", business: "Business" };
+// Whose words the headline is in.
+const SOURCE = { record: "from the filed figures", company: "company’s headline", filing: "from the filing" };
+const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf(" ", m)).replace(/[,;:]$/, "") + "…");
+---
+
+{lead ? (
+  <section class="news" aria-label="News from the filings">
+    <div class="dateline">
+      <h2>{long(date)}</h2>
+      <span class="tally">{tally}</span>
+      <a class="all" href={`/wire/${date}`}>Every filing →</a>
+    </div>
+
+    <div class="front">
+      <article class:list={["lead", lead.headline.length > 90 && "long"]} data-accn={lead.accn}>
+        <p class="kick"><span class:list={["sec", lead.section]}>{SECTION[lead.section]}</span><a href={`/c/${lead.ticker}`}>{lead.ticker}</a><span class="fresh" hidden>New</span></p>
+        <h3><a href={`/c/${lead.ticker}`}>{lead.headline}</a></h3>
+        {lead.deck ? <p class="deck">{clip(lead.deck, 420)}</p> : null}
+        {leadChart ? <NewsChart chart={leadChart} /> : null}
+        <p class="meta">{short(lead.date)} · {lead.form} · {SOURCE[lead.source]}{lead.url ? <> · <a href={lead.url} target="_blank" rel="noopener">read it</a></> : null}</p>
+      </article>
+      <div class="tops">
+        {top.map((s) => (
+          <article data-accn={s.accn}>
+            <p class="kick"><span class:list={["sec", s.section]}>{SECTION[s.section]}</span><a href={`/c/${s.ticker}`}>{s.ticker}</a><span class="fresh" hidden>New</span></p>
+            <h3><a href={`/c/${s.ticker}`}>{s.headline}</a></h3>
+            {s.chart ? <NewsChart chart={s.chart} small /> : s.deck ? <p class="deck">{clip(s.deck)}</p> : null}
+            <p class="meta">{short(s.date)} · {s.form} · {SOURCE[s.source]}{s.url ? <> · <a href={s.url} target="_blank" rel="noopener">read it</a></> : null}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+
+    <div class="sections">
+      {sections.map((x) => (
+        <section>
+          <h3 class:list={["secHead", x.key]}>{x.title}</h3>
+          <ul>
+            {x.stories.map((s) => (
+              <li data-accn={s.accn}>
+                <a class="hl" href={`/c/${s.ticker}`}>{clip(s.headline, 170)}</a>
+                <span class="meta">{s.ticker} · {short(s.date)}{s.url ? <> · <a href={s.url} target="_blank" rel="noopener" aria-label={`${s.name} ${s.form}`}>{s.form}</a></> : null}<span class="fresh" hidden>New</span></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+
+    <div class="lower">
+      {standing.length >= 3 ? (
+        <section class="standing">
+          <h3 class="secHead">On the record</h3>
+          <div class="slate" id="slate">
+            {standing.map((s, i) => (
+              <article hidden={i > 2}>
+                <p class="kick"><a href={`/c/${s.ticker}`}>{s.ticker}</a><span>FY{s.fy}</span></p>
+                <h4><a href={`/c/${s.ticker}`}>{s.headline}</a></h4>
+                <NewsChart chart={s.chart} small />
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {due.length ? (
+        <section class="due">
+          <h3 class="secHead">Reports due this week</h3>
+          <ul>
+            {due.map((c) => (
+              <li><a href={`/c/${c.t}`}>{nameOf.get(c.t) || c.t}</a><span>{c.nextForm}</span><span>{c.range.kind === "deadline" ? `by ${fmtMD(c.range.lo)}` : c.range.lo === c.range.hi ? fmtMD(c.range.lo) : `${fmtMD(c.range.lo)}–${fmtMD(c.range.hi)}`}</span></li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  </section>
+) : null}
+
+<script is:inline>
+  (function () {
+    /* What the reader has not seen: every story whose filing was not on this page at the last visit. */
+    try {
+      var KEY = "oss-news-seen", seen = JSON.parse(localStorage.getItem(KEY) || "null");
+      var here = [].slice.call(document.querySelectorAll(".news [data-accn]"));
+      if (seen) here.forEach(function (el) { if (seen.indexOf(el.dataset.accn) < 0) { var f = el.querySelector(".fresh"); if (f) f.hidden = false; } });
+      localStorage.setItem(KEY, JSON.stringify(here.map(function (el) { return el.dataset.accn; })));
+    } catch (e) {}
+    /* Three standing lines a day, by the reader's own calendar, so a weekend or a holiday turns over too. */
+    var slate = document.getElementById("slate");
+    if (slate) {
+      var all = slate.children, d = new Date(), at = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) * 3 % all.length;
+      for (var i = 0; i < all.length; i++) all[i].hidden = (i - at + all.length) % all.length > 2;
+    }
+  })();
+</script>
+
+<style>
+  .news { margin: 34px 0 0; }
+  .news a { color: inherit; }
+  .news h3, .news h4 { margin: 0; text-wrap: pretty; }
+  .dateline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 8px; }
+  .dateline h2 { margin: 0; }
+  .tally { font-size: 13px; color: var(--muted); }
+  .dateline .all { margin-left: auto; font-size: 13px; color: var(--accent); }
+
+  .kick { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .sec { color: var(--ink-dim); }
+  .sec.flags { color: var(--bad); }
+  .fresh { font-size: 11px; font-weight: 600; color: var(--accent); }
+  .meta { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+  .meta a { color: var(--accent); }
+  .meta .fresh { margin-left: 8px; }
+  .deck { font-size: 14px; line-height: 1.5; color: var(--ink-dim); margin: 8px 0 0; }
+
+  .front { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 32px; padding: 22px 0 26px; }
+  .lead { border-right: 1px solid var(--rule); padding-right: 32px; }
+  .lead h3 { font-size: clamp(26px, 2.9vw, 36px); line-height: 1.12; }
+  .lead.long h3 { font-size: clamp(23px, 2.2vw, 28px); line-height: 1.18; }
+  .lead .deck { font-size: 16px; margin-top: 14px; }
+  .tops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-content: start; }
+  .tops article { padding: 0 0 18px; }
+  .tops article:nth-child(n + 3) { border-top: 1px solid var(--rule); padding-top: 16px; }
+  .tops h3 { font-size: 19px; line-height: 1.22; }
+
+  .secHead { font-size: 16px; border-top: 2px solid var(--rule-strong); padding: 9px 0 4px; }
+  .secHead.flags { border-top-color: var(--bad); }
+  .sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; }
+  .news ul { list-style: none; margin: 0; padding: 0; }
+  .sections li { padding: 9px 0; border-top: 1px solid var(--rule); }
+  .sections li:first-child { border-top: 0; }
+  .hl { display: block; font-size: 14.5px; line-height: 1.38; color: var(--ink); }
+  .sections .meta { display: block; margin: 4px 0 0; }
+
+  .lower { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 28px 32px; margin-top: 30px; }
+  .slate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 28px; padding-top: 6px; }
+  .slate h4 { font-size: 16px; line-height: 1.28; }
+  .due li { display: grid; grid-template-columns: minmax(0, 1fr) auto 84px; gap: 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--rule); font-size: 13.5px; }
+  .due li:first-child { border-top: 0; }
+  .due li a { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .due li span { font-size: 12px; color: var(--muted); }
+  .due li span:last-child { text-align: right; }
+
+  @media (max-width: 980px) {
+    .front { grid-template-columns: minmax(0, 1fr); }
+    .lead { border-right: 0; padding: 0 0 20px; border-bottom: 1px solid var(--rule); margin-bottom: 18px; }
+    .sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lower { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .tops, .sections, .slate { grid-template-columns: minmax(0, 1fr); }
+    .tops article + article { border-top: 1px solid var(--rule); padding-top: 16px; }
+    .dateline .all { margin-left: 0; }
+    .sections li:nth-child(n + 4) { display: none; }
+  }
+</style>
