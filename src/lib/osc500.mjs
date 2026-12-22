@@ -383,6 +383,12 @@ export function sectorOf(cik, sic) {
   return "Industrials";
 }
 
+// Goldman Sachs tagged its revenue under names of its own until 2012. From its quarterly reports, in
+// millions; each year's four add to the revenue in its 10-K ($45,173, $39,161 and $28,811).
+const AS_PRINTED = {
+  886982: { "2009Q1": 9425, "2009Q2": 13761, "2009Q3": 12372, "2009Q4": 9615, "2010Q1": 12775, "2010Q2": 8841, "2010Q3": 8903, "2010Q4": 8642, "2011Q1": 11894, "2011Q2": 7281, "2011Q3": 3587, "2011Q4": 6049, "2012Q1": 9950, "2012Q2": 6627 },
+};
+
 /** One candidate, ready for the index. */
 export function readCompany({ cik, name, ticker, sic, f }) {
   const financial = isFinancial(sic);
@@ -392,7 +398,12 @@ export function readCompany({ cik, name, ticker, sic, f }) {
     if (EPS.test(tag)) eps.add(Number(r[1].slice(0, 4)));
     if (PERIODIC.test(r[3]) && (!first || r[4] < first)) first = r[4];
   }
-  return { cik, name, ticker: ticker || null, sic, sector: sectorOf(cik, sic), financial, eps, first, q: companyQuarters(f, { bank: financial }) };
+  const q = companyQuarters(f, { bank: financial });
+  for (const [k, v] of Object.entries(AS_PRINTED[cik] || {})) {
+    const r = q.get(qNum(k));
+    if (r) { r.revenue = v * 1e6; delete r.estimated; }
+  }
+  return { cik, name, ticker: ticker || null, sic, sector: sectorOf(cik, sic), financial, eps, first, q };
 }
 
 // The SEC phased tagging in from 2009 to the summer of 2011, largest companies first. Until then a quarter
@@ -444,7 +455,7 @@ export function joinFilers(companies) {
     for (const [q, r] of old.q) {
       const own = heir.q.get(q);
       // The old filer's quarter was filed at the time; the heir's copy of it came later.
-      if (!own || ((own.revenue == null || own.netIncome == null) && r.revenue != null && r.netIncome != null) || (r.live && !own.live && own.netIncome === r.netIncome)) heir.q.set(q, r);
+      if (!own || ((own.revenue == null || own.netIncome == null) && r.revenue != null && r.netIncome != null) || (r.live && !own.live && r.netIncome != null)) heir.q.set(q, r);
     }
     for (const y of old.eps) heir.eps.add(y);
     if (old.first < heir.first) heir.first = old.first;
