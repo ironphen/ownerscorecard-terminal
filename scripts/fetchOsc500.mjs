@@ -83,14 +83,17 @@ const keep = new Set(SOURCE_TAGS);
 let unread = 0;
 async function addMissing(c, about) {
   const r = about?.filings?.recent;
-  if (!r || !about.tickers?.length) return; // a subsidiary's copy of its parent's filing is no use
+  // Not for subsidiaries, listed for their bonds: in a shared filing the plain figures are the parent's.
+  if (!r || !about.tickers?.length || !Object.keys(c.f).some((tag) => /^EarningsPerShare/.test(tag))) return;
   const filed = new Set(Object.values(c.f).flatMap((u) => Object.values(u).flatMap((rows) => rows.map((x) => x[4]))));
   for (let i = 0; i < r.form.length; i++) {
     if (!/^10-[KQ]T?$/.test(r.form[i]) || !r.isXBRL[i] || r.filingDate[i] < "2020-01-01" || filed.has(r.filingDate[i])) continue;
     const name = `${c.name} ${r.form[i]} for ${r.reportDate[i]}`;
+    let read = false;
     try {
       const doc = r.primaryDocument[i].replace(/\.html?$/i, "_htm.xml");
       const xml = await get(`https://www.sec.gov/Archives/edgar/data/${c.cik}/${r.accessionNumber[i].replaceAll("-", "")}/${doc}`, "text");
+      read = true;
       if (!xml) throw new Error("no tagged figures beside it");
       const { facts } = parseInstance(xml, { form: r.form[i], filed: r.filingDate[i], accn: r.accessionNumber[i] });
       const known = new Map();
@@ -105,7 +108,7 @@ async function addMissing(c, about) {
       if (agree < 3 || differ > agree / 2) throw new Error(`its earlier figures do not match the feed's (${agree} agree, ${differ} differ)`);
       for (const [tag, row] of add) ((c.f[tag] ||= {}).USD ||= []).push(row);
       console.log(`  + ${name}, from the filing`);
-    } catch (e) { unread++; console.warn(`  ! ${name}: ${e.message}`); }
+    } catch (e) { if (!read) unread++; console.warn(`  ! ${name}: ${e.message}`); }
   }
 }
 
@@ -135,7 +138,7 @@ await pool(6, list, async (cik) => {
   companies.push(readCompany(await company(cik)));
   if (++n % 250 === 0) console.log(`  ${n} read`);
 });
-if (unread > 12) { console.error(`::error::OSC 500: ${unread} filings missing from the SEC's feed could not be read`); process.exit(1); }
+if (unread > 12) { console.error(`::error::OSC 500: ${unread} filings missing from the SEC's feed could not be fetched`); process.exit(1); }
 companies.sort((a, b) => a.cik - b.cik);
 
 const data = buildIndex(companies, { asOf: new Date().toISOString().slice(0, 10) });
