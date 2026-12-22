@@ -2,7 +2,6 @@
 # log. Writes NOTHING and commits NOTHING. Run a probe before building the corresponding extractor, so
 # the build is decided by ground truth, not a guess. Kick it from the Actions tab.
 #   probe=dividends → where the ADR pipeline's missing dividends actually live (tag vs dimensioned-only)
-#   probe=filing-notes → a sample of 10-Ks read as documents (paragraphs, headings, tagged facts), packed into the log
 #   probe=segments  → how much ADR segment data is extractable, and the IFRS axis names to target
 # Set an Actions variable SEC_USER_AGENT with a contact string (SEC requests one).
 name: Probes (diagnostics)
@@ -16,7 +15,6 @@ on:
         options:
           - dividends
           - segments
-          - filing-notes
         default: dividends
       tickers:
         description: "Override the probe's sample (comma-separated tickers; blank = curated default)"
@@ -54,9 +52,3 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
           ONLY_ADR: ${{ github.event.inputs.tickers }}
-      - name: Probe filing notes (live)
-        if: ${{ github.event.inputs.probe == 'filing-notes' }}
-        run: node scripts/probeFilingNotes.mjs
-        env:
-          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
-          TICKERS: ${{ github.event.inputs.tickers }}

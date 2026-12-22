@@ -23,7 +23,9 @@ import { pathToFileURL } from "node:url";
 // three attempts running, inside THIS module's fetchText on a 3.4MB filing document. npm undici
 // ≥8.6.0 drains the paused parser instead of asserting. See fetchWire.mjs for the full story.
 import { fetch } from "undici";
+import zlib from "node:zlib";
 import { extractDebtMaturity } from "./debtMaturity.mjs";
+import { blocksOf, factsOf } from "./filingBlocks.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 // Build 4 of the qualitative survey (2026-07-31): the reserve-development lane welds the one
 // MD&A / unpaid-losses-note sentence to the filed number via the shared weld law, and the
@@ -1091,11 +1093,23 @@ function bizLeadText(business, form) {
   return m > 200 ? business.slice(m) : business;
 }
 
+const dumped = new Set();
+const DUMP_FACTS = /Concentration|LossContingenc|Litigation|RemainingPerformance|SubsequentEvent|EstimateOfPossibleLoss|PurchaseObligation/i;
+function dumpBlocks(cik, url, html) {
+  const blocks = blocksOf(html).map((b) => (b.k === "t" ? { k: "t", x: "", rows: b.rows.slice(0, 60) } : b));
+  const facts = factsOf(html).filter((f) => DUMP_FACTS.test(f.tag) || Object.entries(f.dims).some(([a, m]) => /SubsequentEvent|MajorCustomers|LitigationCase/i.test(a + m)));
+  const parts = zlib.gzipSync(JSON.stringify({ cik, url, size: html.length, blocks, facts }), { level: 9 }).toString("base64").match(/.{1,20000}/g);
+  parts.forEach((p, i) => console.log(`@@${Number(cik)}|${i}|${parts.length}|${p}`));
+}
+
 async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, depTarget = null, swTarget = false, ogTarget = false, reitTarget = false, utilTarget = false, mcTarget = null, floatTarget = false) {
   const accnNoDash = f.accn.replace(/-/g, "");
   const base = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accnNoDash}`;
   let url = `${base}/${f.doc}`;
   const html = await fetchText(url);
+  // A trial run (debug input "blocks") prints the filing as the document reader sees it, packed, so
+  // a reader can be designed and measured on real filings away from CI.
+  if (process.env.BIZ_DEBUG === "blocks" && !dumped.has(cik)) { dumped.add(cik); dumpBlocks(cik, url, html); }
   let text = htmlToText(html);
   let { business, mdna, risk } = extractSections(text, f.form);
   // Fragment-primary rescue (Wells Fargo class): the submissions feed's primaryDocument
