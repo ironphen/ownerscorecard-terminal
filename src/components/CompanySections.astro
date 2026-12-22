@@ -1,0 +1,97 @@
+---
+// The eight sections of a company page, one order for every pool. Each question is answered once, in
+// one section: the business, what changed, the record, the returns, the strength of the balance sheet,
+// where the cash went, who runs it, and the price. A block renders nothing where the filings give it
+// nothing, and a section whose blocks are all empty does not show (Act.astro).
+//
+// `full` is the US and ADR page. The Japanese and European records carry no quarterly sheet, filing
+// language or proxy, so those pages leave out the blocks that read them.
+import Act from "./Act.astro";
+import BusinessRead from "./BusinessRead.astro";
+import Segments from "./Segments.astro";
+import LatestQuarter from "./LatestQuarter.astro";
+import YearRead from "./YearRead.astro";
+import Integrity from "./Integrity.astro";
+import TenYear from "./TenYear.astro";
+import OwnerEarningsBridge from "./OwnerEarningsBridge.astro";
+import Scorecard from "./Scorecard.astro";
+import OwnersRead from "./OwnersRead.astro";
+import Peers from "./Peers.astro";
+import CurrentPosition from "./CurrentPosition.astro";
+import FixedClaims from "./FixedClaims.astro";
+import UtilityRateCases from "./UtilityRateCases.astro";
+import UtilityRegulatory from "./UtilityRegulatory.astro";
+import Capital from "./Capital.astro";
+import Acquisitions from "./Acquisitions.astro";
+import Comp from "./Comp.astro";
+import Valuation from "./Valuation.astro";
+import CompareLink from "./CompareLink.astro";
+import language from "../data/language.json";
+import { classify } from "../lib/archetype.mjs";
+import { scorecardRead } from "../lib/scorecardRead.mjs";
+import { capitalHistory } from "../lib/capital.mjs";
+import { fixedClaims } from "../lib/fixedClaims.mjs";
+import { SECTION_TITLE as T } from "../lib/companySections.mjs";
+
+const { company, record = company, peerResult, pay = null, full = false } = Astro.props;
+const isFin = ["financial", "reit"].includes(classify(company).sector.key);
+const read = scorecardRead(company, peerResult.peers);
+const claims = full ? fixedClaims(company, language?.companies?.[company.ticker]?.debtMaturity || null) : null;
+// The capital-spending checks join the capital section's list where it has one.
+const spend = read.capital.sections.flatMap((s) => s.checks);
+const spendShown = !(full && isFin) && !!capitalHistory(company);
+const has = (r) => !!(r.sections?.length || r.facts?.length || r.graham);
+---
+
+<Act id="act-what" title={T["act-what"]}>
+  <slot name="business" />
+  {full ? <div id="sec-business" class="sec" data-label="Situation and customers"><BusinessRead company={company} /></div> : null}
+  <div id="sec-mix" class="sec"><Segments company={company} /></div>
+</Act>
+
+{full ? (
+  <Act id="act-moved" title={T["act-moved"]}>
+    <div id="sec-recent" class="sec"><LatestQuarter company={company} /></div>
+    <div id="sec-year" class="sec"><YearRead company={company} /></div>
+  </Act>
+) : null}
+
+<Act id="act-record" title={T["act-record"]}>
+  <div id="sec-integrity" class="sec"><Integrity company={company} read={read.integrity} /></div>
+  <div id="sec-record" class="sec"><TenYear company={record} /></div>
+  {!(full && isFin) ? <div id="sec-bridge" class="sec"><OwnerEarningsBridge company={company} /></div> : null}
+</Act>
+
+<Act id="act-returns" title={T["act-returns"]}>
+  {has(read.returns) ? <div id="sec-scorecard" class="sec" data-label="Quality of the business"><Scorecard company={company} read={read.returns} /></div> : null}
+  {full && !read.reservesAttributed ? <div id="sec-reserves" class="sec"><OwnersRead company={company} part="returns" /></div> : null}
+  {/* A rate-regulated utility's price is set case by case by a commission: requested against granted,
+      in the filing's words. Renders nothing for any other company. */}
+  {full ? <div id="sec-ratecases" class="sec"><UtilityRateCases company={company} /></div> : null}
+  <div id="sec-peers" class="sec"><Peers company={company} peers={peerResult.peers} basis={peerResult.basis} subsector={peerResult.subsector} shelfNoun={peerResult.shelfNoun} sector={peerResult.sector} /></div>
+</Act>
+
+<Act id="act-strength" title={T["act-strength"]}>
+  {has(read.strength) ? <div id="sec-sound" class="sec" data-label="Solvency tests"><Scorecard company={company} read={read.strength} /></div> : null}
+  {full ? <div id="sec-current" class="sec"><CurrentPosition company={company} claims={claims} /></div> : null}
+  {claims ? <div id="sec-debt" class="sec"><FixedClaims company={company} claims={claims} /></div> : null}
+  {full ? <div id="sec-deposits" class="sec"><OwnersRead company={company} part="strength" /></div> : null}
+  {/* The utilities' disallowances and securitizations, quote-only, beside the debt they sit outside of. */}
+  {full ? <div id="sec-reg" class="sec"><UtilityRegulatory company={company} /></div> : null}
+</Act>
+
+<Act id="act-capital" title={T["act-capital"]}>
+  {!(full && isFin) ? <div id="sec-capital" class="sec"><Capital company={company} checks={spend} /></div> : null}
+  {has(read.capital) && !spendShown ? <div id="sec-spend" class="sec" data-label="Capital spending"><Scorecard company={company} read={read.capital} /></div> : null}
+  {full ? <div id="sec-acq" class="sec"><Acquisitions company={company} /></div> : null}
+</Act>
+
+<Act id="act-management" title={T["act-management"]}>
+  {full ? <div id="sec-pay" class="sec"><Comp company={company} pay={pay} /></div> : null}
+  {has(read.management) ? <div id="sec-candor" class="sec" data-label="How management talks"><Scorecard company={company} read={read.management} /></div> : null}
+  {full ? <div id="sec-changes" class="sec"><OwnersRead company={company} part="management" /></div> : null}
+</Act>
+
+<Act id="act-price" title={T["act-price"]}>
+  <div id="sec-price" class="sec"><Valuation company={company} peers={peerResult.peers} /><CompareLink company={company} /></div>
+</Act>

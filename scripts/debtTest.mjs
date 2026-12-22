@@ -417,8 +417,8 @@ console.log("the debt wall's date");
   ok(debtWallUnitSlip(slip, plxs) === true && debtWallShown(slip, plxs) === false, "Plexus: a schedule a thousandfold off its record's debt is a unit slip, and is withheld");
   ok(debtWallUnitSlip({ ...slip, total: 209 * M }, plxs) === false && debtWallShown({ ...slip, total: 209 * M }, plxs) === true && debtWallUnitSlip({ total: 4 * M }, { lines: { totalDebt: 967 * M } }) === false, "the same schedule in its unit stands, and so does a partial table 1/228 of its line (American Healthcare REIT)");
   ok(debtWallUnitSlip({ ...slip, total: 0.209 * M }, plxs) === true && debtWallUnitSlip(slip, { lines: {} }) === false, "a thousandfold below is a slip too (constructed); with no debt line nothing is said");
-  const page = readFileSync(new URL("../src/components/DebtMaturity.astro", import.meta.url), "utf8");
-  ok(page.includes("const dm = debtWallShown(wall, company) ? wall : null;"), "the page withholds a schedule that is not current");
+  const page = readFileSync(new URL("../src/lib/fixedClaims.mjs", import.meta.url), "utf8");
+  ok(page.includes("const debt = debtWallShown(wall, company) ? wall : null;"), "the page withholds a schedule that is not current");
   const audit = readFileSync(new URL("./auditBelievability.mjs", import.meta.url), "utf8");
   ok(audit.includes("debtWallShown(dm, c)"), "and the audit tests only the schedule the page renders");
 }

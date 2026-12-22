@@ -12,7 +12,7 @@
 // split. Skipped for financials, whose capex/operating-cash framing differs.
 import { financialKind } from "../lib/archetype.mjs";
 
-// `embedded`: drawn inside "How the cash was used", whose list of totals names the colors.
+// `embedded`: drawn inside "How the cash was used", whose list of totals names the other colors.
 const { company, embedded = false } = Astro.props;
 const hist = company.history || [];
 const abs = (v) => (v == null ? 0 : Math.abs(v));
@@ -76,11 +76,15 @@ const bars = rows.map((r, i) => {
     <div class="head">
       <h3 class="secTitle">{embedded ? "Year by year" : "How the cash was used"}</h3>
       <span class="legend">
-        <span class="lg"><i class="sw reinvest"></i>Reinvest</span>
-        <span class="lg"><i class="sw buyback"></i>Buybacks</span>
-        <span class="lg"><i class="sw div"></i>Dividends</span>
+        {embedded ? null : (
+          <>
+            <span class="lg"><i class="sw reinvest"></i>Reinvest</span>
+            <span class="lg"><i class="sw buyback"></i>Buybacks</span>
+            <span class="lg"><i class="sw div"></i>Dividends</span>
+            <span class="lg"><i class="sw retain"></i>Retained</span>
+          </>
+        )}
         <span class="lg"><i class="sw acq"></i>Acquisitions</span>
-        <span class="lg"><i class="sw retain"></i>Retained</span>
         {anyFinanced ? <span class="lg"><i class="sw fin"></i>Beyond op. cash</span> : null}
       </span>
     </div>

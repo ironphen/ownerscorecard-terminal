@@ -1,20 +1,13 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import jp from "../../data/fundamentals.jp.json";
-import TenYear from "../../components/TenYear.astro";
+import CompanySections from "../../components/CompanySections.astro";
+import { SECTION_LINKS } from "../../lib/companySections.mjs";
 import SectionBar from "../../components/SectionBar.astro";
-import OwnerEarningsBridge from "../../components/OwnerEarningsBridge.astro";
-import Scorecard from "../../components/Scorecard.astro";
-import Capital from "../../components/Capital.astro";
-import Valuation from "../../components/Valuation.astro";
 import PriceBar from "../../components/PriceBar.astro";
 import TearSheet from "../../components/TearSheet.astro";
 import { compareKeyOf } from "../../lib/compareKey.mjs";
 import { currencySymbol as pbSymbol } from "../../lib/fundamentals.mjs";
-import CompareLink from "../../components/CompareLink.astro";
-import ActHeader from "../../components/ActHeader.astro";
-import Segments from "../../components/Segments.astro";
-import Peers from "../../components/Peers.astro";
 import { selectPeers } from "../../lib/peers.mjs";
 import euFundamentals from "../../data/fundamentals.eu.json";
 import notes from "../../data/notes.json";
@@ -197,54 +190,27 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
         id="top"
         label={ticker}
         sub={name || ""}
-        links={[
-          { href: "#sec-business", label: "The business" },
-          { href: "#sec-mix", label: "Mix" },
-          { href: "#act-record", label: "The record" },
-          { href: "#act-quality", label: "Quality" },
-          { href: "#act-price", label: "Price" },
-        ]}
+        links={SECTION_LINKS}
       />
 
-      {note ? (
-        <section id="sec-business" class="brief sec">
-          <h3 class="secTitle">The business in brief</h3>
-          <dl class="reads">
-            {note.whatItIs ? (
-              <div class="r"><dt>What it is</dt><dd>{note.whatItIs}</dd></div>
-            ) : null}
-            {note.needle ? (
-              <div class="r"><dt>What moves the needle</dt><dd>{note.needle}</dd></div>
-            ) : null}
-          </dl>
-          <p class="briefFoot">
-            Written and reviewed by hand.
-          </p>
-        </section>
-      ) : null}
-
-      <div id="sec-mix" class="sec"><Segments company={fund} /></div>
-
-      <section id="act-record" class="actGroup">
-        <ActHeader n="I" title="The record" lede="What the business has done across the cycle, read straight from the EDINET filing: the multi-year record, and the walk from reported profit to the cash an owner could take out." />
-        <div id="sec-record" class="sec"><TenYear company={fund} /></div>
-        <div id="sec-bridge" class="sec"><OwnerEarningsBridge company={fund} /></div>
-      </section>
-
-      <section id="act-quality" class="actGroup">
-        <ActHeader n="II" title="Quality &amp; stewardship" lede="Returns, the balance sheet, and stewardship. The same checks the US pages run, in yen." />
-        <div id="sec-peers" class="sec"><Peers company={fund} peers={peerResult.peers} basis={peerResult.basis} subsector={peerResult.subsector} shelfNoun={peerResult.shelfNoun} sector={peerResult.sector} /></div>
-        <div id="sec-scorecard" class="sec"><Scorecard company={fund} /></div>
-        <div id="sec-capital" class="sec"><Capital company={fund} /></div>
-      {/* CUT 2026-07-25 (UX audit): Inversion rendered on 2,139 pages and on 98.7 percent of them
-          its entire output was that nothing had been found. Removed with the US pages so a reader
-          who moves between pools meets the same page. */}
-      </section>
-
-      <section id="act-price" class="actGroup">
-        <ActHeader n="III" title="The price" lede="What a price would have to assume, set against the record above." />
-        <div id="sec-price" class="sec"><Valuation company={fund} peers={peerResult.peers} /><CompareLink company={fund} /></div>
-      </section>
+      <CompanySections company={fund} peerResult={peerResult}>
+        {note ? (
+          <div id="sec-business" class="sec" slot="business"><section class="brief">
+            <h3 class="secTitle">The business in brief</h3>
+            <dl class="reads">
+              {note.whatItIs ? (
+                <div class="r"><dt>What it is</dt><dd>{note.whatItIs}</dd></div>
+              ) : null}
+              {note.needle ? (
+                <div class="r"><dt>What moves the needle</dt><dd>{note.needle}</dd></div>
+              ) : null}
+            </dl>
+            <p class="briefFoot">
+              Written and reviewed by hand.
+            </p>
+          </section></div>
+        ) : null}
+      </CompanySections>
 
       <p class="foot">
         Figures from EDINET, the Financial Services Agency&rsquo;s disclosure system.
@@ -306,7 +272,6 @@ const peerResult = fund ? selectPeers(fund, PEER_UNIVERSE) : { peers: [], basis:
     @media (max-width: 560px) { .brief .r { grid-template-columns: 1fr; gap: 4px; } }
 
     .sec { scroll-margin-top: 52px; }
-    .actGroup { scroll-margin-top: 46px; }
     .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); margin: 20px 0 0; line-height: 1.5; max-width: 76ch; border-top: 1px solid var(--rule); padding-top: 12px; }
   </style>
 </BaseLayout>

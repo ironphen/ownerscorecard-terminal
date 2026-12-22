@@ -1,0 +1,124 @@
+---
+// Debt and leases, by the year they fall due. The schedules are read and reconciled upstream
+// (scripts/debtMaturity.mjs, lib/leases.mjs) and set on one axis by lib/fixedClaims.mjs; one that
+// does not tie out is withheld there. Whether the wall is a danger is the reader's to judge.
+import { fmtMoney, ownerEarningsAbs, ownerEarningsBasis, debtShortOfMaturities, debtCaveat } from "../lib/fundamentals.mjs";
+
+const { company, claims } = Astro.props;
+const $ = (v) => fmtMoney(v, company?.currency || "USD");
+const L = company?.lines || {};
+const { debt = null, leases = null, ladders = [] } = claims || {};
+const fmtDate = (s) => { try { return new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }); } catch { return s; } };
+const KIND = { debt: "Debt principal", op: "Operating leases", fin: "Finance leases" };
+const yy = (y, i) => (y != null ? `'${String(y).slice(2)}` : `yr ${i + 1}`);
+
+// The cash is the freshest balance sheet the record holds, the one the current position reads, so
+// the page quotes one cash figure; each figure carries its own date.
+const qb = company?.quarterly?.balance || null;
+const hasQ = qb != null && (qb.cash != null || qb.shortTermInvestments != null);
+const hasCash = hasQ || L.cashAndEquivalents != null || L.shortTermInvestments != null;
+const cash = hasQ ? (qb.cash ?? 0) + (qb.shortTermInvestments ?? 0) : (L.cashAndEquivalents ?? 0) + (L.shortTermInvestments ?? 0);
+const cashAsOf = hasQ ? company?.quarterly?.asOf || null : debt?.asOf || null;
+const oe = ownerEarningsAbs(L, company);
+const oePos = oe != null && oe > 0 ? oe : 0;
+const cover = (hasCash ? cash : 0) + oePos;
+// Against debt alone: owner earnings are struck after the year's operating lease payments.
+const mult = debt?.dueNextYear > 0 && cover > 0 ? cover / debt.dueNextYear : null;
+
+const bsDebt = L.totalDebt ?? null;
+const lineShort = debtShortOfMaturities(L);
+const caveat = debtCaveat(company);
+const title = debt && leases ? "Debt and leases, by year due" : debt ? "Debt, by year due" : "Leases, by year due";
+
+const reads = [
+  debt && {
+    label: debt.fiveYearOnly ? "Debt due over five years" : "Debt principal scheduled",
+    value: $(debt.total),
+    note: bsDebt == null ? "" : lineShort ? `the balance sheet's debt line reads ${$(bsDebt)}, short of this schedule`
+      : debt.fiveYearOnly ? `the balance sheet carries ${$(bsDebt)} in all` : `the balance sheet carries ${$(bsDebt)}`,
+  },
+  leases && {
+    label: "Lease payments scheduled", value: $(leases.totalPayments),
+    note: `${$(leases.liability)} on the balance sheet, after imputed interest`,
+  },
+  leases && {
+    label: "Debt plus lease liabilities",
+    value: caveat ? "—" : $((bsDebt || 0) + leases.liability),
+    note: caveat ? caveat.unrecorded ? `${caveat.fact}, so nothing is totalled` : "the interest bill implies more debt than the filings tag at the consolidated level, so nothing is totalled"
+      : bsDebt == null ? "no debt on record; all of it leases" : `${Math.round((leases.liability / ((bsDebt || 0) + leases.liability)) * 100)}% of it leases`,
+  },
+  mult != null && {
+    label: "Cover for the debt due next year",
+    value: `${mult >= 10 ? mult.toFixed(0) : mult.toFixed(mult >= 1 ? 1 : 2)}×`,
+    note: `${[hasCash && `${$(cash)} cash${cashAsOf ? ` (${fmtDate(cashAsOf)})` : ""}`, oePos > 0 && `${$(oe)} owner earnings${ownerEarningsBasis(company).after ? "" : " before stock comp"} (FY${company.fy})`].filter(Boolean).join(" + ")} ÷ ${$(debt.dueNextYear)}`,
+  },
+].filter(Boolean);
+
+const src = debt?.sourceUrl || company?.sourceUrl || null;
+const asOf = debt?.asOf || leases?.asOf || null;
+---
+
+{claims ? (
+  <section class="fc">
+    <div class="head">
+      <h3 class="secTitle">{title}</h3>
+      <span class="meta">{asOf ? `at ${fmtDate(asOf)}` : ""}{src ? <> · <a href={src} target="_blank" rel="noopener">the filing →</a></> : null}</span>
+    </div>
+    {ladders.map((lad) => {
+      const max = Math.max(...lad.years.map((y) => y.total), 1);
+      const w = (v, of) => `width:${(v / of) * 100}%`;
+      return (
+        <div class="lad">
+          {lad.kinds.length > 1 || ladders.length > 1 ? (
+            <div class="legend">{lad.kinds.map((k) => <span><i class={`sw ${k}`} />{KIND[k]}</span>)}</div>
+          ) : null}
+          {lad.years.map((y, i) => (
+            <div class="bar" title={lad.kinds.map((k) => `${KIND[k]} ${$(y[k])}`).join(" · ")}>
+              <span class="yr">{yy(y.year, i)}</span>
+              <span class="track">{lad.kinds.map((k) => y[k] > 0 ? <span class={`seg ${k}`} style={w(y[k], max)} /> : null)}</span>
+              <span class="amt">{$(y.total)}</span>
+            </div>
+          ))}
+          {lad.later ? (
+            <div class="bar later" title={lad.kinds.map((k) => `${KIND[k]} ${$(lad.later[k])}`).join(" · ")}>
+              <span class="yr">later</span>
+              <span class="track">{lad.kinds.map((k) => lad.later[k] > 0 ? <span class={`seg ${k}`} style={w(lad.later[k], lad.later.total)} /> : null)}</span>
+              <span class="amt">{$(lad.later.total)}</span>
+            </div>
+          ) : null}
+        </div>
+      );
+    })}
+    {ladders.some((l) => l.later) ? <p class="scale">Years share one scale. “Later” is drawn full width whatever its size.</p> : null}
+    <div class="reads">
+      {reads.map((r) => (
+        <div class="rd"><span class="rlab">{r.label}</span><span class="rval">{r.value}</span>{r.note ? <span class="rnote">{r.note}</span> : null}</div>
+      ))}
+    </div>
+  </section>
+) : null}
+
+<style>
+  .fc { margin: 26px 0 0; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  .meta a { color: var(--accent); }
+  .lad { margin: 12px 0 0; display: grid; gap: 5px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .bar { display: grid; grid-template-columns: 38px 1fr 64px; align-items: center; gap: 10px; }
+  .yr { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .track { display: flex; gap: 1px; height: 13px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+  .seg { display: block; height: 100%; }
+  .debt { background: var(--ink); }
+  .op { background: var(--accent); }
+  .fin { background: var(--viz-6); }
+  .later .track { opacity: 0.55; }
+  .amt { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .scale { font-size: 11.5px; color: var(--muted); margin: 7px 0 0; }
+  .reads { margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .rd { border-left: 2px solid var(--rule-strong); padding: 1px 0 1px 11px; }
+  .rlab { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .rval { display: block; font-size: 18px; font-variant-numeric: tabular-nums; margin: 2px 0; }
+  .rnote { display: block; font-size: 11.5px; color: var(--ink-dim); line-height: 1.4; }
+</style>

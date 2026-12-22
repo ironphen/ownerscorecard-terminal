@@ -109,7 +109,7 @@ const { id = "top", label, sub = "", links = [] } = Astro.props;
     // Drop nav links whose section rendered nothing (e.g. a company with no proxy or filing data).
     nav.querySelectorAll("a").forEach((a) => {
       const el = document.getElementById(a.getAttribute("href").slice(1));
-      if (!el || el.children.length === 0) a.remove();
+      if (!el || el.offsetHeight === 0) a.remove();
     });
     const links = Array.from(nav.querySelectorAll("a"));
     const byId = {}; links.forEach((a) => (byId[a.getAttribute("href").slice(1)] = a));
