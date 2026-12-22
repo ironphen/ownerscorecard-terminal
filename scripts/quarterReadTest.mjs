@@ -44,4 +44,12 @@ check("rows run revenue first and never print a sentence twice", rows.map((x) =>
 const reads = JSON.parse(readFileSync("src/data/quarterReads.json", "utf8")).companies || {};
 const bad = Object.entries(reads).filter(([, v]) => !/^20\d\d-\d\d-\d\d$/.test(v.end) || !/^https:\/\/www\.sec\.gov\//.test(v.url) || [...(v.why || []), ...(v.parts || [])].some((x) => !x.quote || x.quote.length > 1500));
 check(`every read on file is whole (${Object.keys(reads).length})`, !bad.length, bad.slice(0, 5).map((x) => x[0]));
+{
+  const { lastQuarter } = await import("./quarterRead.mjs");
+  const { notItsOwn } = await import("./filingRead.mjs");
+  check("a quarter set against the June one is not the year's", lastQuarter("Systems revenue increased by $1.48 billion, or 35%, in the September 2026 quarter compared to the June 2026 quarter.", "2026-09-27") && !lastQuarter("Sales increased in the three months ended September 27, 2026 compared to September 28, 2025.", "2026-09-27") && !lastQuarter("Net revenues increased versus the prior fiscal quarter and the prior year periods.", "2026-10-03"));
+  check("a sentence that states other dollars is about another figure", notItsOwn({ name: "Net earned premiums", change: 200.7e6, quote: "Net earned premiums increased $157.6 million, or 8%, primarily driven by Connected Living growth." }) && !notItsOwn({ name: "Net earned premiums", change: 157.6e6, quote: "Net earned premiums increased $157.6 million, or 8%, primarily driven by Connected Living growth." }));
+  check("a segment's results are not its revenue", notItsOwn({ name: "Results from our Refining segment", change: 6.5e9, quote: "The increase was primarily due to higher realized margins." }));
+}
+
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

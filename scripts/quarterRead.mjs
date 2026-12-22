@@ -115,6 +115,13 @@ export function quarterChanges(company, end) {
   return Object.keys(out).length ? out : null;
 }
 
+// Lam Research sets the September quarter against the June one as well: that is not the year before.
+const MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december)";
+export function lastQuarter(s, end) {
+  const m = s.match(new RegExp(`\\b(?:compared (?:to|with)|versus|from|over) (?:the )?(?:quarter ended )?${MONTH}(?: \\d{1,2},)? (20\\d\\d)(?: quarter)?\\b`, "i"));
+  return (!!m && m[1] === end.slice(0, 4)) || /\b(?:compared (?:to|with)|versus|from|over) the (?:prior|previous|preceding|immediately preceding) (?:fiscal )?quarter\b(?!.{0,40}\byear)/i.test(s);
+}
+
 // { end, why: [...], parts: [...] } or null when the filing gives no cause that can be checked.
 export function readQuarter(html, company, end) {
   const changes = quarterChanges(company, end);
@@ -128,7 +135,7 @@ export function readQuarter(html, company, end) {
     const points = r.points?.map((x) => p.raw.get(x) || (asYear(x) === x ? x : null)).filter(Boolean);
     return { ...r, quote, ...(points ? { points } : {}) };
   };
-  const why = whyMoved(p.blocks, changes, year, end, company.name).filter((r) => r.check === "figure" || QUARTER.test(p.raw.get(r.quote) || "")).map(back).filter(Boolean);
-  const parts = why.some((r) => r.key === "revenue") || !changes.revenue ? [] : partsMoved(p.blocks, changes.revenue, year, end).map(back).filter(Boolean);
+  const why = whyMoved(p.blocks, changes, year, end, company.name).filter((r) => !lastQuarter(p.raw.get(r.quote) || "", end)).filter((r) => r.check === "figure" || QUARTER.test(p.raw.get(r.quote) || "")).map(back).filter(Boolean);
+  const parts = why.some((r) => r.key === "revenue") || !changes.revenue ? [] : partsMoved(p.blocks, changes.revenue, year, end).map(back).filter((r) => r && !lastQuarter(r.quote, end));
   return why.length || parts.length ? { end, ...(why.length ? { why } : {}), ...(parts.length ? { parts } : {}) } : null;
 }

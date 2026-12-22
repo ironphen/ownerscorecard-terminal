@@ -187,7 +187,7 @@ const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|
 const NEUTRAL_HEAD = /^(?:(?:consolidated |our |selected |discussion of |review of |summary of |analysis of |comparison of |condensed )*(?:results? of (?:our )?(?:consolidated )?operations|operating results|results|financial (?:results|performance|review|highlights|overview|summary)|overview|executive (?:overview|summary)|general|highlights|liquidity(?: and capital resources)?|cash flows?(?: (?:analysis|summary|discussion))?|sources and uses of (?:cash|funds)|operating expenses|costs and expenses|expenses|operating costs and expenses|statements? of (?:operations|income|cash flows)|net sales and gross profit|performance summary|consolidated)\b.*|.*\b(?:compared (?:to|with)|versus|vs\.?|years? ended|fiscal years?)\b.*|(?:fiscal )?20\d\d.*|item\s*7.*|management'?s? discussion.*)$/i;
 const WHOLE = /[.!?:]["')]*$/;
 // A cause that names nothing, or sends the reader elsewhere.
-const EMPTY_CAUSE = /\bthe same (?:factors|reasons)\b|\bthe following (?:reasons|factors|items)\.$|\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted|explained) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bpreviously (?:described|discussed|mentioned|noted)\b|\breflects? (?:an? )?(?:increase|decrease|growth) of [\d.]+(?:%| percent) on an underlying basis\b|\bas discussed in ["“]/i;
+const EMPTY_CAUSE = /\bcontinued execution of our \w+ (?:strategy|plan)\.$|\bthe same (?:factors|reasons)\b|\bthe following (?:reasons|factors|items)\.$|\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted|explained) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bpreviously (?:described|discussed|mentioned|noted)\b|\breflects? (?:an? )?(?:increase|decrease|growth) of [\d.]+(?:%| percent) on an underlying basis\b|\bas discussed in ["“]/i;
 // A cause that is no cause of this line: net income up on "an increase in net income", or revenue up on
 // the payroll, which is an expense paragraph standing where the revenue one should.
 export function hollowCause(s, key) {
@@ -512,6 +512,15 @@ function tableParts(blocks, md, chg, fy, yearEnd, least, earnings = false) {
   });
   return [...out.values()].map(({ score, ...r }) => r);
 }
+// A sentence about another figure than the row it was set beside: it states other dollars before it comes to
+// the cause (Assurant's $157.6 million beside a row that moved $200.7 million), or the row is a profit.
+export function notItsOwn(r) {
+  if (/^(?:results|earnings|income|profit|loss)\b/i.test(r.name)) return true;
+  const cut = r.quote.search(CAUSE), m = (cut > 0 ? r.quote.slice(0, cut) : "").match(/\b(?:increas|decreas|declin|grew|rose|fell)\w*(?: by| of)? (?:approximately )?\$([\d,]+(?:\.\d+)?) (million|billion)/i);
+  const v = m ? Number(m[1].replace(/,/g, "")) * (/b/i.test(m[2]) ? 1e9 : 1e6) : null;
+  return v != null && Math.abs(v - Math.abs(r.change)) > 0.06 * Math.abs(r.change) + (/\./.test(m[1]) ? 6e4 : 6e5);
+}
+
 export function partsMoved(blocks, chg, fy, yearEnd) {
   const md = mdnaBlocks(blocks);
   if (!md || !chg || !Number.isFinite(chg.delta)) return [];
@@ -554,7 +563,7 @@ export function partsMoved(blocks, chg, fy, yearEnd) {
   for (const r of [...seen.values()].sort((a, b) => Math.abs(b.change) - Math.abs(a.change))) {
     const w = r.name.toLowerCase().split(/\W+/);
     const twin = out.some((o) => Math.abs(o.change - r.change) <= 0.01 * Math.abs(o.change) || Math.abs(o.change - r.change) <= 0.15 * Math.abs(o.change) && (w.every((x) => o.name.toLowerCase().includes(x)) || o.name.toLowerCase().split(/\W+/).every((x) => w.includes(x))));
-    if (out.length < 3 && !twin) out.push(r);
+    if (out.length < 3 && !twin && !notItsOwn(r) && !out.some((o) => o.quote === r.quote)) out.push(r);
   }
   // Together they must point the way the total went.
   return flat || out.some((r) => r.change > 0 === chg.delta > 0) ? out : [];
