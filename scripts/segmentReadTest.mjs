@@ -91,5 +91,16 @@ const xml = `<us-gaap:Revenues contextRef="c1" decimals="-6" id="f1" unitRef="us
 const f = annualFacts(xml, contexts);
 check("only full fiscal years with a unit are taken, whatever the attribute order", f.length === 2 && f[0].year === "current" && f[1].v === 90, f);
 
+// ---- one axis, more than one cut of the business ----
+const GEO = "StatementGeographicalAxis";
+const geo = (list, total = 100) => read(list.map(([m, v]) => fact(REV, v, m, [], "current", GEO)), { total })?.byGeography?.items.map((i) => i.revenue).join();
+check("home and abroad beside the four regions: the regions are kept", geo([["x:NA", 62], ["x:EMEA", 21], ["x:Asia", 13], ["x:LatAm", 4], ["country:US", 58], ["us-gaap:NonUsMember", 42]]) === "62,21,13,4");
+check("countries given as part of their regions are dropped", geo([["x:Americas", 54], ["x:Asia", 29], ["x:EMEA", 17], ["country:US", 44], ["x:China", 12]]) === "54,29,17");
+check("two countries that sell the same amount both stay", geo([["country:US", 40], ["us-gaap:NonUsMember", 60], ["country:DE", 20], ["country:CH", 8], ["country:IN", 8], ["x:Rest", 24]]) === "40,24,20,8,8");
+r = read([fact(REV, 72, "x:A"), fact(REV, 47, "x:B"), fact(REV, 52, "x:C"), fact(REV, 71, "x:D"), fact(REV, 20, "x:E")], { total: 243 });
+check("segments are never thinned out by a coincidence of sums", r === null || r.bySegment.items.length === 5, r);
+r = read([...two, fact("IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments", 12, "x:A", [OPERATING]), fact("IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments", 5, "x:B", [OPERATING])]);
+check("profit before equity-method income is a profit", String(profits(r)) === "12,5", r);
+
 console.log(`${fail ? "❌" : "✅"} segmentReadTest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -28,7 +28,7 @@ export const GEO_AXES = ["StatementGeographicalAxis", "GeographicalAreasAxis"];
 export const PROD_AXES = ["ProductOrServiceAxis", "ProductsAndServicesAxis"];
 
 // Subtotals and reconciling members, never a part of the business.
-export const AGGREGATE = /^(OperatingSegments|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment|ReportableGeographicalSegments?|MaterialReconcilingItems|SegmentReconcilingItems|CorporateNonSegment|ProductsAndServices|Totals?|Total[A-Z]\w*)(Member)?$|Eliminat|Inter-?segment/i;
+export const AGGREGATE = /^(OperatingSegments|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment|ReportableGeographicalSegments?|MaterialReconcilingItems|SegmentReconcilingItems|CorporateNonSegment|ProductsAndServices|Totals?|Total(?!Domestic|Foreign|International|Other|Us|US|NonUs)[A-Z]\w*)(Member)?$|Eliminat|Inter-?segment/i;
 
 const local = (qn) => String(qn || "").split(":").pop();
 
@@ -97,7 +97,8 @@ export function stripSubtotals(map, total) {
     if (over <= total * 0.005) break;
     const rollUps = entries.filter((e) => e.value > 0 && ((over > total * 0.1 && Math.abs(e.value - over) <= total * 0.01) || (e.value <= over + total * (entries.length <= 8 ? 0.15 : 0.02) && isRollUp(e, entries))));
     if (!rollUps.length) break;
-    const drop = rollUps.sort((a, b) => Math.abs(a.value - over) - Math.abs(b.value - over))[0];
+    // Of two the same size the one listed later goes: AT&T's products are listed as such first.
+    const drop = rollUps.reverse().sort((a, b) => Math.abs(a.value - over) - Math.abs(b.value - over))[0];
     entries.splice(entries.indexOf(drop), 1);
   }
   return new Map(entries.map((e) => [e.member, e]));
@@ -141,7 +142,45 @@ export function closes(sum, total, figures) {
   return false;
 }
 
+// Two whole cuts of the business on one axis: Parker's home and abroad beside its four regions,
+// BellRing's brands beside its shakes and powders. Each adds up to the total; the finer one is kept.
+function oneCut(map, total) {
+  const all = [...map.values()];
+  if (all.length < 4 || all.length > 18 || Math.abs(sumOf(map) - 2 * total) > total * 0.02) return map;
+  let best = null;
+  for (let mask = 1; mask < 1 << (all.length - 1); mask++) {
+    let sum = 0, n = 0;
+    for (let i = 0; i < all.length; i++) if (mask & (1 << i)) { sum += all[i].value; n++; }
+    if (n < 2 || all.length - n < 2) continue;
+    const off = Math.max(Math.abs(sum - total), Math.abs(sumOf(map) - sum - total));
+    if (off > total * 0.002) continue;
+    // Two ways to split it apart with nothing between them is no reading at all.
+    const size = Math.max(n, all.length - n);
+    if (!best || off < best.off - total * 1e-4) best = { mask, n, off, size, ways: 1 };
+    else if (Math.abs(off - best.off) <= total * 1e-4) best.ways++;
+  }
+  if (!best || best.ways > 1) return map;
+  const first = best.n >= all.length - best.n;
+  return new Map(all.filter((_, i) => !!(best.mask & (1 << i)) === first).map((m) => [m.member, m]));
+}
+
+// A few members given as "of which": 3M's United States beside the Americas, its China beside Asia.
+// They go only when what is left makes the total exactly, and only one way does.
+function dropWithin(map, total) {
+  const all = [...map.values()].sort((a, b) => b.value - a.value), over = sumOf(map) - total;
+  if (over <= total * 0.005 || all.length < 3 || all.length > 24) return map;
+  const found = [];
+  const walk = (from, picked, sum) => {
+    if (picked.length && Math.abs(sum - over) <= total * 0.0002) found.push(picked);
+    if (picked.length < (all.length <= 8 ? 3 : 2)) for (let i = from; i < all.length; i++) if (all[i].value > 0) walk(i + 1, [...picked, all[i]], sum + all[i].value);
+  };
+  walk(1, [], 0); // the largest member is never inside another
+  return found.length === 1 && all.length - found[0].length >= 2 ? new Map([...map].filter(([k]) => !found[0].some((m) => m.member === k))) : map;
+}
+
 // One part tagged under two names ("Other" and "Other countries"): the second adds nothing but error.
+// Two countries can sell the same amount (Abbott's Switzerland and India), so a twin goes only when
+// the rest does not add up with it.
 function dropTwins(map, total) {
   const seen = new Map();
   const out = new Map(map);
@@ -151,6 +190,21 @@ function dropTwins(map, total) {
     else seen.set(m.value, k);
   }
   return out;
+}
+
+// The members that count the business once. Each way is tried on the filing's own list, and one that
+// makes the total exactly stands before the next is tried. raw: the list before roll-ups were taken out.
+// nested: regions and products may be given twice over; segments are not (Exelon's utilities would be
+// thinned out by a coincidence of sums).
+function onceOver(whole, total, nested) {
+  const exact = (m) => Math.abs(sumOf(m) - total) <= total * 0.0002;
+  const single = dropTwins(whole, total);
+  if (exact(single)) return { raw: single, map: single };
+  const split = nested ? oneCut(whole, total) : whole, stripped = stripSubtotals(split, total);
+  if (exact(stripped)) return { raw: split, map: stripped };
+  const cut = nested ? dropWithin(split, total) : split;
+  if (cut.size < split.size) return { raw: split, map: cut };
+  return { raw: single, map: stripSubtotals(single, total) };
 }
 
 // A concept of the company's own that is plainly its revenue: "total revenues net of interest expense,
@@ -166,8 +220,8 @@ function bestAxis(facts, axes, total, { gross = false, profit = () => false } = 
   let best = null;
   const take = (tags, over) => {
     for (const axis of axes) for (const tag of tags) for (const marks of READINGS) {
-      const raw = dropTwins(usable(valuesOn(facts, axis, tag, "current", marks)), total);
-      const map = over ? raw : stripSubtotals(raw, total);
+      const whole = usable(valuesOn(facts, axis, tag, "current", marks));
+      const { raw, map } = over ? { raw: dropTwins(whole, total), map: dropTwins(whole, total) } : onceOver(whole, total, !gross);
       const ratio = over ? sumOf(map) / total : reconcile(map, total);
       if (!ratio || (over && !(map.size >= 2 && ratio > 1.1 && ratio <= 1.6 && gaps.some((g) => closes(sumOf(map), total, g))))) continue;
       const off = Math.abs(ratio - 1);
@@ -195,7 +249,7 @@ function priorOf(facts, pick, priorTotal) {
 
 // ---- the profit of each segment, in the measure the company itself reports ----
 const PROFIT = /OperatingIncome|OperatingProfit|OperatingEarnings|SegmentProfit|SegmentIncome|SegmentEarnings|SegmentContribution|ContributionMargin|SegmentResult|SegmentMargin|SegmentAdjusted|EBITD?A|EarningsBefore|IncomeLossFromContinuingOperationsBefore|IncomeLossFromContinuingOperations$|NetOperatingIncome|^NetIncomeLoss$|^ProfitLoss$|IncomeBefore|ProfitBefore/i;
-const NOT_PROFIT = /^Other|Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|Ratio|OtherOperatingIncome|EquityMethod|UnconsolidatedAffiliate|Investees?|NonoperatingIncome|Discontinued|Reconcil|Adjustments?$|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
+const NOT_PROFIT = /^Other|Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|(?<!Ope)Ratio|OtherOperatingIncome|(?<!Before.*)EquityMethod|UnconsolidatedAffiliate|Investees?|NonoperatingIncome|Discontinued|Reconcil|Adjustments?$|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
 const plainest = (tag) => (tag === "OperatingIncomeLoss" || tag === "ProfitLossFromOperatingActivities" ? 0 : /Operating(Income|Profit|Earnings)/i.test(tag) ? 1 : /Segment/i.test(tag) ? 2 : /EBITD?A/i.test(tag) ? 4 : /^(NetIncomeLoss|ProfitLoss)$/.test(tag) ? 5 : 3);
 
 function profitOn(facts, pick, { total, oiTotal }) {
