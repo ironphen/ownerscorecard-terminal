@@ -161,6 +161,7 @@ export function whyMoved(blocks, changes, fy) {
       for (const l of LINES) {
         const chg = changes[l.key];
         if (!chg || !Number.isFinite(chg.pct)) continue;
+        if (l.key !== "revenue" && l.key !== "grossProfit" && Math.abs(chg.pct) < 1) continue; // nothing moved
         const NAME = `(?:${l.name})`;
         const lead = `^(?:(?:in|during|for) (?:the )?(?:fiscal |year |years |full |twelve |months |ended |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d|52|53|-|weeks? )*,? ?)?`;
         let up = null, anchored = false, m;
@@ -172,7 +173,7 @@ export function whyMoved(blocks, changes, fy) {
           if (m[1].trim() && !AFTER_LINE.test(l.key === "grossProfit" ? m[1].replace(/^ percentage/i, "") + " was" : m[1])) continue;
           if (/^\s*(?:from (?!continuing)|for (?!the (?:year|fiscal|twelve)|fiscal|20\d\d|the (?:52|53))|in (?:the |our )?(?!fiscal|20\d\d|year)[A-Za-z]|to (?:the|our|external)\b|of (?!\$|approximately)[a-z]|per\b|related|attributable|generated|and\b|as a percent|margin|growth|segment|backlog|mix)/i.test(m[1]) || /\b(?:segment|division|region|as a percentage)\b/i.test(m[1])) continue;
           up = new RegExp(`^(?:${UPV}|an? (?:[\\d.]+% )?(?:${UPN}))$`, "i").test(m[2]); anchored = true;
-        } else if (subject?.key === l.key && (m = new RegExp(`^(?:the|this|these) (?:[\\w-]+ )?(${UPN}|${DOWNN})s?\\b(?! in )`, "i").exec(s))) {
+        } else if (subject?.key === l.key && (m = new RegExp(`^(?:the|this|these) (?:[\\w-]+ )?(${UPN}|${DOWNN})s?\\b(?! (?:in|at) )`, "i").exec(s))) {
           // "The increase was primarily due to…" under the line's own heading.
           up = new RegExp(UPN, "i").test(m[1]);
         }
@@ -219,7 +220,7 @@ export function whyMoved(blocks, changes, fy) {
 const PART = new RegExp(`^(?:(?:in|during|for) (?:the )?(?:fiscal |year |full |twelve |months |ended |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d)*,? ?)?(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:;]{2,70}?)(?:, net,?)?(?: (?:for|in|during) (?:the )?(?:fiscal|year|twelve|20\\d\\d)[^$]{0,45}?)? (?:(${UPV})|(${DOWNV}))(?: by)?(?: approximately)? \\$\\s?([\\d,.]+\\d) ?(billion|million|thousand)?`, "i");
 const PART_ALT = new RegExp(`^(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:;]{2,70}?)(?:, net,?)? (?:was|were) (?:approximately )?\\$[^;]{5,160}?, (?:an? |representing an? )(?:(${UPN})|(${DOWNN})) of (?:approximately )?\\$\\s?([\\d,.]+\\d) ?(billion|million|thousand)?`, "i");
 const PART_NAME = /\b(?:revenues?|sales|fees|premiums|royalt(?:y|ies)|income from|subscriptions?|services|segment)$|\b(?:revenues?|net sales|sales)\b/i;
-const NOT_PART = /\b(?:cost|costs|expenses?|profit|margin|income|ebitda|noi|loss|receivables?|deferred|inventor|backlog|bookings|proceeds|marketing|taxe?s?|cash|adjusted|organic|same|comparable|gain|commissions? expense|unbilled|allowance)\b/i;
+const NOT_PART = /\b(?:cost|costs|expenses?|profit|margin|income|ebitda|noi|loss|receivables?|deferred|inventor|backlog|bookings|proceeds|marketing|taxe?s?|cash|adjusted|organic|same|comparable|gain|commissions? expense|unbilled|allowance|quarter)\b/i;
 const WHOLE_LINE = new RegExp(`^(?:${POSS})(?:${LINES[0].name})$`, "i");
 export function partsMoved(blocks, chg, fy) {
   const md = mdnaBlocks(blocks);
@@ -236,7 +237,7 @@ export function partsMoved(blocks, chg, fy) {
       const s = sents[j];
       const m = PART.exec(s) || PART_ALT.exec(s);
       if (!m) continue;
-      let name = m[1].replace(/\s+(?:for|in|during|from)$/i, "").trim();
+      let name = m[1].replace(/\s*\([^)]*\)/g, "").replace(/\s+(?:for|in|during|from)$/i, "").trim();
       // "Sales increased $4 million" under "Aerospace" is Aerospace's.
       const ys = [...s.matchAll(/\b(20\d\d)\b/g)].map((x) => Number(x[1]));
       if (ys.length && Math.max(...ys) < fy) continue;
@@ -263,10 +264,10 @@ export function partsMoved(blocks, chg, fy) {
 
 // ---- customers ----
 const localName = (q) => String(q || "").replace(/^.*:/, "").replace(/Member$/, "");
-const tidyName = (n) => n.replace(/\bMc (?=[A-Z])/g, "Mc").replace(/\b(Of|And|The)\b/g, (w, _, i) => (i ? w.toLowerCase() : w)).replace(/\.(?=[A-Za-z])/g, ". ");
+const tidyName = (n) => n.replace(/\bMc (?=[A-Z])/g, "Mc").replace(/\b(Of|And|The)\b/g, (w, _, i) => (i ? w.toLowerCase() : w)).replace(/(?<=[a-z]{2})\.(?!com\b|net\b)(?=[A-Za-z])/g, ". ");
 const words = (n) => n.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").trim();
 // Members that stand for a class of buyers, a group, or everyone: not a customer.
-const NOT_ONE = /^(?:one|two|three|four|five|six|ten|no|all|each|any)\b(?! (?:customer|client)$)|platforms$|customers$|channel|other|total|top|largest|group|government(?!.*department)|domestic|international|retail|wholesale|commercial|industrial|manufacturing|sector|segment|region|payors?|payers?|medicare|medicaid|insurance|distributors$|members$|public|private|direct|national ?accounts|individual|concentration|major customers|third part|end market|united states$|consumer/i;
+const NOT_ONE = /^U\.? ?S\.? ?markets?$|\bcustomers? .*\band\b(?! (?:its|affiliates))|^(?:one|two|three|four|five|six|ten|no|all|each|any)\b(?! (?:customer|client)$)|platforms$|customers$|channel|other|total|top|largest|group|government(?!.*department)|domestic|international|retail|wholesale|commercial|industrial|manufacturing|sector|segment|region|payors?|payers?|medicare|medicaid|insurance|distributors$|members$|public|private|direct|national ?accounts|individual|concentration|major customers|third part|end market|united states$|consumer/i;
 const ANON = /^(?:customer|client|distributor|company|counterparty|partner|tenant|major customer|significant customer|single customer|one customer|largest customer|wholesaler|collaborator|licensee|reseller)?\s*(?:number |no )?(?:[a-z]|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|i{1,3}|iv|v)?(?: customer| distributor| client)?$/i;
 
 const pctText = (v) => { const p = Number((v * 100).toFixed(1)); return Number.isInteger(p) ? String(p) : p.toFixed(1); };
@@ -289,7 +290,7 @@ export function customersOf(facts, blocks, periodEnd) {
     if (NOT_ONE.test(name)) continue;
     const yearsAgo = Math.round((end - Date.parse(f.end)) / 31557600000);
     if (yearsAgo < 0 || yearsAgo > 2) continue;
-    if (!by.has(who)) by.set(who, { member: name, anon: ANON.test(name), pct: {} });
+    if (!by.has(who)) by.set(who, { member: name, anon: ANON.test(name) || /customer/i.test(name), pct: {} });
     by.get(who).pct[yearsAgo] ??= f.v;
   }
   // Ten percent exactly, beside "no customer accounted for more than 10%", is the threshold and not a customer.
@@ -319,7 +320,7 @@ const NOTE_HEAD = /^(?:\(?note\s*\d|\(?\d{1,2}[.)]\s+[A-Z]|item\s*\d|report of i
 const EVENT_NOTHING = /\b(?:no (?:material |other |additional |significant )?(?:subsequent )?events?|evaluated (?:all )?(?:subsequent )?events|did not identify|has evaluated|have evaluated|none (?:were|was) (?:noted|identified))\b/i;
 
 // Permissions and hedges: nothing has happened yet, or nothing an owner would weigh.
-const NOT_EVENT = /\bat[- ]the[- ]market\b|\brepurchase (?:program|authorization)|\bauthoriz\w+ [^.]{0,60}\brepurchase|\bforward contracts?\b|\bswap\b|\b(?:declared|approved) (?:a|an|the|its) [^.]{0,40}dividend/i;
+const NOT_EVENT = /\bgranted\b[^.]{0,80}\b(?:units|awards|options|RSUs)\b|\bat[- ]the[- ]market\b|\brepurchase (?:program|authorization)|\bauthoriz\w+ [^.]{0,60}\brepurchase|\bforward contracts?\b|\bswap\b|\b(?:declared|approved) (?:a|an|the|its) [^.]{0,40}dividend/i;
 const FULL_DATE = new RegExp(`\\b(${MONTHS})\\s+(?:(\\d{1,2}),?\\s+)?(20\\d\\d)\\b`);
 // The first date the sentence gives falls after the balance sheet.
 function isAfter(s, periodEnd) {
@@ -375,7 +376,7 @@ export function describeCompany(blocks, name, ticker = "") {
   const who = `(?:(?:${call})[^,;(]{0,60}?|the company|our company|we|the firm|the bank|the corporation|the partnership|the trust|the registrant)`;
   const tail = "(?:,? (?:inc|corp|ltd|llc|l\\.p|co|plc|n\\.v|incorporated)\\b\\.?)*(?:,? (?:a|an) [^,]{3,50} (?:corporation|company|trust|partnership),)?,?(?: (?:and|together with|through|with) (?:its|our) [^,.;]{0,80}?)?,?(?: (?:was|were) (?:founded|established|incorporated|formed)[^,.;]{0,60}? and)?";
   const isa = new RegExp(`^${who}${tail} (?:is|are) (?:currently |now |primarily )?(?:an?|the|one of|among|engaged|principally|primarily|focused)\\b`, "i");
-  const does = new RegExp(`^${who}${tail} (?:primarily |principally |currently |also |own and |owns and )?(?:${DOES})\\b`, "i");
+  const does = new RegExp(`^${who}${tail} (?:primarily |principally |currently |own and |owns and )?(?:${DOES})\\b`, "i");
   const own = new RegExp(`^(?:${call})`, "i");
   let best = null;
   const weigh = (list, base, few) => {

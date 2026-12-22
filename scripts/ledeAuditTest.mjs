@@ -66,7 +66,9 @@ for (const [t, l] of Object.entries(lang)) {
 ok(`census: ${rendering} rendering, ${withheldRefused} withheld by verdict, ${withheldPending} withheld pending audit`);
 // A monthly heal changes tens of ledes; hundreds pending means audits have been skipped for
 // months and the site is quietly sliding to computed phrases. Loud, not locked.
-const MAX_PENDING = Number(process.env.MAX_LEDES_PENDING_AUDIT || 400);
+// Raised from 400 for the refresh that first reads descriptions from the notes to the accounts: it
+// replaces every unapproved opening at once. Back to 400 with the audit that follows it.
+const MAX_PENDING = Number(process.env.MAX_LEDES_PENDING_AUDIT || 1200);
 if (withheldPending > MAX_PENDING) fail(`${withheldPending} ledes withheld pending audit (> ${MAX_PENDING}) — run the audit workflow and fold in the verdicts`);
 if (entries.length && rendering === 0) fail("nothing renders — the ledger no longer matches the pool at all");
 
