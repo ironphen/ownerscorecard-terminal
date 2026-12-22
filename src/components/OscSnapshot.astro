@@ -1,0 +1,68 @@
+---
+// The OSC 500 in one band on the home page: the latest full quarter, the profit bars behind it, and
+// whose profit moved it most. The figures and the rules are the OSC 500 page's own.
+import NewsChart from "./NewsChart.astro";
+import d, { COMPANIES } from "../lib/osc500Page.mjs";
+import { headlineName } from "../lib/newsdesk.mjs";
+import { money, percent, change } from "../lib/osc500Chart.mjs";
+
+const now = d.quarters.length - 1, ago = now - 4, T = d.totals;
+const label = (q) => `Q${q[5]} ${q.slice(0, 4)}`;
+const Q = label(d.quarters[now]), QAgo = label(d.quarters[ago]);
+const grew = ([a, b]) => (b > 0 ? a / b - 1 : null);
+const margin = (i) => percent(T.netIncome[i] / T.revenue[i]);
+const tiles = [
+  { name: "Revenue", value: money(T.revenue[now]), note: `${change(grew(d.same.revenue[now]))} from ${QAgo}` },
+  { name: "Net income", value: money(T.netIncome[now]), note: `${change(grew(d.same.netIncome[now]))} from ${QAgo}` },
+  { name: "Net margin", value: margin(now), note: `${margin(ago)} in ${QAgo}` },
+  { name: "Losing money", value: String(d.losses[now]), note: `${d.losses[ago]} in ${QAgo}` },
+];
+const END = { 1: "03-31", 2: "06-30", 3: "09-30", 4: "12-31" };
+const start = Math.max(0, now - 19);
+const chart = { metric: "netIncome", unit: "usd", pts: d.quarters.slice(start).map((q, i) => ({ label: `${q.slice(0, 4)}-${END[q[5]]}`, v: T.netIncome[start + i] == null ? null : T.netIncome[start + i] * 1e6 })) };
+
+const moved = d.members[now].filter((x) => x[3] != null && x[4] != null).map((x) => ({ ...COMPANIES[x[0]], name: headlineName(COMPANIES[x[0]].name), by: x[3] - x[4], said: `${x[3] > x[4] ? "+" : ""}${money(x[3] - x[4])}` })).sort((a, b) => b.by - a.by);
+const movers = [["Added most to profit", moved.filter((c) => c.by > 0).slice(0, 3)], ["Took most away", moved.filter((c) => c.by < 0).slice(-3).reverse()]].filter((x) => x[1].length);
+const forming = d.forming?.reported ? d.forming : null;
+---
+
+<section class="osc" aria-label="The OSC 500">
+  <div class="head">
+    <h2><a href="/osc-500">The OSC 500</a></h2>
+    <span class="what">The {d.size} largest SEC filers by revenue, added up as one · {Q}</span>
+    <a class="all" href="/osc-500">Every quarter since {d.quarters[0].slice(0, 4)} →</a>
+  </div>
+  <div class="body">
+    <dl>
+      {tiles.map((t) => <div><dt>{t.name}</dt><dd>{t.value}</dd><dd class="note">{t.note}</dd></div>)}
+    </dl>
+    <div class="bars"><NewsChart chart={chart} small /></div>
+  </div>
+  <p class="movers">
+    {movers.map(([title, list]) => (
+      <span><b>{title}</b> {list.map((c, i) => <Fragment>{i ? ", " : ""}{c.href ? <a href={c.href}>{c.name}</a> : c.name}{` ${c.said}`}</Fragment>)}</span>
+    ))}
+    {forming ? <span><b>{label(forming.quarter)}</b> {forming.reported} of {forming.of} have reported</span> : null}
+    <span>Net income counts gains and losses on shares held.</span>
+  </p>
+</section>
+
+<style>
+  .osc { margin: 34px 0 0; }
+  .osc a { color: inherit; }
+  .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 8px; }
+  .head h2 { margin: 0; }
+  .what { font-size: 13px; color: var(--muted); }
+  .head .all { margin-left: auto; font-size: 13px; color: var(--accent); }
+  .body { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 0 32px; align-items: center; padding: 14px 0 10px; }
+  dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 20px; margin: 0; }
+  dt { font-size: 12.5px; color: var(--muted); }
+  dd { margin: 2px 0 0; font-size: 26px; font-weight: 600; line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; }
+  dd.note { font-size: 12.5px; font-weight: 400; color: var(--ink-dim); margin-top: 4px; }
+  .bars :global(.nc) { margin: 0; }
+  .movers { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; font-size: 13px; color: var(--ink-dim); }
+  .movers b { font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .movers a { color: var(--accent); }
+  @media (max-width: 860px) { .body { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+  @media (max-width: 640px) { .head .all { margin-left: 0; } dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } dd { font-size: 23px; } }
+</style>
