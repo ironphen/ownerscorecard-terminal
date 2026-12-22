@@ -39,6 +39,7 @@ import { approvedLede, weakLede } from "../src/lib/business.mjs";
 // Build 11: the managed-care MLR cost-trend lane tiers the filer's sentence against the
 // desk's OWN computed medical loss ratio — the same guarded figure the scorecard shows.
 import { medicalLossRatio } from "../src/lib/managedCare.mjs";
+import { debtWallIsCurrent } from "../src/lib/debt.mjs";
 import { PRICE_EXPLAIN } from "../src/lib/durability.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "Owner Scorecard research (ryanreinsant@gmail.com)";
@@ -3976,11 +3977,11 @@ async function main() {
     } catch (e) { console.warn(`  ! ${tk}: submissions ${e.message}`); continue; }
     if (!filings.length) { console.warn(`  ! ${tk}: no annual report found`); continue; }
 
-    // Balance-sheet long-term debt ($ millions), the reconciliation anchor for the maturity ladder.
-    // Prefer the trailing-twelve-months figure, then the latest annual — the SAME source the believability
-    // gate checks the extracted wall against, so the extractor's anchor can't diverge from the gate's and
-    // let through a wall the gate then rejects (which is how Axis Capital's mis-parse blocked a refresh).
-    const anchorDebt = c.ttm?.lines?.totalDebt ?? c.lines?.totalDebt;
+    // The balance-sheet debt ($ millions) a maturity schedule must come to: the debt at the filing's own
+    // year end. The latest quarter's is another balance sheet. General Mills owed $13.5B at its May 2026
+    // year end and $13.1B by November, and only last year's column of its note list came to the latter.
+    const anchorDebt = c.periodEnd && !debtWallIsCurrent({ asOf: filings[0].reportDate }, c)
+      ? c.ttm?.lines?.totalDebt ?? c.lines?.totalDebt : c.lines?.totalDebt ?? c.ttm?.lines?.totalDebt;
     const totalDebtMillions = anchorDebt != null ? anchorDebt / 1e6 : null;
     // The reserve-development weld target (Build 4): the filed prior-year development number
     // for the CURRENT filing's fiscal year, from the same history the record table reads.

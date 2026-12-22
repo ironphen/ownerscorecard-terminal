@@ -46,6 +46,14 @@ check("the unit is the one stated", debtTable([p("The Company's subordinated deb
 check("borrowings with no date are not left out of the count", debtTable([p("Borrowings outstanding (in thousands):"), t(["Facility due May 5, 2026", "1,129,645"], ["Facility, open maturity", "195,796"])], E, 1130000e3) === null);
 check("fair values are not what is owed", debtTable([p("The following table shows fair values of our note payable and long-term debt (in millions):"), t(["6.9% senior debentures, due 2028", "445"], ["6.125% senior notes, due 2034", "404"])], E, 861e6) === null);
 
+check("last year's column is not read where this year's does not come to the debt", debtTable([p("Long-term debt (in millions):"), t(["May 31, 2026", "May 25, 2025"], ["Senior notes due fiscal 2027", "1,053", "2,277"], ["Senior notes due fiscal 2032", "12,698", "10,642"])], "2026-05-31", 12900e6) === null);
+check("a list short of the debt with nothing due this year has left something out", debtTable([p("Long-term debt (in millions):"), t(["2025", "2024"], ["Notes due 2027", "2,581", "2,581"], ["Notes due 2036", "58,713", "50,000"])], E, 64638e6) === null);
+
+{
+  const r = debtTable([p("Maturities of long-term debt are none in 2027, $90.6 million in 2028, $300.0 million in 2031 and $300.0 million in 2033.")], "2026-06-30", 1094e6);
+  check("years named past the fifth are kept as what follows", r && r.thereafter === 300 && !r.fiveYearOnly && r.total === 690.6);
+}
+
 // The company's own tagged table.
 const read = (rows, debt, gross = null) => debtSchedule({ ladderRows: rows, debt, gross }, E);
 check("a full tagged table", read([10, 20, 30, 40, 50, 60], 212)?.total === 210 && read([10, 20, 30, 40, 50, 60], 212).schedule[0].year === 2026);

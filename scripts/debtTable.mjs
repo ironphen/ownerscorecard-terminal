@@ -169,8 +169,11 @@ function shaped(r) {
   const years = r.years.slice(0, 5), beyond = r.years.slice(5).reduce((a, x) => a + x, 0) + (r.later || 0);
   const schedule = years.map((x, i) => ({ year: r.first + i, amount: m(x) }));
   const peak = schedule.slice().sort((a, b) => b.amount - a.amount)[0], two = schedule[0].amount + schedule[1].amount;
+  // Where the sentence names years past the fifth, those are what follows; only a schedule with nothing
+  // named after its fifth year is a five-year one.
+  const open = !!r.near && !(beyond > 0);
   return {
-    layout: r.notes ? "N" : "T", basis: "balance-sheet", schedule, thereafter: r.near ? null : m(beyond), fiveYearOnly: !!r.near, total: m(r.sum), declaredTotal: null,
+    layout: r.notes ? "N" : "T", basis: "balance-sheet", schedule, thereafter: open ? null : m(beyond), fiveYearOnly: open, total: m(r.sum), declaredTotal: null,
     dueNextYear: schedule[0].amount, within2yr: two, within2pct: Math.round((two / m(r.sum)) * 100), peakYear: peak.year, peakAmount: peak.amount,
   };
 }
@@ -244,13 +247,18 @@ export function listOfNotes(blocks, periodEnd, debt) {
       for (const extra of short > 0 ? [short, 0] : [0]) for (const unit of stated ? [stated] : [1, 1e3, 1e6]) {
         const off = Math.abs((sum + extra) * unit - debt) / debt;
         if (sum < 100 || hit || off > LIST_TIES) continue;
+        // Less than the debt and nothing due within the year: what is due has been left out of the list, as
+        // Pfizer's list of its long-term debt leaves out the current portion.
+        if (!extra && (sum + extra) * unit < 0.98 * debt && !live.some((x) => x.due.k === 0)) continue;
         const years = [extra, 0, 0, 0, 0];
         let later = 0;
         for (const x of live) if (x.due.k < 5) years[x.due.k] += x.figs[k]; else later += x.figs[k];
         found.push({ years, later, unit, off, sum: sum + extra, first: end + 1, notes: true });
         hit = true;
       }
-      if (hit) break;
+      // The first column that is the size of the debt is this year's principal. Where it does not come to
+      // the debt, the ones after it are last year's or the fair value, and may do so by chance.
+      if (hit || (stated ? [stated] : [1, 1e3, 1e6]).some((u) => sum * u > 0.5 * debt && sum * u < 2 * debt)) break;
     }
   });
   return found.length ? shaped(found.sort((a, b) => a.off - b.off)[0]) : null;
