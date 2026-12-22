@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The annual read (filingBlocks.mjs + filingRead.mjs), offline. The sentences are the shapes real 10-Ks
 // carry; every "refused" case below once passed a looser reader. Run with `npm test`.
-import { blocksOf, factsOf } from "./filingBlocks.mjs";
-import { whyMoved, partsMoved, customersOf, afterYearEnd, describeCompany, readAnnual, yearChanges, wrongPeriod, tieChange, partName, realCustomers, quoteSays, HOLLOW_EVENT } from "./filingRead.mjs";
+import { blocksOf, factsOf, rejoin } from "./filingBlocks.mjs";
+import { whyMoved, partsMoved, earningsMoved, revenueParts, staleYears, itemsOf, mdnaBlocks, discussesYear, customersOf, afterYearEnd, describeCompany, readAnnual, yearChanges, wrongPeriod, tieChange, partName, realCustomers, quoteSays, HOLLOW_EVENT } from "./filingRead.mjs";
 
 let pass = 0, fail = 0;
 const check = (name, cond) => { if (!cond) console.error(`FAIL ${name}`); cond ? pass++ : fail++; };
@@ -44,6 +44,46 @@ const part = seg("Sales of our Energy Systems segment increased $120.2 million, 
 check("a part takes its cause from the next sentence", part[0]?.change === 120.2 * M && /^This increase/.test(part[0].quote));
 check("a cost is not a part of revenue", seg("Cost of product sales increased $80.0 million in fiscal 2026 due to higher freight and material costs.").length === 0);
 check("a sliver of the change is not worth a row", seg("Service revenue increased $3.0 million in fiscal 2026 due to more contracts signed in the year.").length === 0);
+
+// ---- layouts the first reader missed ----
+const one = (key, cur, prior, blocks, extra = {}) => whyMoved(mdna(...blocks), { [key]: { ...ch(cur, prior), ...extra } }, 2026, "2026-12-31", "Duke Energy Corp")[0];
+check("net income has a cause of its own", one("netIncome", 112.7 * M, 73.5 * M, [p("For fiscal 2026, net income increased $39.2 million, or 53.4%, to $112.7 million, primarily due to a favorable change in derivative values.")])?.check === "figure");
+const swing = one("netIncome", -8182 * M, 5879 * M, [p("The year-over-year decrease of $14,061 million in net income/(loss) in 2026 was primarily driven by higher special items, offset partially by lower taxes.")]);
+check("a swing to a loss carries both figures, not a rate", swing?.span?.[0] === 5879 * M && swing.span[1] === -8182 * M);
+check("“attributable to” the shareholders is not taken for the cause", one("netIncome", 3096 * M, -1404 * M, [p("Net income (loss) attributable to AIG common shareholders increased $4.5 billion primarily driven by lower losses from businesses sold.")])?.key === "netIncome");
+check("a loss that increased is a result that fell", one("netIncome", -90 * M, -60 * M, [p("Net loss increased by $30.0 million in 2026 primarily due to higher research spending on two late-stage trials.")])?.key === "netIncome");
+check("a loss that increased is refused where the record improved", !one("netIncome", -60 * M, -90 * M, [p("Net loss increased in 2026 compared with 2025 primarily due to higher research spending on late-stage trials.")]));
+check("both years' figures stand in for a verb", one("revenue", 28440 * M, 33660 * M, [p("Worldwide net sales and revenues were $28.44 billion in 2026 compared to $33.66 billion in 2025, primarily due to lower truck revenues.")])?.check === "figure");
+check("“9% higher than” is a change", one("revenue", 58280 * M, 53510 * M, [p("Net revenues were $58.28 billion for 2026, 9% higher than 2025, reflecting higher net revenues in Global Banking & Markets.")])?.check === "figure");
+check("the company's own name may stand before the line", one("netIncome", 4800 * M, 4400 * M, [p("Duke Energy's 2026 net income increased primarily due to recovery of infrastructure investments and customer growth.")])?.key === "netIncome");
+check("a segment's name may not", !one("operatingIncome", 4800 * M, 4400 * M, [p("Space's operating income increased primarily due to favorable performance on commercial civil space programs in the year.")]));
+check("“sales, general and administrative” is not sales", !one("revenue", 215 * M, 130 * M, [p("The increases in sales, general and administrative expenses for fiscal year 2026 were primarily driven by compensation expense.")]));
+check("“increases in all of our segments” gives no cause", !one("revenue", 143 * M, 125 * M, [p("Our net sales increased 14.4% due to increases in both of our segments.")]));
+
+check("last year named as the comparison is not a stale sentence", !staleYears("Freight revenues increased 2% from 2025 driven by pricing", 2026) && staleYears("In 2025, revenues increased due to pricing", 2026));
+const pages = [h("ITEM 7. MANAGEMENT'S DISCUSSION"), ...filler, h("NISOURCE INC. ITEM 7. MANAGEMENT'S DISCUSSION (continued)"), ...filler, h("ITEM 7A. MARKET RISK"), p("None.")];
+check("a header repeated on each page does not cut the item", itemsOf(pages)["7"][1] - itemsOf(pages)["7"][0] === 30);
+const talk = Array.from({ length: 6 }, (_, i) => p(`Fee line ${i} increased compared with the prior year, driven by higher client activity.`));
+const bound = [h("Item 7. Management's Discussion and Analysis"), p("See the annual report section."), h("Item 8. Financial Statements"), p("See the annual report section."), h("Business results"), ...talk, h("Consolidated statement of income"), ...filler, h("Notes to consolidated financial statements"), ...talk];
+check("a discussion bound in after the items is found, and the notes are not", mdnaBlocks(bound)?.filter((b) => talk.includes(b)).length === 6);
+check("a form that only points to its annual report holds no discussion", !discussesYear("<p>Item 7. Management's Discussion and Analysis</p><p>Incorporated by reference to Exhibit 13.</p>"));
+check("a filing set line by line is joined back into paragraphs", rejoin([p("Revenue from owned real estate increased by $171.9 million during the year, primarily due to"), p("the acquisition of two hotels in September.")]).length === 1);
+
+const t = (...rows) => ({ k: "t", x: "", rows });
+const income = t(["(in millions)", "2026", "2025"], ["Subscription", "$", "1,900", "$", "1,800"], ["Services", "511", "492"], ["Total revenue", "$", "2,411", "$", "2,292"], ["Cost of revenue", "900", "850"]);
+const rowsRead = revenueParts([income], up);
+check("the filing's own table gives the parts, scaled by the total row", rowsRead.get("subscription")?.delta === 100 * M && rowsRead.size === 2);
+check("a table without the record's revenue gives nothing", revenueParts([t(["Subscription", "900", "800"], ["Total revenue", "2,000", "1,900"])], up).size === 0);
+const byTable = partsMoved(mdna(income, h("Revenue"), p("The increase in subscription revenue for fiscal 2026 was primarily caused by new customers and upgrades from existing ones.")), up, 2026, "2026-12-31");
+check("a cause with no dollars takes its change from the table", byTable[0]?.name === "Subscription" && byTable[0].change === 100 * M);
+check("a rate that clashes with the table is refused", partsMoved(mdna(income, h("Revenue"), p("Subscription revenue increased 12% in fiscal 2026 primarily due to new customers and upgrades from existing ones.")), up, 2026, "2026-12-31").length === 0);
+check("“the increase” under a segment is not its revenue's unless said", partsMoved(mdna(income, h("Subscription"), p("Segment EBITDA was $400 million. The increase was primarily attributable to lower marketing spending in the segment.")), up, 2026, "2026-12-31").length === 0);
+const short = t(["(in millions)", "2026", "2025"], ["Environmental Services", "1,900", "1,800"], ["Dietary", "511", "492"], ["Total revenue", "2,411", "2,292"]);
+check("a short name the filing defines leads to its row", partsMoved(mdna(p("We provide services through Environmental Services (“EVS”) and Dietary."), short, h("Segment results"), p("EVS revenue increases were driven by an increase in facilities serviced and in contract pricing.")), up, 2026, "2026-12-31")[0]?.change === 100 * M);
+const fell = ch(12299 * M, 17661 * M);
+const segs = earningsMoved(mdna(h("U.S. Upstream"), p("U.S. upstream earnings decreased by $1.8 billion, primarily due to lower liquids realizations and higher operating expenses.")), fell, 2026, "2026-12-31");
+check("a segment's earnings explain net income", segs[0]?.change === -1800 * M && /earnings$/.test(segs[0].name));
+check("adjusted segment earnings do not", earningsMoved(mdna(h("U.S. Upstream"), p("Adjusted U.S. upstream earnings decreased by $1.8 billion, primarily due to lower liquids realizations in the year.")), fell, 2026, "2026-12-31").length === 0);
 
 // ---- customers ----
 const conc = (who, v, end, extra = {}) => ({ tag: "us-gaap:ConcentrationRiskPercentage", v, start: `${Number(end.slice(0, 4)) - 1}-10-04`, end, dims: { ConcentrationRiskByTypeAxis: "us-gaap:CustomerConcentrationRiskMember", ConcentrationRiskByBenchmarkAxis: "us-gaap:SalesRevenueNetMember", MajorCustomersAxis: who, ...extra } });

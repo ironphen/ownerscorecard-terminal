@@ -26,7 +26,7 @@ import { fetch } from "undici";
 import zlib from "node:zlib";
 import { extractDebtMaturity } from "./debtMaturity.mjs";
 import { blocksOf, factsOf } from "./filingBlocks.mjs";
-import { readAnnual, describeCompany } from "./filingRead.mjs";
+import { readAnnual, discussesYear, describeCompany } from "./filingRead.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 // Build 4 of the qualitative survey (2026-07-31): the reserve-development lane welds the one
 // MD&A / unpaid-losses-note sentence to the filed number via the shared weld law, and the
@@ -1097,6 +1097,22 @@ function bizLeadText(business, form) {
   return m > 200 ? business.slice(m) : business;
 }
 
+// A form whose Item 7 only points to the annual report: that report, from the same folder. The exhibit
+// named 13 first, else the largest document beside the form, and only if it does discuss the year.
+async function attachedReport(cik, accnNoDash, url, html) {
+  if (discussesYear(html)) return null;
+  try {
+    const here = url.split("/").pop();
+    const docs = (await folderDocs(cik, accnNoDash)).filter((d) => d.name !== here && d.size > 150000);
+    const pick = docs.find((d) => /ex(?:hibit)?[-_.]?(?:99[-_.]?)?13(?!\d)/i.test(d.name)) || docs[0];
+    if (!pick) return null;
+    const at = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accnNoDash}/${pick.name}`;
+    const report = await fetchText(at);
+    if (process.env.BIZ_DEBUG === "blocks") dumpBlocks(`${Number(cik)}13`, at, report);
+    return discussesYear(report) ? { html: report, url: at } : null;
+  } catch { return null; }
+}
+
 const dumped = new Set();
 const DUMP_FACTS = /Concentration|LossContingenc|Litigation|RemainingPerformance|SubsequentEvent|EstimateOfPossibleLoss|PurchaseObligation/i;
 function dumpBlocks(cik, url, html) {
@@ -1253,7 +1269,7 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
     try { about = describeCompany(blocksOf(source), record.name, record.ticker); } catch { about = null; }
   }
   if (record && f.form === "10-K") {
-    try { annualRead = readAnnual(source, record, f.reportDate); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
+    try { annualRead = readAnnual(source, record, f.reportDate, await attachedReport(cik, accnNoDash, url, source)); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
   }
   return { annualRead, about, url, business: { ...metrics(business), lead: leadSentences(bizLeadText(business, f.form)), head: business.slice(0, 800) }, mdna: { ...md, lead: leadSentences(mdna), candor: candorSignals(mdna, md.sents) }, risk: metrics(risk), reportDate: f.reportDate, debtMaturity, reserveRead, uninsuredRead, statedFloat, swRead, ogRead, reitRead, utilRead, rateRead, mcRead };
 }

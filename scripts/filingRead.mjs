@@ -28,16 +28,22 @@ export function sentencesOf(x) {
 }
 
 // ---- sections ----
-const ITEM = /^(?:part\s+[iv]+\W+)?item\s*(\d{1,2}[abc]?)\s*(?:[.:|–—-]|\b)/i;
+const ITEM = /^(?:part\s+[iv]+\W+)?items?\s*(\d{1,2}[abc]?)\s*(?:[.:|–—-]|\b)/i;
+// What a page can print in front of the item on the same line: the running header, a stray footnote
+// mark, the reserved Item 6 above it.
+const BEFORE_ITEM = /^(?:0(?=item)|table of contents\s+|(?:item\s*6\W*)?\[?reserved\]?\W*(?=item))+/i;
+const COMPANY_HEADER = /^[A-Z][A-Z .,&'’-]{3,60}? (?=ITEM \d)/;
 // The blocks of each numbered item. A table of contents names every item too, so the longest span wins.
 export function itemsOf(blocks) {
   const marks = [];
   blocks.forEach((b, i) => {
     if (b.k === "t") return;
     const head = b.lead && ITEM.test(b.lead) ? b.lead : b.x;
-    const m = head.length <= 260 ? ITEM.exec(head) : null;
+    const m = head.length <= 260 ? ITEM.exec(head.replace(BEFORE_ITEM, "").replace(COMPANY_HEADER, "")) : null;
     // "Item 7 of this report describes…" is a sentence about an item, not its heading.
-    if (m && !/\b(?:of this|above|below|see|refer|included|herein)\b/i.test(head)) marks.push({ item: m[1].toLowerCase(), i });
+    if (!m || /\b(?:of this|above|below|see|refer|included|herein)\b/i.test(head)) return;
+    // A header repeated on every page of the item is the same item going on.
+    if (marks[marks.length - 1]?.item !== m[1].toLowerCase()) marks.push({ item: m[1].toLowerCase(), i });
   });
   const out = {};
   marks.forEach((m, n) => {
@@ -46,9 +52,12 @@ export function itemsOf(blocks) {
   });
   return out;
 }
-function mdnaBlocks(blocks) {
+const TALKS_CHANGE = /\b(?:increased?|decreased?|higher|lower|grew|declined?|up|down)\b[^.]*\b(?:compared|due to|driven|reflect|result|attribut|primarily)/i;
+const STOP_HEAD = /^(?:reports? of independent registered|item\s*\d|notes to (?:the )?(?:consolidated )?financial|quantitative and qualitative disclosures|consolidated (?:balance sheets?|statements? of (?:consolidated )?(?:income|operations|earnings)))/i;
+// The filing's own discussion of its results, or null when this document does not hold it.
+export function mdnaBlocks(blocks) {
   const it = itemsOf(blocks)["7"];
-  if (it && it[1] - it[0] >= 12) return blocks.slice(it[0], it[1]);
+  if (it && it[1] - it[0] >= 25) return blocks.slice(it[0], it[1]);
   // No numbered heading in the body: the longest run from the bare title to the auditor's report.
   let best = null;
   blocks.forEach((b, i) => {
@@ -57,7 +66,21 @@ function mdnaBlocks(blocks) {
     while (j < blocks.length && !(blocks[j].k !== "t" && blocks[j].x.length <= 160 && /^(?:report of independent registered|item\s*(?:7a|8)\b|quantitative and qualitative disclosures|consolidated (?:balance sheets?|statements? of (?:income|operations|earnings)))/i.test(blocks[j].x))) j++;
     if (!best || j - i > best[1] - best[0]) best = [i, j];
   });
-  return best && best[1] - best[0] >= 12 ? blocks.slice(best[0], best[1]) : null;
+  if (best && best[1] - best[0] >= 25) return blocks.slice(best[0], best[1]);
+  // An annual report bound into the form carries no such title (Exxon, JPMorgan, Chevron): the stretch
+  // or stretches between statements, notes and items that talk about what rose and fell, and why.
+  let from = 0, count = 0, open = true;
+  const runs = [];
+  const close = (to) => { if (open && count >= 5) runs.push([from, to]); };
+  blocks.forEach((b, i) => {
+    if (b.k !== "t" && b.x.length <= 160 && STOP_HEAD.test(b.x)) {
+      close(i);
+      from = i; count = 0;
+      open = !/^(?:notes|item\s*(?:1[abc]?|2|3)\b)/i.test(b.x);
+    } else if (b.k === "p" && TALKS_CHANGE.test(b.x)) count++;
+  });
+  close(blocks.length);
+  return runs.length ? runs.flatMap(([a, z]) => blocks.slice(a, z)) : it && it[1] - it[0] >= 12 ? blocks.slice(it[0], it[1]) : null;
 }
 
 // ---- why it moved ----
@@ -72,20 +95,28 @@ const LINES = [
   line("sgaExpense", "Selling, general & administrative", "selling,? general,? and administrative(?: \\(sg&a\\))?(?: expenses?)?(?: \\(sg&a\\))?|sg&a(?: expenses?)?|general and administrative(?: expenses?)?|selling and administrative(?: expenses?)?"),
   line("researchDevelopment", "Research & development", "research and development(?: \\(r&d\\))?(?: expenses?| costs?)?(?: \\(r&d\\))?|r&d(?: expenses?)?|research,? development,? and engineering(?: expenses?)?|product development(?: expenses?| costs?)?"),
   line("provisionForCreditLosses", "Provision for credit losses", "(?:the )?provision for (?:credit|loan) losses"),
-  line("operatingIncome", "Operating income", "operating income|income from operations|operating profit|operating earnings|operating income \\(loss\\)|operating loss|loss from operations|earnings from operations"),
+  line("operatingIncome", "Operating income", "operating (?:income|profit) \\(loss\\)|operating income|income from operations|operating profit|operating earnings|operating loss|loss from operations|earnings from operations"),
+  line("netIncome", "Net income", "(?:consolidated )?net (?:income ?/? ?\\(loss\\)|earnings ?/? ?\\(loss\\)|\\(loss\\) ?/? ?(?:income|earnings)|(?:income|earnings|loss)(?! ?/? ?\\())(?: (?:attributable|available|applicable) to (?!noncontrolling|non-controlling)[^,.$%]{3,60}?(?= (?:was|were|for|in|of|increased|decreased|declined|grew|rose|fell|improved)\\b|,))?"),
   line("cashFromOps", "Cash from operations", "(?:net )?cash (?:flows? )?(?:provided by|from|generated by|generated from|provided from|used in|provided by \\(used in\\))(?: \\(used in\\))? ?(?:our )?operating activities|operating cash flows?|operating activities|cash flows? from operations"),
 ];
 export const WHY_KEYS = LINES.map((l) => l.key);
 
 const UPN = "increase|growth|improvement|rise";
 const DOWNN = "decrease|decline|reduction|drop";
-const UPV = "increased|grew|rose|improved|expanded|were higher|was higher|were up|was up";
-const DOWNV = "decreased|declined|fell|dropped|were lower|was lower|were down|was down|contracted";
-const CAUSE = /(?<!(?:income|loss|earnings|EPS\)?) )\b(?:driven (?:primarily |largely |mainly |principally )?by|due (?:primarily |mainly |largely |principally )?to|attribut(?:able|ed) (?:primarily |mainly |largely |principally )?to|result(?:ed|ing|s)? (?:primarily |mainly |largely |principally )?(?:from|of)|as a result of|because of|reflect(?:s|ed|ing)?|led by|caused by|related to|the result of|owing to|on account of)\b/i;
+const UPV = "increased|grew|rose|improved|expanded|were higher|was higher|were up|was up|up(?= \\$?\\d)|[\\d.]+% higher";
+const DOWNV = "decreased|declined|fell|dropped|were lower|was lower|were down|was down|contracted|down(?= \\$?\\d)|[\\d.]+% lower";
+const CAUSE = /(?<!(?:income|loss|earnings|EPS)\)? )\b(?:driven (?:primarily |largely |mainly |principally |predominantly )?by|due (?:primarily |mainly |largely |principally |predominantly )?to|attribut(?:able|ed) (?:primarily |mainly |largely |principally |predominantly )?to|result(?:ed|ing|s)? (?:primarily |mainly |largely |principally |predominantly )?(?:from|of)|as a result of|because of|reflect(?:s|ed|ing)?|led by|caused by|related to|the result of|owing to|on account of|(?:primarily|mainly|principally|largely) from)\b/i;
 const FORWARD = /\b(?:we expect|is expected to|are expected to|we anticipate|may|might|could|if we|outlook|we believe that .{0,40}will)\b/i;
 // A figure on a basis of the company's own making is not the filed line.
 const OWN_BASIS = /\b(?:adjusted|non-gaap|pro forma|constant[- ]currency|organic(?:ally)?|same[- ]store|comparable)\b/i;
-const POSS = "(?:our |the company's |total |consolidated |overall |company |reported |the |worldwide )*";
+// A loss that increased is a result that fell.
+const LOSS_NAME = /\b(?:net loss|operating loss|loss from operations)\b(?! \(income\))/i;
+const POSS = "(?:our |the company's |total |consolidated |overall |company |reported |the |worldwide |annual |(?:fiscal )?20\\d\\d )*";
+
+// "For the fiscal year ended June 30, 2026, …" in front of the subject.
+const LEAD = `^(?:(?:in|during|for) (?:the )?(?:fiscal |year |years |full |twelve |months |ended |of |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d|52|53|-|weeks? )*,? ?)?(?:we (?:recorded|reported|generated|had|earned) )?`;
+// The marks a list item opens with.
+const MARK = /^[•·●▪■○◦–—-]\s*/;
 
 const num = (s) => parseFloat(s.replace(/,/g, ""));
 const money = (n, unit) => num(n) * (/billion/i.test(unit) ? 1e9 : /million/i.test(unit) ? 1e6 : /thousand/i.test(unit) ? 1e3 : 1);
@@ -117,6 +148,10 @@ export function tieChange(s, chg, moneyOnly = false) {
   return stated ? "clash" : null;
 }
 
+// "were $28.44 billion in 2025 compared to $33.66 billion in 2024": no verb, but both years' figures.
+const TWO_FIGURES = "\\$([\\d,]*\\d(?:\\.\\d+)?)( billion| million)?[^$]{0,60}?\\b(?:compared (?:to|with)|versus|from) (?:[a-z ]{0,30})?\\$([\\d,]*\\d(?:\\.\\d+)?)( billion| million)?";
+const twoFigures = ([a, au, b, bu], chg) => [[a, au, chg.cur], [b, bu, chg.cur - chg.delta]].every(([n, u, v]) => amounts(n, u).some((x) => Math.abs(x - v) <= 0.006 * Math.abs(v)));
+
 // The clause before the cause compares two periods, and neither is the year being read: last year's
 // discussion, repeated in this year's filing, or a quarter's. `yearEnd` is the record's year end.
 export function wrongPeriod(s, yearEnd) {
@@ -135,6 +170,11 @@ export function wrongPeriod(s, yearEnd) {
 // "The increase was partially offset by…" gives what held it back and not what caused it.
 const ONLY_OFFSET = /\boffset\b/i;
 
+// Every year it names is past, and none of them is what this year is compared with.
+export function staleYears(s, fy) {
+  const years = [...s.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1]));
+  return years.length > 0 && Math.max(...years) < fy && !(years.every((y) => y === fy - 1) && /\b(?:from|versus|vs\.?|than|over|compared (?:to|with)) (?:fiscal )?(?:year )?20\d\d\b/i.test(s));
+}
 function yearOk(s, fy) {
   const years = [...s.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1]));
   // Retailers call the year that ends in January 2026 "fiscal 2025".
@@ -143,12 +183,14 @@ function yearOk(s, fy) {
 
 // What may follow the line's name when it is the whole subject: its verb, a comma, the period. Anything
 // else ("revenues under collaborative agreements", "sales of ASCENIV") names a part of the line.
-const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|were|is|are|of (?:approximately )?(?:\\$|\\d)|by|as compared|compared|when compared|relative|versus|year[- ]over[- ]year|during|over|on (?:a|an) (?:absolute|consolidated|reported)|driven|due|primarily|resulted|reflect|(?:in|for|from) (?:the )?(?:fiscal|year|twelve|full|current|prior|20\\d\\d|52|53|${MONTHS})))`, "i");
+const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|were|is|are|of (?:approximately )?(?:\\$|\\d)|by|in the (?:company\'s )?consolidated statements?|in the amount of|and (?:diluted|basic|earnings|net income)[^,]{0,40}per (?:diluted |common )?shares?|as compared|compared|when compared|relative|versus|year[- ]over[- ]year|during|over|on (?:a|an) (?:absolute|consolidated|reported)|driven|due|primarily|resulted|reflect|(?:in|for|from) (?:the )?(?:fiscal|year|twelve|full|current|prior|20\\d\\d|52|53|${MONTHS})))`, "i");
 const NEUTRAL_HEAD = /^(?:(?:consolidated |our |selected |discussion of |review of |summary of |analysis of |comparison of |condensed )*(?:results? of (?:our )?(?:consolidated )?operations|operating results|results|financial (?:results|performance|review|highlights|overview|summary)|overview|executive (?:overview|summary)|general|highlights|liquidity(?: and capital resources)?|cash flows?(?: (?:analysis|summary|discussion))?|sources and uses of (?:cash|funds)|operating expenses|costs and expenses|expenses|operating costs and expenses|statements? of (?:operations|income|cash flows)|net sales and gross profit|performance summary|consolidated)\b.*|.*\b(?:compared (?:to|with)|versus|vs\.?|years? ended|fiscal years?)\b.*|(?:fiscal )?20\d\d.*|item\s*7.*|management'?s? discussion.*)$/i;
 const WHOLE = /[.!?:]["')]*$/;
 // A cause that names nothing, or sends the reader elsewhere.
-const EMPTY_CAUSE = /\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b/i;
-const cleanHead = (x) => x.replace(/^[•(]?\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]\s+/i, "").replace(/\s*\(\d+\)$/, "").replace(/[.:]$/, "").trim();
+const EMPTY_CAUSE = /\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b/i;
+// "(millions of dollars)" on a line of its own names no subject.
+const UNITS = /^\(?(?:(?:dollars|amounts|u\.?s\.? dollars|in|of|usd|\$|millions?|thousands?|billions?|except|per|share|amounts?|data|and|,)\s*)+\)?$/i;
+const cleanHead = (x) => x.replace(/\s*\((?:in|dollars|amounts)\b[^)]*\)?$/i, "").replace(/^[•(]?\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]\s+/i, "").replace(/\s*\(\d+\)$/, "").replace(/[.:]$/, "").trim();
 
 // Two rates stated for the margin ("47.2% compared to 49.2%") must include the record's own.
 export const rateTies = (head, chg) => {
@@ -158,17 +200,29 @@ export const rateTies = (head, chg) => {
 
 const prevUp = (s, l) => new RegExp(`^(?:[^.]{0,60}, )?${POSS}(?:${l.name})(?= |,)`, "i").test(s) && AFTER_LINE.test(s.replace(new RegExp(`^(?:[^.]{0,60}, )?${POSS}(?:${l.name})(?= |,)`, "i"), "").replace(/^ (?:increased|decreased|grew|declined|rose|fell)\b/, " was"));
 
+// The list that follows "…due to the following:".
+function pointsAfter(md, i) {
+  const points = [];
+  for (let k = i + 1; k < md.length && points.length < 5 && (md[k].b || /^[•·●▪■○◦–-]/.test(md[k].x)); k++) points.push(md[k].x.replace(MARK, "").replace(/,? (?:primarily|mainly) (?:from|due to|driven by):$/i, "").replace(/[;,.]?(?: and)?$/, ""));
+  // A list of highlights runs on to other lines; those are not causes of this one.
+  return points.filter((p) => !/^(?:total )?(?:noninterest |operating )?expenses\b|^net cash (?:provided|used)|^(?:pre-?tax|net income (?:was|increased|decreased)|diluted|return on)/i.test(p));
+}
+
 // changes: { [line key]: { pct, delta, cur } } from the record. -> [{ key, label, pct, quote, points?, check }]
-export function whyMoved(blocks, changes, fy, yearEnd) {
+export function whyMoved(blocks, changes, fy, yearEnd, company = "") {
+  // "Duke Energy's 2025 net income increased" is said of the company; "Space's operating profit" is not.
+  const token = company.replace(/^the\s+/i, "").split(/[\s,]+/)[0].replace(/[^\w&-]/g, "");
+  const OWNED = token.length > 2 ? new RegExp(`\\b${token}\\b(?: [A-Z][\\w&.-]*,?){0,3}['’]s (?!segment|division|group)`, "gi") : null;
   const md = mdnaBlocks(blocks);
   if (!md) return [];
   const best = {};
+  const parts = revenueParts(blocks, changes.revenue);
   let heads = []; // the last headings seen, newest last
   const headLine = (h) => LINES.find((l) => l.full.test(cleanHead(h).replace(new RegExp(`^${POSS}`, "i"), "")));
   for (let i = 0; i < md.length; i++) {
     const b = md[i];
     if (b.k === "t") continue;
-    if (b.k === "h") { heads = [...heads, b.x].slice(-4); continue; }
+    if (b.k === "h") { if (!UNITS.test(b.x)) heads = [...heads, b.x].slice(-4); continue; }
     const own = b.lead || heads[heads.length - 1] || "";
     const subject = headLine(own);
     // A paragraph under a heading that is neither a line of the statement nor a general title belongs
@@ -177,14 +231,14 @@ export function whyMoved(blocks, changes, fy, yearEnd) {
     const above = (b.lead ? heads : heads.slice(0, -1)).filter((h) => !headLine(h));
     const parent = above.length ? cleanHead(above[above.length - 1]) : "";
     const scoped = !!(own && !subject && !NEUTRAL_HEAD.test(cleanHead(own))) || !!(subject && parent && !NEUTRAL_HEAD.test(parent));
-    const sents = sentencesOf(b.x.replace(/^[•–—-]\s*/, "").replace(/^[A-Z][\w ,&]{2,50}[–—]{2}\s*/, ""));
+    const sents = sentencesOf(b.x.replace(MARK, "").replace(/^[A-Z][\w ,&]{2,50}[–—]{2}\s*/, ""));
     for (let j = 0; j < sents.length; j++) {
-      const s = sents[j];
+      const whole0 = sents[j], s = (OWNED ? whole0.replace(OWNED, "") : whole0).replace(/[“”"]/g, "");
       if (s.length < 45 || s.length > 620 || !WHOLE.test(s) || !yearOk(s, fy) || EMPTY_CAUSE.test(s) || wrongPeriod(s, yearEnd)) continue;
       // "…, which includes $3.1 billion of Foot Locker sales" gives a cause only beside a tied figure.
       const loose = !CAUSE.test(s);
       const cut = loose ? s.search(/,? (?:which )?includ(?:es|ed|ing)\b|,? on (?:strong|higher|lower)\b/i) : s.search(CAUSE);
-      if (cut < 0) continue;
+      if (cut < 0 || (loose && /percentage points?/i.test(s.slice(cut)))) continue;
       const head = s.slice(0, cut);
       if (FORWARD.test(head) || (ONLY_OFFSET.test(head) && !loose) || /\balso\b/i.test(head)) continue;
       for (const l of LINES) {
@@ -192,21 +246,27 @@ export function whyMoved(blocks, changes, fy, yearEnd) {
         if (!chg || !Number.isFinite(chg.pct)) continue;
         if (l.key !== "revenue" && l.key !== "grossProfit" && Math.abs(chg.pct) < 1) continue; // nothing moved
         const NAME = `(?:${l.name})`;
-        const lead = `^(?:(?:in|during|for) (?:the )?(?:fiscal |year |years |full |twelve |months |ended |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d|52|53|-|weeks? )*,? ?)?`;
         let up = null, anchored = false, m;
-        if ((m = new RegExp(`${lead}(?:the |this |an? )?(?:[\\d.]+% |\\$[\\d.,]+ (?:million|billion) )?(?:year[- ]over[- ]year |period[- ]over[- ]period |overall |net |slight |modest )*(${UPN}|${DOWNN}) (?:of [^,]{1,60} )?in ${POSS}${NAME}\\b(.{0,40})`, "i").exec(s))) {
+        if ((m = new RegExp(`${LEAD}(?:the |this |an? )?(?:[\\d.]+% |\\$[\\d.,]+ (?:million|billion) )?(?:year[- ]over[- ]year |period[- ]over[- ]period |overall |net |slight |modest )*(${UPN}|${DOWNN})s? (?:of [^;]{1,60}? )?in ${POSS}${NAME}(?!\\w)(.{0,40})`, "i").exec(s))) {
           if (!AFTER_LINE.test(m[2])) continue;
           up = new RegExp(UPN, "i").test(m[1]); anchored = true;
-        } else if ((m = new RegExp(`${lead}${POSS}${NAME}\\b(.{0,140}?)\\b(${UPV}|${DOWNV}|an? (?:[\\d.]+% )?(?:${UPN}|${DOWNN}))\\b`, "i").exec(s)) && m.index + m[0].length <= cut + 4) {
+        } else if ((m = new RegExp(`${LEAD}${POSS}${NAME}(?!\\w)(.{0,140}?)\\b(${UPV}|${DOWNV}|an? (?:[\\d.]+% )?(?:${UPN}|${DOWNN}))\\b`, "i").exec(s)) && m.index + m[0].length <= cut + 4) {
           // The words between the line and its verb must not name another subject.
           if (m[1].trim() && !AFTER_LINE.test(l.key === "grossProfit" ? m[1].replace(/^ percentage/i, "") + " was" : m[1])) continue;
           if (/^\s*(?:from (?!continuing)|for (?!the (?:year|fiscal|twelve)|fiscal|20\d\d|the (?:52|53))|in (?:the |our )?(?!fiscal|20\d\d|year)[A-Za-z]|to (?:the|our|external)\b|of (?!\$|approximately)[a-z]|per\b|related|attributable|generated|and\b|as a percent|margin|growth|segment|backlog|mix)/i.test(m[1]) || /\b(?:segment|division|region|as a percentage)\b/i.test(m[1])) continue;
           up = new RegExp(`^(?:${UPV}|an? (?:[\\d.]+% )?(?:${UPN}))$`, "i").test(m[2]); anchored = true;
-        } else if (subject?.key === l.key && (m = new RegExp(`^(?:the|this|these) (?:[\\w-]+ )?(${UPN}|${DOWNN})s?\\b(?! (?:in|at) )`, "i").exec(s))) {
+        } else if ((subject?.key === l.key || (j > 0 && prevUp(sents[j - 1], l) && tieChange(sents[j - 1], chg) === "tie")) && (m = new RegExp(`^(?:the|this|these) (?:[\\w-]+ )?(${UPN}|${DOWNN})s?\\b(?! (?:in|at) )`, "i").exec(s))) {
           // "The increase was primarily due to…" under the line's own heading.
           up = new RegExp(UPN, "i").test(m[1]);
         }
-        if (up == null) continue;
+        else if ((m = new RegExp(`^(?:the )?(?:overall |net )?change in ${POSS}${NAME}(?!\\w)(.{0,40})`, "i").exec(s)) && AFTER_LINE.test(m[1])) {
+          // "The change in net sales primarily reflects…" takes its direction from the record.
+          up = chg.delta > 0; anchored = true;
+        }
+        else if ((m = new RegExp(`${LEAD}${POSS}${NAME}(?!\\w)[^$]{0,60}(?:was|were|totaled|of) ${TWO_FIGURES}`, "i").exec(s)) && twoFigures(m.slice(-4), chg)) { up = chg.delta > 0; anchored = true; }
+        // "Sales, general and administrative expenses" is not sales.
+        if (up == null || (l.key === "revenue" && /\bsales, (?:general|marketing|administrative)\b/i.test(head))) continue;
+        if (LOSS_NAME.test(head)) { if (!(chg.cur < 0) || chg.cur - chg.delta > 0) continue; if (!/\bchange in\b/i.test(head)) up = !up; }
         if (OWN_BASIS.test(head)) continue;
         // A margin can fall while the profit rises: a sentence about the rate is not about the dollars.
         if (l.key === "grossProfit" && /gross margins?\b|gross profit margin|percentage of|basis points/i.test(head)) {
@@ -221,22 +281,19 @@ export function whyMoved(blocks, changes, fy, yearEnd) {
         if (!anchored && !(tie === "tie" || prevTie) && j > 0 && !(prevUp(sents[j - 1], l))) continue;
         const proven = tie === "tie" || prevTie;
         // "Total revenue" said outright is the company's, whatever the heading, except under a segment's.
-        const whole = anchored && /\b(?:total|consolidated) (?:net )?(?:revenues?|sales|operating)\b/i.test(head) && !/segment|division|group/i.test(`${own} ${parent}`);
+        const whole = anchored && /\b(?:total|consolidated) (?:net )?(?:revenues?|sales|operating)\b/i.test(head) && !/segment|division|group/i.test(`${own} ${parent}`) && ![own, parent].some((x) => partKey(x) && parts.has(partKey(x)));
         if (scoped && !proven && !whole) continue;
         // Without a tied figure the subject has to be the line's own section, or stand under a general title.
         if (!proven && !(subject?.key === l.key) && !anchored) continue;
         // "…due to the following:" keeps its list.
         let points;
-        if (/:$/.test(s) && j === sents.length - 1) {
-          points = [];
-          for (let k = i + 1; k < md.length && points.length < 5 && (md[k].b || /^[•·●▪■○◦–-]/.test(md[k].x)); k++) points.push(md[k].x.replace(/^[•·●▪■○◦–-]\s*/, "").replace(/[;,.]?(?: and)?$/, ""));
-          // A list of highlights runs on to other lines; those are not causes of this one.
-          points = points.filter((p) => !/^(?:total )?(?:noninterest |operating )?expenses\b|^(?:pre-?tax|net income (?:was|increased|decreased)|diluted|return on)/i.test(p));
+        if (/:$/.test(s)) {
+          points = j === sents.length - 1 ? pointsAfter(md, i) : [];
           if (!points.length) continue;
         }
         const score = (proven ? 4 : 0) + (subject?.key === l.key ? 3 : 0) + (scoped && !whole ? -3 : 0) + (/primarily|driven|mainly|principally|largely/i.test(s) ? 1 : 0) + (s.length > 420 ? -1 : 0) + (points ? 1 : 0);
         if (!best[l.key] || score > best[l.key].score) {
-          best[l.key] = { score, key: l.key, label: l.label, pct: Number(chg.pct.toFixed(1)), ...(l.key === "grossProfit" && chg.rate != null && /gross margins?\b|gross profit margin|percentage of|basis points/i.test(head) ? { margin: chg.margins } : {}), quote: s, ...(points ? { points } : {}), check: proven ? "figure" : "direction" };
+          best[l.key] = { score, key: l.key, label: l.label, pct: Number(chg.pct.toFixed(1)), ...(l.key === "grossProfit" && chg.rate != null && /gross margins?\b|gross profit margin|percentage of|basis points/i.test(head) ? { margin: chg.margins } : {}), ...(["operatingIncome", "netIncome", "cashFromOps"].includes(l.key) && (chg.cur <= 0 || chg.cur - chg.delta <= 0) ? { span: [chg.cur - chg.delta, chg.cur] } : {}), quote: whole0, ...(points ? { points } : {}), check: proven ? "figure" : "direction" };
         }
       }
     }
@@ -251,7 +308,7 @@ export function whyMoved(blocks, changes, fy, yearEnd) {
 const PART = new RegExp(`^(?:(?:in|during|for) (?:the )?(?:fiscal |year |full |twelve |months |ended |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d)*,? ?)?(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:;]{2,70}?)(?:, net,?)?(?: (?:for|in|during) (?:the )?(?:fiscal|year|twelve|20\\d\\d)[^$]{0,45}?)? (?:(${UPV})|(${DOWNV}))(?: by)?(?: approximately)? \\$\\s?([\\d,.]+\\d) ?(billion|million|thousand)?`, "i");
 const PART_ALT = new RegExp(`^(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:;]{2,70}?)(?:, net,?)? (?:was|were) (?:approximately )?\\$[^;]{5,160}?, (?:an? |representing an? )(?:(${UPN})|(${DOWNN})) of (?:approximately )?\\$\\s?([\\d,.]+\\d) ?(billion|million|thousand)?`, "i");
 const PART_NAME = /\b(?:revenues?|sales|fees|premiums|royalt(?:y|ies)|income from|subscriptions?|services|segment)$|\b(?:revenues?|net sales|sales)\b/i;
-const NOT_PART = /\b(?:cost|costs|expenses?|profit|margin|income|ebitda|noi|loss|receivables?|deferred|inventor|backlog|bookings|proceeds|marketing|taxe?s?|cash|adjusted|organic|same|comparable|gain|commissions? expense|unbilled|allowance|quarter)\b/i;
+const NOT_PART = /\b(?:earnings|cost|costs|expenses?|profit|margin|income|ebitda|noi|loss|receivables?|deferred|inventor|backlog|bookings|proceeds|marketing|taxe?s?|cash|adjusted|organic|same|comparable|gain|commissions? expense|unbilled|allowance|quarter)\b/i;
 const WHOLE_LINE = new RegExp(`^(?:${POSS})(?:${LINES[0].name})$`, "i");
 // The name a part goes by, without the words that belong to its sentence, or null when it names the
 // whole ("revenue for 2025"), a measure of the company's own, or nothing ("segment sales").
@@ -260,9 +317,174 @@ export function partName(raw) {
   if (WHOLE_LINE.test(n) || /^(?:segment|gross|combined|as-reported|consolidated (?:contract|premiums?)) ?(?:contract |premiums? )?(?:net )?(?:sales|revenues?)$|\b(?:non-gaap|decline|driven|which)\b|[()]/i.test(n)) return null;
   return n;
 }
-export function partsMoved(blocks, chg, fy) {
+// The figures in a table row, in order. "$", "%" and a lone ")" sit in cells of their own; a rate is
+// not a figure.
+function rowFigures(row) {
+  const out = [];
+  row.slice(1).forEach((c, i) => {
+    const x = c.replace(/[$\s]/g, "");
+    const m = /^(\()?(-|–|—)?([\d,]*\d(?:\.\d+)?)(\))?$/.exec(x);
+    if (!m) { if (/^[—–-]$/.test(x)) out.push(0); return; }
+    if (/^\)?\s*%/.test(row[i + 2] || "")) return;
+    out.push(num(m[3]) * (m[1] || m[2] ? -1 : 1));
+  });
+  return out;
+}
+// The filing's own breakdowns of revenue. A table counts only when one of its rows is the record's
+// revenue for both years: that row gives the scale and says which columns are the two years. The rows
+// above it, back to the row before that is itself a total, are the parts.
+const readParts = new WeakMap(); // the breakdowns already read in each document
+const readRows = new WeakMap(); // table block -> its rows, labelled and in figures
+function rowsOf(b) {
+  let rows = readRows.get(b);
+  if (rows) return rows;
+  let group = "";
+  rows = b.rows.map((r) => {
+    let label = cleanHead(String(r[0] || "").replace(/\s*\((?:[a-z\d]{1,2}|1\)\(2)\)/gi, ""));
+    const v = rowFigures(r);
+    // "Skyrizi | United States | …", "International | …", "Total | …": the total is Skyrizi's.
+    if (r.length > 1 && /^united states$/i.test(r[1])) { group = label; label = r[1]; }
+    else if (/^total$/i.test(label) && group) { label = group; group = ""; }
+    else if (!v.length) group = "";
+    return { label, v };
+  });
+  readRows.set(b, rows);
+  return rows;
+}
+export function revenueParts(blocks, chg) {
+  if (!chg) return new Map();
+  if (!readParts.has(blocks)) readParts.set(blocks, new Map());
+  const known = readParts.get(blocks);
+  if (known.has(chg)) return known.get(chg);
+  const out = new Map();
+  known.set(chg, out);
+  addParts(blocks, chg, out);
+  // A segment's own table breaks down the segment: its total is a part already known.
+  for (const p of [...out.values()]) if (Math.abs(p.cur - chg.cur) > 0.02 * chg.cur) addParts(blocks, p, out);
+  return out;
+}
+function addParts(blocks, chg, out) {
+  const cur = chg.cur, prior = chg.cur - chg.delta;
+  if (!(cur > 0) || !(prior > 0)) return;
+  for (const b of blocks) {
+    if (b.k !== "t") continue;
+    const rows = rowsOf(b);
+    let at = -1, i = -1, j = -1, scale = 0;
+    for (let n = 1; n < rows.length && at < 0; n++) for (const k of [1e6, 1e3, 1]) {
+      const near = (x, y) => Math.abs(x) >= 100 && Math.abs(x * k - y) <= Math.max(0.6 * k, 1e-6 * y);
+      const a = rows[n].v.findIndex((x) => near(x, cur)), p = rows[n].v.findIndex((x) => near(x, prior));
+      if (a >= 0 && p >= 0 && a !== p) { at = n; i = a; j = p; scale = k; break; }
+    }
+    for (let n = at - 1; n >= 0; n--) {
+      const { label, v } = rows[n];
+      if (/^total\b.*\b(?:costs?|expenses?|assets)\b/i.test(label)) break;
+      if (v.length !== rows[at].v.length || !/[a-z]{3}/i.test(label) || label.length > 70) continue;
+      const a = v[i] * scale, p = v[j] * scale;
+      if (!(a > 0) || !(p > 0) || a > 0.98 * cur) continue;
+      const key = partKey(label);
+      if (/\b(?:in|except|amounts?|dollars|millions|thousands|ended|per)\b.*\b(?:millions?|thousands?|share|december|dollars)\b/i.test(label)) continue;
+      if (key && !NOT_PART.test(label) && !out.has(key)) out.set(key, { label, cur: a, delta: a - p, pct: (100 * (a - p)) / p });
+    }
+  }
+}
+const partKey = (x) => x.toLowerCase().replace(/&/g, "and").replace(/[®™,]/g, "").replace(/\b(?:sales and revenues?|revenues? and other)\b/g, " ").replace(/\b(?:our|the|total|net|operating|revenues?|sales|segments?|consolidated|reported)\b/g, " ").replace(/^\s*(?:for|from|of|in)\s/, " ").replace(/\b(americ|afric|austral)(?:a|ia)?n\b/g, "$1a").replace(/-/g, " ").replace(/\s+/g, " ").trim();
+// 'Environmental Services ("EVS")': the short name the filing then uses, and a segment's initials.
+function shortNames(blocks, table) {
+  const out = new Map();
+  for (const [key, part] of table) {
+    const words = part.label.replace(/\bsegment\b.*$/i, "").match(/[A-Za-z]+/g) || [];
+    const initials = words.filter((w) => !/^(?:and|of|the|for)$/i.test(w)).map((w) => w[0]).join("").toLowerCase();
+    if (initials.length >= 3 && !table.has(initials)) out.set(initials, out.has(initials) ? null : part);
+  }
+  for (const b of blocks) if (b.k === "p" && b.x.includes("(")) for (const m of b.x.matchAll(/([A-Z][^()“”";:]{4,70}?) \((?:the )?[“"]([A-Z][A-Z&]{1,7})[”"]\)/g)) {
+    const near = partKey(m[1]);
+    const hit = [...table].find(([k]) => k.length > 4 && (near === k || near.endsWith(` ${k}`)));
+    if (hit && !out.get(m[2].toLowerCase())) out.set(m[2].toLowerCase(), hit[1]);
+  }
+  return out;
+}
+// A cause given for a part whose dollars the filing states only in the table beside it.
+const SEGMENT_EARNINGS = new RegExp(`^([^,;:$%]{3,50}?) earnings (?:(${UPV})|(${DOWNV})) by \\$([\\d.,]*\\d) (billion|million)`, "i");
+const NOT_SEGMENT = /\b(?:adjusted|total|net|consolidated|our|core)\b/i;
+// With `earnings`, the same for the segments' shares of net income: the subject then has to be a
+// segment's earnings, so that a cost row in the income statement is never taken for one.
+function tableParts(blocks, md, chg, fy, yearEnd, least, earnings = false) {
+  const table = revenueParts(blocks, chg);
+  if (!table.size && !earnings) return [];
+  const names = shortNames(blocks, table);
+  const parts = {
+    get(k) { return table.get(k) || names.get(k); },
+    of(x) { return !earnings ? this.get(partKey(x)) : /\b(?:earnings|net income|net loss|results)$/i.test(x.trim()) ? this.get(partKey(x.replace(/\s*(?:segment )?(?:earnings|net income|net loss|results)\s*$/i, ""))) : undefined; },
+  };
+  const out = new Map();
+  let heads = [];
+  md.forEach((b, i) => {
+    if (b.k === "h") { if (!UNITS.test(b.x)) heads = [...heads, b.x].slice(-3); return; }
+    if (b.k !== "p") return;
+    const own = cleanHead(b.lead || heads[heads.length - 1] || "");
+    const under = parts.get(partKey(own));
+    // "2025 Upstream Earnings Driver Analysis": each paragraph is one driver, with its dollars.
+    const driver = earnings ? new RegExp(`^${fy} (.{3,40}?) earnings driver analysis$`, "i").exec(own) : null;
+    const plain = !own || under || /^(?:(?:net|total|operating|consolidated) )*(?:revenues?|sales)\b(?!.*\bsegment)/i.test(own) || /^(?:reportable |operating |business )?segments?(?: results| reporting| information)?$/i.test(own) || NEUTRAL_HEAD.test(own) || WHOLE_LINE.test(own) || LINES[0].full.test(own.replace(new RegExp(`^${POSS}`, "i"), ""));
+    const sents = sentencesOf(b.x.replace(MARK, ""));
+    sents.forEach((said, j) => {
+      const s = said.replace(/[“”"]/g, "").replace(/^(?:total )?(?:net )?(?:revenues?|sales) (?:for|of|from|in) (?!fiscal|the (?:year|twelve|fiscal|full)|20\d\d)(?:the )?/i, "");
+      if (s.length < 45 || s.length > 560 || !WHOLE.test(s) || !yearOk(s, fy) || EMPTY_CAUSE.test(s) || wrongPeriod(s, yearEnd)) return;
+      if (staleYears(s, fy)) return;
+      const cut = s.search(CAUSE);
+      if (cut < 0) return;
+      const head = s.slice(0, cut);
+      if (FORWARD.test(head) || ONLY_OFFSET.test(head) || OWN_BASIS.test(head) || /\balso\b|\bexcluding\b|\bquarter\b/i.test(head) || /\bthree months ended\b/i.test(s)) return;
+      const stop = `(?= (?:was|were|for|in|during|of|by|from|as compared|compared|over|when|${UPV}|${DOWNV})\\b|,)`;
+      let m, part, up;
+      if ((m = new RegExp(`${LEAD}(?:the |this |an? )?(?:\\$[\\d.,]+(?: million| billion)?,? (?:or )?)?(?:[\\d.]+%,? )?(?:year[- ]over[- ]year |overall |net )*(${UPN}|${DOWNN})s? in ([^,;:$%]{3,70}?)${stop}`, "i").exec(s))) {
+        part = parts.of(m[2]); up = new RegExp(UPN, "i").test(m[1]);
+      } else if ((m = new RegExp(`${LEAD}([^,;:$%]{3,70}?)(?: (?:was|were|for|in|during|of|as compared|compared)\\b[^;:]{0,130}?)?,? (${UPV}|${DOWNV}|an? (?:[\\d.]+% )?(?:${UPN}|${DOWNN}))\\b`, "i").exec(s)) && m[0].length <= cut + 4) {
+        const k = partKey(m[1]);
+        part = k ? parts.of(m[1]) : earnings ? undefined : under;
+        up = new RegExp(`^(?:${UPV}|an? (?:[\\d.]+% )?(?:${UPN}))$`, "i").test(m[2]);
+      } else if ((m = new RegExp(`${LEAD}([^,;:$%]{3,70}?) (${UPN}|${DOWNN})s? (?:was|were) `, "i").exec(s)) || (m = /^(higher|lower) ([^,;:$%]{3,70}?) (?:was|were|reflect)/i.exec(s))) {
+        const first = /^(?:higher|lower)$/i.test(m[1]);
+        part = parts.of(first ? m[2] : m[1]); up = new RegExp(`^(?:${UPN}|higher)$`, "i").test(first ? m[1] : m[2]);
+      } else if (under && !earnings && (m = new RegExp(`^(?:the|this) (${UPN}|${DOWNN})\\b(?! (?:in|at) )`, "i").exec(s))) {
+        // "The increase" under a segment's heading is its revenue's only when the sentence before says so.
+        const before = j > 0 ? sents[j - 1] : "";
+        if (NOT_PART.test(before) || !(/\b(?:revenues?|sales)\b/i.test(before) || (j === 0 && /\b(?:revenues?|sales)\b/i.test(own)))) return;
+        part = under; up = new RegExp(UPN, "i").test(m[1]);
+      }
+      if (!part && (m = new RegExp(`${LEAD}([^,;:$%]{3,70}?) (?:was|were|totaled) ${TWO_FIGURES}`, "i").exec(s))) {
+        const p = parts.of(m[1]);
+        if (p && twoFigures(m.slice(-4), p)) { part = p; up = p.delta > 0; }
+      }
+      let drives = 0, stated;
+      if (!part && earnings && (stated = SEGMENT_EARNINGS.exec(s)) && !NOT_SEGMENT.test(stated[1]) && partKey(own) && partKey(stated[1]) === partKey(own)) {
+        const delta = money(stated[4], stated[5]) * (stated[2] ? 1 : -1);
+        part = { label: stated[1], delta, pct: NaN, cur: NaN }; up = delta > 0; drives = 1;
+      }
+      if (!part && driver && (m = /^([^–—]{3,40}?) [–—] .*?\b(increased|decreased) earnings by \$([\d.,]*\d) (billion|million)/i.exec(s))) {
+        const delta = money(m[3], m[4]) * (/^inc/i.test(m[2]) ? 1 : -1);
+        part = { label: `${driver[1]} earnings, ${m[1].toLowerCase()}`, delta, pct: NaN, cur: NaN }; up = delta > 0; drives = 1;
+      }
+      if (!part || up !== part.delta > 0) return;
+      if (Math.abs(part.delta) < least) return;
+      const tie = drives ? "tie" : tieChange(s, part);
+      // The level it states has to be this row's: a gross and a net line can share a name and a rate.
+      const level = /\b(?:was|were|totaled|to) \$\s?([\d,]*\d(?:\.\d+)?)( billion| million| thousand)?/i.exec(head);
+      if (level && !drives && !amounts(level[1], level[2]).some((x) => Math.abs(x - part.cur) <= 0.01 * part.cur)) return;
+      if (tie === "clash" || (!plain && tie !== "tie")) return;
+      const points = /:$/.test(s) ? (j === sents.length - 1 ? pointsAfter(md, i) : []) : null;
+      if (points && !points.length) return;
+      const score = (tie === "tie" ? 2 : 0) + (under === part ? 1 : 0) + drives;
+      if (!out.has(part) || score > out.get(part).score) out.set(part, { score, name: (/^[a-z][A-Z]/.test(part.label) ? part.label   : part.label[0].toUpperCase() + part.label.slice(1)) + (earnings && !/earnings|income/i.test(part.label) ? " earnings" : ""), change: part.delta, quote: said, ...(points ? { points } : {}) });
+    });
+  });
+  return [...out.values()].map(({ score, ...r }) => r);
+}
+export function partsMoved(blocks, chg, fy, yearEnd) {
   const md = mdnaBlocks(blocks);
-  if (!md || !chg || !Number.isFinite(chg.delta) || Math.abs(chg.pct) < 1) return [];
+  if (!md || !chg || !Number.isFinite(chg.delta)) return [];
+  // A flat year can hide parts that moved a long way in both directions.
+  const flat = Math.abs(chg.pct) < 1, least = Math.max(flat ? 0 : 0.2 * Math.abs(chg.delta), (flat ? 0.02 : 0.005) * Math.abs(chg.cur));
   const seen = new Map();
   let head = "";
   for (const b of md) {
@@ -270,7 +492,7 @@ export function partsMoved(blocks, chg, fy) {
     if (b.k !== "p") continue;
     const headYears = [...head.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1]));
     if (headYears.length && Math.max(...headYears) < fy) continue;
-    const sents = sentencesOf(b.x.replace(/^[•–—-]\s*/, ""));
+    const sents = sentencesOf(b.x.replace(MARK, ""));
     for (let j = 0; j < sents.length; j++) {
       const s = sents[j];
       const m = PART.exec(s) || PART_ALT.exec(s);
@@ -278,11 +500,10 @@ export function partsMoved(blocks, chg, fy) {
       const name = partName(m[1]);
       if (!name) continue;
       // "Sales increased $4 million" under "Aerospace" is Aerospace's.
-      const ys = [...s.matchAll(/\b(20\d\d)\b/g)].map((x) => Number(x[1]));
-      if (ys.length && Math.max(...ys) < fy) continue;
+      if (staleYears(s, fy)) continue;
       if (!PART_NAME.test(name) || NOT_PART.test(name) || /\b(?:and|which|that|we|this|these)\b .*\b(?:was|were|had|is)\b/i.test(name)) continue;
       const v = money(m[4], m[5] || "") * (m[2] ? 1 : -1);
-      if (!m[5] || Math.abs(v) < 0.2 * Math.abs(chg.delta) || Math.abs(v) < 0.005 * Math.abs(chg.cur) || Math.abs(v) > 0.8 * Math.abs(chg.cur)) continue;
+      if (!m[5] || Math.abs(v) < least || Math.abs(v) > 0.8 * Math.abs(chg.cur)) continue;
       const next = sents[j + 1] || "";
       const said = CAUSE.test(s.slice(m[0].length)) ? s : /^(?:the|this|these) (?:[\w-]+ ){0,4}(?:increase|decrease|growth|decline|change)/i.test(next) && CAUSE.test(next) ? next : null;
       if (!said || !WHOLE.test(said) || /:$/.test(said) || EMPTY_CAUSE.test(said) || said.length > 560) continue;
@@ -290,15 +511,24 @@ export function partsMoved(blocks, chg, fy) {
       if (!seen.has(key)) seen.set(key, { name: name[0].toUpperCase() + name.slice(1), change: v, quote: said });
     }
   }
+  for (const r of tableParts(blocks, md, chg, fy, yearEnd, least)) if (!seen.has(r.name.toLowerCase())) seen.set(r.name.toLowerCase(), r);
   // A part that repeats another's dollars is the same money told twice.
   const out = [];
   for (const r of [...seen.values()].sort((a, b) => Math.abs(b.change) - Math.abs(a.change))) {
     const w = r.name.toLowerCase().split(/\W+/);
-    const twin = out.some((o) => Math.abs(o.change - r.change) <= 0.15 * Math.abs(o.change) && (w.every((x) => o.name.toLowerCase().includes(x)) || o.name.toLowerCase().split(/\W+/).every((x) => w.includes(x))));
+    const twin = out.some((o) => Math.abs(o.change - r.change) <= 0.01 * Math.abs(o.change) || Math.abs(o.change - r.change) <= 0.15 * Math.abs(o.change) && (w.every((x) => o.name.toLowerCase().includes(x)) || o.name.toLowerCase().split(/\W+/).every((x) => w.includes(x))));
     if (out.length < 3 && !twin) out.push(r);
   }
   // Together they must point the way the total went.
-  return out.some((r) => r.change > 0 === chg.delta > 0) ? out : [];
+  return flat || out.some((r) => r.change > 0 === chg.delta > 0) ? out : [];
+}
+
+// Oil majors, utilities and holding companies explain the year by each segment's earnings.
+export function earningsMoved(blocks, chg, fy, yearEnd) {
+  const md = mdnaBlocks(blocks);
+  if (!md || !chg || !Number.isFinite(chg.delta) || Math.abs(chg.pct) < 1) return [];
+  const rows = tableParts(blocks, md, chg, fy, yearEnd, 0.2 * Math.abs(chg.delta), true).sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 4);
+  return rows.some((r) => r.change > 0 === chg.delta > 0) ? rows : [];
 }
 
 // ---- customers ----
@@ -500,17 +730,26 @@ export function yearChanges(company, reportDate) {
   return out;
 }
 
-// Everything above for one 10-K, or null when it yields nothing.
-export function readAnnual(html, company, reportDate) {
+// Whether the document holds a discussion of the year at all. IBM, Wells Fargo and Progressive print
+// theirs in the annual report they attach as Exhibit 13.
+export const discussesYear = (html) => !!mdnaBlocks(blocksOf(html));
+
+// Everything above for one 10-K, or null when it yields nothing. `report` is the attached annual
+// report, { html, url }, when the form itself only points to it.
+export function readAnnual(html, company, reportDate, report = null) {
   const changes = yearChanges(company, reportDate);
   if (!changes) return null;
-  const blocks = blocksOf(html);
+  const form = blocksOf(html), blocks = report ? blocksOf(report.html) : form;
   const fy = Number(company.fy);
-  const why = whyMoved(blocks, changes, fy, company.periodEnd);
-  const parts = why.some((r) => r.key === "revenue") ? [] : partsMoved(blocks, changes.revenue, fy);
-  const customers = customersOf(factsOf(html, /ConcentrationRiskPercentage/), blocks, company.periodEnd);
+  const why = whyMoved(blocks, changes, fy, company.periodEnd, company.name);
+  let parts = why.some((r) => r.key === "revenue") ? [] : partsMoved(blocks, changes.revenue, fy, company.periodEnd);
+  if (!parts.length && !why.some((r) => r.key === "revenue" || r.key === "netIncome")) parts = earningsMoved(blocks, changes.netIncome, fy, company.periodEnd);
+  const customers = customersOf(factsOf(html, /ConcentrationRiskPercentage/), form, company.periodEnd);
   const assets = company.lines?.totalAssets;
-  const after = assets > 0 ? afterYearEnd(blocks, 0.02 * assets, company.periodEnd).map(({ amount, ...r }) => r) : [];
+  const events = (b) => (assets > 0 ? afterYearEnd(b, 0.02 * assets, company.periodEnd).map(({ amount, ...r }) => r) : []);
+  let after = events(form);
+  if (report && !after.length) after = events(blocks);
   if (!why.length && !parts.length && !customers && !after.length) return null;
-  return { fy, ...(why.length ? { why } : {}), ...(parts.length ? { parts } : {}), ...(customers ? { customers } : {}), ...(after.length ? { after } : {}) };
+  const url = report && (why.length || parts.length) ? { url: report.url } : {};
+  return { fy, ...url, ...(why.length ? { why } : {}), ...(parts.length ? { parts } : {}), ...(customers ? { customers } : {}), ...(after.length ? { after } : {}) };
 }

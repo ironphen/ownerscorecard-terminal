@@ -152,6 +152,7 @@ export function blocksOf(html) {
 }
 
 // Drop page furniture and rejoin the paragraphs it split.
+export const rejoin = (blocks) => tidy(blocks);
 function tidy(blocks) {
   const count = new Map();
   for (const b of blocks) if (b.k !== "t" && b.x.length <= 120) count.set(b.x, (count.get(b.x) || 0) + 1);
@@ -161,7 +162,10 @@ function tidy(blocks) {
   for (const b of blocks) {
     if (b.k === "t" ? b.rows.every((r) => r.every((c) => PAGE_FURNITURE.test(c) || RUNNING_FOOTER.test(c))) : furniture(b.x)) { broke = true; continue; }
     const last = out[out.length - 1];
-    if (broke && b.k === "p" && !b.b && !b.lead && last?.k === "p" && !/[.!?:;]["')]*$/.test(last.x)) last.x = `${last.x} ${b.x}`;
+    const goesOn = b.k === "p" && !b.b && !b.lead && last?.k === "p" && !/[.!?:;]["')]*$/.test(last.x);
+    // Some filings set every printed line as its own paragraph.
+    const wrapped = goesOn && last.x.length >= 60 && (/^[a-z(]/.test(b.x) || /(?:,|\b(?:of|the|and|or|to|in|by|for|with|a|an|from|our|due|driven|primarily|was|were|is|are|that|as))$/i.test(last.x));
+    if ((broke && goesOn) || wrapped) last.x = `${last.x} ${b.x}`;
     else out.push(b);
     broke = false;
   }
