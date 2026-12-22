@@ -1,4 +1,6 @@
 ---
+import { financialKind } from "../lib/archetype.mjs";
+import CapitalAllocation from "./CapitalAllocation.astro";
 import { capitalHistory } from "../lib/capital.mjs";
 import { fmtMoney, currencySymbol } from "../lib/fundamentals.mjs";
 
@@ -13,12 +15,14 @@ const per = (v) => (v == null ? "—" : `${sym}${v.toFixed(2)}`);
 
 const segs = cap
   ? [
-      { label: "Reinvested", amt: cap.capex, pctCfo: cap.pReinvest, color: "var(--viz-1)" },
-      { label: "Dividends", amt: cap.div, pctCfo: cap.pDiv, color: "var(--accent)" },
-      { label: "Buybacks", amt: cap.bb, pctCfo: cap.pBB, color: "var(--viz-2)" },
-      { label: cap.overspent ? "Funded by debt / cash" : "Retained (debt / cash)", amt: Math.max(0, cap.retained), pctCfo: cap.pRetained, color: "var(--viz-muted)", muted: true },
+      { label: "Reinvested", amt: cap.capex, pctCfo: cap.pReinvest, color: "var(--ink)" },
+      { label: "Dividends", amt: cap.div, pctCfo: cap.pDiv, color: "var(--ink-dim)" },
+      { label: "Buybacks", amt: cap.bb, pctCfo: cap.pBB, color: "var(--accent)" },
+      { label: cap.overspent ? "Funded by debt / cash" : "Retained (debt / cash)", amt: Math.max(0, cap.retained), pctCfo: cap.pRetained, color: "var(--rule-strong)", muted: true },
     ].filter((s) => s.amt > 0)
   : [];
+// Three years with operating cash draw the mix year by year; fewer draw one bar.
+const byYear = (company.history || []).filter((h) => h.lines?.cashFromOps > 0).length >= 3 && !financialKind(company);
 const totalUse = segs.reduce((a, s) => a + s.amt, 0) || 1;
 segs.forEach((s) => (s.w = (s.amt / totalUse) * 100));
 
@@ -173,13 +177,12 @@ const facts = cap
     </div>
 
     <p class="lede">
-      Over the record the business generated <b>{$(cap.cfo)}</b> of operating cash. Its use classifies as
-      <b>{cap.character}</b>.
+      Over the record the business generated <b>{$(cap.cfo)}</b> of operating cash.
     </p>
 
-    <div class="bar" role="img" aria-label="Allocation of operating cash">
+    {byYear ? null : <div class="bar" role="img" aria-label="Allocation of operating cash">
       {segs.map((s) => <span class="seg" style={`width:${s.w}%;background:${s.color}`} title={`${s.label} ${$(s.amt)}`}></span>)}
-    </div>
+    </div>}
     <ul class="legend">
       {segs.map((s) => (
         <li>
@@ -189,6 +192,8 @@ const facts = cap
         </li>
       ))}
     </ul>
+
+    <CapitalAllocation company={company} embedded />
 
     <ul class="facts">
       {facts.map((f) => (
@@ -207,7 +212,7 @@ const facts = cap
       blends each year’s purchases, so it is approximate.
     </p>
   </section>
-) : null}
+) : <CapitalAllocation company={company} />}
 
 <style>
   .cap { margin: 24px 0; }

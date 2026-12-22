@@ -123,6 +123,7 @@ const VERBATIM_BLOCKS = [
   /<div class="leadMore"[^]*?<\/div>/gi,
   /<p class="recentQuote"[^]*?<\/p>/gi,
   /<p class="bQ"[^]*?<\/p>/gi,
+  /<(p|blockquote) class="saidQ"[^]*?<\/\1>/gi, // the annual read: causes, events, customers
 ];
 const isCompanyPage = (p) => {
   const parts = p.split(sep);

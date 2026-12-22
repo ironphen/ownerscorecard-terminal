@@ -1,225 +1,83 @@
 ---
-// The business in brief. What the company sells (from its own segment mix), the
-// situation, the measured margin fingerprint, and the record's return on capital and
-// owner earnings, stated as facts with no verdict. For the names carrying a reviewed
-// note (docs/qualitative-doctrine.md), the two descriptive reads are drafted from the
-// company's own filings and reviewed by hand, and the footer says so; "is it a good
-// business" stays computed. The company's own description and the industry sit in
-// the page header above this.
+// The company in its own terms: the situation the record shows, the reviewed note where one is
+// written, and who pays. Nothing here restates a ratio; the returns, margins and cash measures have
+// one home each, in the vital signs, the record and the scorecard.
 import language from "../data/language.json";
-import segmentsData from "../data/segments.json";
-import { compositionSentence } from "../lib/segments.mjs";
-import { classify } from "../lib/archetype.mjs";
-import { roicValue, ownerEarningsMargin, ownerEarningsBasis, cashConversionCycle, debtTrusted } from "../lib/fundamentals.mjs";
-import { financialQuality } from "../lib/financials.mjs";
-import { reitQuality } from "../lib/reits.mjs";
-import { insurerQuality } from "../lib/insurers.mjs";
-import { feeQuality } from "../lib/feeFinancials.mjs";
-import { managedCareQuality } from "../lib/managedCare.mjs";
-import { financialKind, financialSubtype } from "../lib/archetype.mjs";
-import { businessLensLine, businessPhrase, industryLensClause, weakLede, approvedLede, pickNote, cleanOwnerFlags, customerConcentration } from "../lib/business.mjs";
-import ledeAudit from "../data/ledeAudit.json";
-import { needleReport } from "../lib/needle.mjs";
 import notes from "../data/notes.json";
+import { classify } from "../lib/archetype.mjs";
+import { pickNote, cleanOwnerFlags, customerConcentration } from "../lib/business.mjs";
 
 const { company } = Astro.props;
-const cls = classify(company);
 const L = language?.companies?.[company.ticker] || null;
 const sourceUrl = L?.sourceUrl || null;
-
-const fk = financialKind(company);
-
-// A figure that rounds to zero prints without a sign: "−0%" is not a reading.
-const pc = (v, dp = 0) => { if (v == null) return "—"; const n = (Math.abs(v) * 100).toFixed(dp); return `${v < 0 && Number(n) !== 0 ? "−" : ""}${n}%`; };
-const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-
-// A reviewed, model-drafted note (docs/qualitative-doctrine.md) for the names a human
-// has written up: it supplies the two descriptive reads in place of the computed
-// template. Absent or unreviewed, everything below falls back to the template, so the
-// 800-plus names without a note are unchanged. The note carries prose only — every
-// figure on the page stays arithmetic in the sections below.
 const note = pickNote(notes, company.ticker);
+const overlays = classify(company).overlays || [];
 
-// What moves the needle: the reviewed note when present; else, for a non-financial with a readable
-// margin record, the measured fingerprint computed from THIS company's own record (lib/needle.mjs),
-// capstoned by the one industry lens the margins can't show (patent cliff, operating ratio, commodity
-// price); else that one-line lens alone — financials, whose lens is statement-specific, and names too
-// thin to read a shape. Null when none applies, and the row drops unless the filing flags a driver.
-const computedNeedle = (note?.needle || fk) ? null : needleReport(company);
-const lensClause = computedNeedle ? industryLensClause(company) : null;
-const lever = note?.needle
-  || (computedNeedle ? computedNeedle.text + (lensClause ? " " + lensClause : "") : businessLensLine(company));
-
-// The profit-engine split (when the biggest seller isn't where the profit is made) lives in its
-// own "Where the money comes from" section below, which renders it as that section's headline. The
-// brief no longer pre-announces it here — one home for one fact.
-const seg = segmentsData?.companies?.[company.ticker];
-
-// Make the industry lens company-specific by pointing to the filing's own top flagged
-// driver, reusing the same ownerFlags the section below sets against the numbers. A
-// pointer, not a repeat: the quote and the weld stay in "what the filing emphasizes".
-const DRIVER_LENSES = new Set(["Customer concentration", "Pricing power & competition", "Supplier & input dependence", "Concentrated dependence", "Cyclicality & demand"]);
-// The pointer inherits the display gate the flag itself must pass below (audit-fix item 6): a
-// concentration flag whose weld nulls — a deposit-basis or channel-mix sentence wearing the
-// lens's clothes — cannot drive "the filing leans hardest on X" when the section under it will
-// refuse to show that very flag as a figure. JPMorgan's deposit-growth pointer and
-// Progressive's channel-mix pointer both die on this one rule.
-const oflags = cleanOwnerFlags(L?.ownerFlags).filter((f) => f.lens !== "Customer concentration" || customerConcentration(f.quote) != null);
-const topFlag = oflags.find((f) => DRIVER_LENSES.has(f.lens)) || oflags[0] || null;
-const flagPointer = topFlag
-  ? ` The filing flags ${topFlag.lens.toLowerCase()}; its words are quoted below.`
-  : "";
-
-// What it is: the segment mix when it actually informs (same gate as the section below,
-// from lib/segments.mjs, so the two never disagree). Geography answers where, not what,
-// so the brief asks only for segments or product lines. The computed phrase lives in
-// lib/business.mjs and is shown only when the hero is carrying the filing's own words.
-const composition = compositionSentence(seg) || "";
-// The hero (page header) opens with, in order: the filing's verbatim description, else this
-// segment composition, else the computed industry phrase. Show here whatever the hero is NOT
-// showing, so the two read as a pair instead of repeating — the mix beside the filing's own
-// words, or the industry lens beside the mix.
-// When a reviewed note is present, the hero opens with its "what it is" prose, so the
-// brief shows only the complement — the revenue mix when it actually informs — and never
-// repeats the prose. Without a note, the original chain: the segment mix or the computed
-// phrase, whichever the hero is not already showing.
-// Show the COMPLEMENT of the hero, never a second copy of it. The hero opens with, in order: the
-// filing's verbatim words, else the segment mix, else the computed industry phrase. So when the hero
-// is on the filing's words (or a reviewed note), the brief adds the mix; when the hero is on the mix,
-// the brief adds the industry lens; when the hero is already down to the computed phrase, the brief
-// has nothing left to add and the row drops — rather than printing the same phrase twice in 200px.
-const heroVerbatim = !!(L?.business && !weakLede(L?.business) && approvedLede(ledeAudit, company.ticker, L?.business));
-const whatItIs = note
-  ? (composition || null)
-  : heroVerbatim
-  ? (composition || null)
-  : (composition ? businessPhrase(company) : null);
-
-// Is it a good business? The measured facts only: return on capital across the whole record
-// (with the one caveat modern accounting demands: buybacks and expensed R&D and brands shrink
-// invested capital and inflate the ratio), then the harder-to-game cash measure, owner earnings.
-const H = (company.history || []).filter((h) => h?.lines?.revenue != null);
-const roicSeries = H.map((h) => roicValue(h.lines)).filter((v) => v != null);
-const roicMed = median(roicSeries);
-const roicAbove = roicSeries.filter((v) => v >= 0.15).length;
-
-const annual = company.lines || {};
-const invested = annual.totalDebt != null && annual.stockholdersEquity != null
-  ? annual.totalDebt + annual.stockholdersEquity - (annual.cashAndEquivalents || 0) : null;
-const investedIntensity = invested != null && annual.revenue ? invested / annual.revenue : null;
-const roicInflated = cls.sector.key === "assetLight"
-  || (investedIntensity != null && investedIntensity < 0.3)
-  || (roicMed != null && roicMed > 0.3);
-
-const oeSeries = H.map((h) => ownerEarningsMargin(h.lines, company)).filter((v) => v != null);
-const oeMed = median(oeSeries);
-const oePositive = oeSeries.filter((v) => v > 0).length;
-const ccc = cashConversionCycle(company);
-const negativeCCC = ccc && /Negative/.test(ccc.label);
-
-// Banks read on ROE, insurers on the combined ratio and float, REITs on operating cash, asset
-// managers and exchanges on fee margins, health plans on the medical loss ratio, none
-// on ROIC; route each financial kind to its own lens (fk resolved above).
-// The quality read restates single-period ratios (a bank's efficiency ratio, a REIT's payout)
-// beside the vital-signs strip, and the strip reads the freshest twelve months (TTM). Feed the
-// quality functions the same TTM-first lines, or the brief says "52% efficiency ratio" while the
-// strip above it says 53% — two figures, no basis named (JPM). The through-the-record medians
-// those functions compute read `history` and are untouched.
-const isFin = !!fk;
-const coCurrent = company.ttm?.lines ? { ...company, lines: company.ttm.lines } : company;
-let moat = fk === "reit" ? reitQuality(coCurrent)
-  : fk === "insurer" ? insurerQuality(coCurrent, financialSubtype(company))
-  : fk === "managedCare" ? managedCareQuality(coCurrent)
-  : fk === "fee" ? feeQuality(coCurrent, financialSubtype(company))
-  : fk === "bank" ? financialQuality(coCurrent, financialSubtype(company))
-  : null;
-const debtOk = debtTrusted(company);
-if (!isFin && debtOk && roicSeries.length >= 3 && roicMed != null) {
-  const n = roicSeries.length;
-  const band = roicMed >= 0.2 ? "high" : roicMed >= 0.13 ? "mid" : roicMed >= 0.07 ? "low" : "poor";
-
-  let s1 = `Return on capital: median ${pc(roicMed)} across the record, above 15% in ${roicAbove} of ${n} years.`;
-  if (roicInflated && (band === "high" || band === "mid"))
-    s1 += " Buybacks and expensed R&D and brand spending shrink the capital base, so the ratio overstates the underlying return.";
-
-  // Three years with a figure at least, the same floor the return-on-capital sentence has.
-  const s2 = oeMed != null && oeSeries.length >= 3
-    ? `Owner earnings${ownerEarningsBasis(company).after ? "" : ", before stock comp"}: median ${pc(oeMed)} of revenue, positive in ${oePositive} of ${oeSeries.length} years.`
-    : "";
-  // Stated only when materially negative: a cycle of a day or two either side of zero is not a fact
-  // about how the business is funded (the same −5-day floor lib/needle.mjs uses).
-  const cccDays = negativeCCC ? parseInt(String(ccc.value).replace("−", "-"), 10) : null;
-  const s3 = cccDays != null && cccDays <= -5 ? `The cash conversion cycle is negative, at −${Math.abs(cccDays)} days.` : "";
-
-  // A regulated utility's returns land low by design: a commission caps them. The SIC class is
-  // the same line the archetype's utility handling draws.
-  const sicN = Number(company?.sic) || 0;
-  const s4 = sicN >= 4900 && sicN <= 4991 && band !== "high"
-    ? "Its prices and allowed return are set by utility commissions."
-    : "";
-
-  moat = { text: [s1, s2, s3, s4].filter(Boolean).join(" ") };
-}
-
-const overlays = cls.overlays || [];
-const needleRow = !!(lever || (!note && flagPointer));
-// Nothing to state (a thin record in an unnamed industry, with no segment mix): render no section.
-const hasRows = !!(whatItIs || overlays.length || needleRow || moat);
+// Customers at a stated share of revenue, as the filing tags them, with the years the filing gives.
+// The tagged table is this year's or it is nothing. Before a filing has been read that way, the one
+// sentence that names a concentration stands in.
+const annual = L?.annual && Number(L.annual.fy) === Number(company.fy) ? L.annual : null;
+const cust = annual?.customers || null;
+const anonymous = cust ? cust.rows.filter((r) => !r.name).length : 0;
+let nth = 0;
+const rows = (cust?.rows || []).map((r) => ({ name: r.name || (anonymous > 1 ? `Customer ${String.fromCharCode(65 + nth++)}` : "Largest customer"), pct: r.pct }));
+const years = [0, 1, 2].filter((y) => rows.some((r) => r.pct[y] != null));
+const flag = cust ? null : cleanOwnerFlags(L?.ownerFlags).find((f) => f.lens === "Customer concentration");
+const told = flag && customerConcentration(flag.quote) ? flag.quote : null;
+const quote = cust?.quote || told;
+const share = (v) => (v == null ? "—" : `${Number((v * 100).toFixed(1))}%`);
+const show = !!(overlays.length || note?.needle || rows.length || quote);
 ---
 
-{hasRows ? (
+{show ? (
 <section class="brief">
-  <div class="head">
-    <h3 class="secTitle">The business in brief</h3>
-    {sourceUrl ? <a class="src" href={sourceUrl} target="_blank" rel="noopener">read the 10-K →</a> : null}
-  </div>
-
   <dl class="reads">
-    {whatItIs ? (
-      <div class="r">
-        <dt>What it is</dt>
-        <dd>{whatItIs}</dd>
-      </div>
-    ) : null}
     {overlays.length ? (
       <div class="r">
         <dt>Situation</dt>
-        <dd>{overlays.map((o) => <span class="ov"><b>{o.label}.</b> {o.reason.charAt(0).toUpperCase() + o.reason.slice(1)}. </span>)}</dd>
+        <dd>{overlays.map((o) => <span class="ov"><b>{o.label}.</b>{" "}{o.reason.charAt(0).toUpperCase() + o.reason.slice(1)}. </span>)}</dd>
       </div>
     ) : null}
-    {needleRow ? (
+    {note?.needle ? (
       <div class="r">
         <dt>What moves the needle</dt>
-        <dd>{lever}{note ? "" : flagPointer}</dd>
+        <dd>{note.needle} <span class="rev">Drafted from the filings, reviewed by hand.</span></dd>
       </div>
     ) : null}
-    {moat ? (
+    {rows.length || quote ? (
       <div class="r">
-        <dt>Is it a good business?</dt>
-        <dd>{moat.text}</dd>
+        <dt>Largest customers</dt>
+        <dd>
+          {rows.length ? (
+            <table class="cust">
+              <thead><tr><th>Share of revenue</th>{years.map((y) => <th class="n">FY{company.fy - y}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((r) => <tr><td>{r.name}</td>{years.map((y) => <td class="n">{share(r.pct[y])}</td>)}</tr>)}
+              </tbody>
+            </table>
+          ) : null}
+          {quote ? <blockquote class="saidQ">“{quote}”{sourceUrl ? <a class="src" href={sourceUrl} target="_blank" rel="noopener">the filing →</a> : null}</blockquote> : null}
+        </dd>
       </div>
     ) : null}
   </dl>
-
-  {note ? <p class="foot">Drafted from the company's filings and reviewed by hand.</p> : null}
 </section>
 ) : null}
 
 <style>
-  .brief { margin: 24px 0; }
-  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
-  .head h2 { margin: 0; }
-  .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .intro { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin: 9px 0 0; max-width: 70ch; }
-
-  .reads { margin: 14px 0 0; }
+  .brief { margin: 14px 0 24px; }
+  .reads { margin: 0; }
   .r { display: grid; grid-template-columns: 190px 1fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
   .r dt { font-family: var(--sans); font-weight: 700; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  .r dd { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink-soft); max-width: 72ch; }
+  .r dd { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink-soft); max-width: 78ch; min-width: 0; }
   .ov b { color: var(--ink); }
-  .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 14px; padding-top: 10px; max-width: 72ch; }
-
-  @media (max-width: 560px) {
-    .r { grid-template-columns: 1fr; gap: 4px; }
-  }
+  .rev { font-size: 12px; color: var(--muted); }
+  .cust { border-collapse: collapse; font-size: 14px; min-width: min(420px, 100%); }
+  .cust th { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding: 0 0 4px; }
+  .cust td { padding: 4px 0; border-top: 1px solid var(--rule); color: var(--ink); }
+  .cust .n { text-align: right; padding-left: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  blockquote { font-family: var(--serif); font-size: 14px; line-height: 1.5; border-left: 2px solid var(--rule-strong); padding: 1px 0 1px 12px; margin: 10px 0 0; overflow-wrap: anywhere; }
+  blockquote:first-child { margin-top: 0; }
+  .src { font-family: var(--sans); font-size: 11px; color: var(--accent); margin-left: 8px; white-space: nowrap; }
+  @media (max-width: 560px) { .r { grid-template-columns: 1fr; gap: 4px; } }
 </style>
