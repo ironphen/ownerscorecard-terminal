@@ -84,8 +84,9 @@ permissions:
 # group shared across the data workflows: GitHub keeps a single pending slot per group and
 # silently CANCELS the older pending run when a third queues, which would drop a whole weekly
 # refresh with no email. Cross-workflow push races stay with the rebase-retry push loop.
+# A trial (the debug input) commits nothing, so it need not wait its turn.
 concurrency:
-  group: fundamentals
+  group: fundamentals${{ inputs.debug && format('-trial-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -112,6 +113,7 @@ jobs:
       # because it comes out of this job's six hours. Before npm ci, so the install matches the
       # checkout the run ends up on.
       - name: Let a running wire publish first
+        if: ${{ github.event.inputs.debug == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
