@@ -2,7 +2,7 @@
 // One day of the wire: the filings that carry news as headlines, the biggest first, and the routine
 // ones folded under a count. Every filing is on the page. Which is which, and the order, come from
 // dayRows in src/lib/newsdesk.mjs; the rolling wire and each day's permanent page both use this.
-import { SECTION_NAME, SOURCE_NAME, headlineName } from "../lib/newsdesk.mjs";
+import { SOURCE_NAME, headlineName } from "../lib/newsdesk.mjs";
 import { perfLine } from "../lib/wirePerf.mjs";
 const { news, routine, companies, linked = null, note = () => null, open = false } = Astro.props;
 const known = linked || new Set((companies || []).map((c) => String(c.ticker).toUpperCase()));
@@ -23,7 +23,7 @@ const meta = (s) => (s.bare ? s.item.label : `${tidyName(s)} · ${s.item.label} 
         <li data-t={[s.ticker, ...s.also].join(" ")} data-s={s.section} data-q={search(s)}>
           {known.has(s.ticker) ? <a class="t" href={`/c/${s.ticker}`}>{s.ticker}</a> : <span class="t">{s.ticker}</span>}
           <div class="b">
-            <p class="h">{s.section === "flags" ? <span class="flag">{SECTION_NAME.flags}</span> : null}{known.has(s.ticker) ? <a href={`/c/${s.ticker}`}>{line(s)}</a> : line(s)}</p>
+            <p class="h">{s.section === "flags" ? <span class="flag">Red flag</span> : null}{known.has(s.ticker) ? <a href={`/c/${s.ticker}`}>{line(s)}</a> : line(s)}</p>
             {perfLine(s.item.performance) ? <p class="fig">{perfLine(s.item.performance)}</p> : null}
             {s.item.performance?.driver ? <p class="q">“{s.item.performance.driver}”</p> : null}
             <p class="m">{meta(s)}{note(s.item) ? <> · {note(s.item)}</> : null}</p>
