@@ -6,6 +6,7 @@ import fundamentals from "../data/fundamentals.json";
 import wire from "../data/wire.json";
 import upcoming from "../data/upcoming.json";
 import { edition, layout, headlineName, standingRecord } from "../lib/newsdesk.mjs";
+import { chartFor } from "../lib/recordNews.mjs";
 import { weekAhead } from "../lib/weekAhead.mjs";
 import { fmtMD } from "../lib/filingRhythm.mjs";
 
@@ -19,6 +20,10 @@ for (const d of [...new Set(items.map((i) => i.date))].sort().reverse().slice(0,
 }
 const { date, stories } = edition(items, companies, reads, { days: 5 });
 const { lead, top, sections } = layout(stories);
+
+// A lead with no figures of its own is set beside the company's revenue record.
+const leadCo = lead && companies.find((c) => String(c.ticker).toUpperCase() === lead.ticker);
+const leadChart = lead?.chart || (leadCo ? chartFor(leadCo, { basis: "fy", period: leadCo.periodEnd }, "revenue") : null);
 
 const today = new Date().toISOString().slice(0, 10);
 const { dueSoon } = weekAhead(upcoming, companies, items, today);
@@ -50,11 +55,11 @@ const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf
     </div>
 
     <div class="front">
-      <article class="lead" data-accn={lead.accn}>
+      <article class:list={["lead", lead.headline.length > 90 && "long"]} data-accn={lead.accn}>
         <p class="kick"><span class:list={["sec", lead.section]}>{SECTION[lead.section]}</span><a href={`/c/${lead.ticker}`}>{lead.ticker}</a><span class="fresh" hidden>New</span></p>
         <h3><a href={`/c/${lead.ticker}`}>{lead.headline}</a></h3>
         {lead.deck ? <p class="deck">{clip(lead.deck, 420)}</p> : null}
-        {lead.chart ? <NewsChart chart={lead.chart} /> : null}
+        {leadChart ? <NewsChart chart={leadChart} /> : null}
         <p class="meta">{short(lead.date)} · {lead.form} · {SOURCE[lead.source]}{lead.url ? <> · <a href={lead.url} target="_blank" rel="noopener">read it</a></> : null}</p>
       </article>
       <div class="tops">
@@ -153,6 +158,7 @@ const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf
   .front { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 32px; padding: 22px 0 26px; }
   .lead { border-right: 1px solid var(--rule); padding-right: 32px; }
   .lead h3 { font-size: clamp(26px, 2.9vw, 36px); line-height: 1.12; }
+  .lead.long h3 { font-size: clamp(23px, 2.2vw, 28px); line-height: 1.18; }
   .lead .deck { font-size: 16px; margin-top: 14px; }
   .tops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-content: start; }
   .tops article { padding: 0 0 18px; }
@@ -187,5 +193,6 @@ const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf
     .tops, .sections, .slate { grid-template-columns: minmax(0, 1fr); }
     .tops article + article { border-top: 1px solid var(--rule); padding-top: 16px; }
     .dateline .all { margin-left: 0; }
+    .sections li:nth-child(n + 4) { display: none; }
   }
 </style>

@@ -10,7 +10,7 @@ import { secondaryListings } from "./listings.mjs";
 
 // "Trane Technologies plc" → "Trane Technologies". What a headline calls the company.
 export function headlineName(name) {
-  let s = String(name || "").replace(/\s*\/[A-Z]{2,3}\/?\s*$/, "").replace(/\s*\(.*?\)\s*/g, " ").replace(/^DBA /, "").replace(/\s+(?:Series|Class) [A-Z]\b.*$/, "").trim();
+  let s = String(name || "").replace(/\s*\/[A-Z]{2,3}\/?\s*$/, "").replace(/\s*\(.*?\)\s*/g, " ").replace(/^DBA /, "").replace(/\s+(?:(?:Series|Class) [A-Z]\b|(?:Common|Ordinary|Capital) (?:Stock|Shares?)\b).*$/, "").trim();
   for (let k = 0; k < 3; k++)
     s = s.replace(/[,\s]+(?:incorporated|inc|corporation|corp|company|co|ltd|limited|plc|llc|l\.?p|n\.?v|s\.?a|se|ag|the)\.?$/i, "").replace(/\s+(?:&|and)$/i, "").trim();
   // "The Hershey" reads as "Hershey" once "Company" is gone.
@@ -213,7 +213,7 @@ export function storyOf(item, company, read) {
 // leans on no term defined elsewhere. A red flag is never read out of one.
 const BRIEFS = new Set(["deal", "dealClosed", "spinoff", "split", "buyback", "dividendChange", "offering", "fda"]);
 function briefKind(line, co) {
-  if (line.length > 260 || /^(?:As |The Company|Our |We |This |These |In connection|Pursuant)|\bas defined\b|incentive|compensation|award (?:agreement|plan)|bonus|severance|retention|employment agreement|by-?laws|articles|certificate of|issued a press release|401\(k\)|\bBorrowers?\b|\b(?:Acquired Company|Merger Sub|Parent)\b|annual meeting|trading plan/i.test(line)) return null;
+  if (line.length > 260 || /^(?:As |The Company|Our |We |This |These |In connection|Pursuant)|\bas defined\b|incentive|compensation|award (?:agreement|plan)|bonus|severance|retention|employment agreement|by-?laws|articles|certificate of|issued a press release|presented information|presentation|401\(k\)|\bBorrowers?\b|\b(?:Acquired Company|Merger Sub|Parent)\b|annual meeting|trading plan/i.test(line)) return null;
   if (!line.toLowerCase().includes(co.split(" ")[0].toLowerCase())) return null;
   const k = kindOf(line);
   return BRIEFS.has(k.kind) ? k : null;
@@ -265,7 +265,8 @@ export function edition(items, companies, reads, { days = 4 } = {}) {
   const seen = new Set(), heads = new Set();
   const stories = out.filter((s) => {
     const h = s.headline.toLowerCase().replace(/[^a-z0-9]/g, "");
-    if (seen.has(s.cik || s.ticker) || heads.has(h)) return false;
+    // The two sides of a merger often file one release under two lengths of the same headline.
+    if (seen.has(s.cik || s.ticker) || [...heads].some((x) => x === h || (Math.min(x.length, h.length) > 40 && (x.startsWith(h) || h.startsWith(x))))) return false;
     seen.add(s.cik || s.ticker); heads.add(h);
     return true;
   });
