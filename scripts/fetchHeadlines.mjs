@@ -6,7 +6,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fetch } from "undici";
 
-const UA = process.env.SEC_USER_AGENT;
+const UA = process.env.SEC_USER_AGENT || "filings-reader/1.0";
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split("=")[1] : d; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dataDir = path.join(process.cwd(), "src", "data");
@@ -21,7 +21,7 @@ async function getText(url) {
         throw new Error(`HTTP ${res.status}`);
       }
       return await res.text();
-    } catch (e) { if (a === 3) return null; await sleep(1000 * a); }
+    } catch (e) { if (a === 3) { console.warn(`  ! ${url}: ${e.message}`); return null; } await sleep(1000 * a); }
   }
 }
 
@@ -70,5 +70,4 @@ async function sample(n, offset) {
   }
 }
 
-if (!UA) { console.error("SEC_USER_AGENT is not set"); process.exit(1); }
 if (arg("sample")) await sample(Number(arg("sample")), Number(arg("offset", 0)));
