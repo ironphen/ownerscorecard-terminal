@@ -6,7 +6,7 @@
 import segmentsData from "../data/segments.json";
 import language from "../data/language.json";
 import { fmtMoney } from "../lib/fundamentals.mjs";
-import { pickPrimaryBreakdown } from "../lib/segments.mjs";
+import { beforeEliminations, pickPrimaryBreakdown, shareBase } from "../lib/segments.mjs";
 
 const { company } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
@@ -61,7 +61,9 @@ const anyLoss = hasProfitBar && primary.items.some((i) => (i.operatingIncome ?? 
 const measure = primaryRaw?.profitMeasure ? clean(primaryRaw.profitMeasure) : null;
 const profitName = measure && measure.length <= 60 ? measure : "Segment profit";
 
-const share = (v) => (total ? (Math.abs(v / total) < 0.01 ? "<1%" : `${pct(v / total)}%`) : "—");
+const linked = beforeEliminations(primaryRaw);
+const base = primaryRaw ? shareBase(primaryRaw, total) : total;
+const share = (v) => (base ? (Math.abs(v / base) < 0.01 ? "<1%" : `${pct(v / base)}%`) : "—");
 const change = (now, then) => {
   if (now == null || !(then > 0)) return "—";
   const p = (100 * (now - then)) / then;
@@ -85,7 +87,7 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
       <div class="blabel">Revenue <span class="dim">{sectionTitle}{S.fy ? `, FY${S.fy}` : ""}</span></div>
       <div class="bar" role="img" aria-label={`Revenue ${sectionTitle}`}>
         {primary.items.map((it) => (
-          <span class="seg" style={`width:${(it.revenue / total) * 100}%;background:${it.color}`} title={`${it.label} ${pct(it.revenue / total)}%`}></span>
+          <span class="seg" style={`width:${(it.revenue / base) * 100}%;background:${it.color}`} title={`${it.label} ${pct(it.revenue / base)}%`}></span>
         ))}
       </div>
     </div>
@@ -139,7 +141,7 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
       </div>
     ) : null}
 
-    <p class="foot">Shares are of total revenue.{hasProfitBar ? <> Profit is {measure ? <>the company's own measure, &ldquo;{profitName}&rdquo;</> : "operating income"}, before corporate costs it does not assign to a segment.</> : null}</p>
+    <p class="foot">{linked ? `Segment revenue includes sales to other segments, so it adds to more than the ${$(total)} total; shares are of the sum.` : "Shares are of total revenue."}{hasProfitBar ? <> Profit is {measure ? <>the company's own measure, &ldquo;{profitName}&rdquo;</> : "operating income"}, before corporate costs it does not assign to a segment.</> : null}</p>
   </section>
 ) : null}
 

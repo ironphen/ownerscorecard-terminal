@@ -726,7 +726,7 @@ export function descriptionsOf(blocks, name, ticker = "") {
         // "Ameren Illinois supplies…" is said of a subsidiary, not of Ameren.
         const next = own.test(bare) ? (bare.match(new RegExp(`^(?:${esc(token)})((?: [A-Z][\\w&’'-]*)+)`)) || [])[1] : "";
         const stranger = (next || "").trim().split(/\s+/).find((w) => w && !COMPANY_WORD.test(w) && !String(name).toLowerCase().includes(w.toLowerCase().replace(/['’]s$/, "")));
-        const less = (FORMAL.test(bare) && !WORKS.test(bare.replace(/^.*?\b(?:is|are)\b/i, "")) ? 6 : 0) + (STRUCTURE.test(bare) ? 5 : 0) + (AIM.test(bare) ? 4 : 0) + (EMPTY_WORDS.test(bare) ? 5 : 0) + (stranger ? 5 : 0);
+        const less = (FORMAL.test(bare) && !WORKS.test(bare.replace(/^.*?\b(?:is|are)\b/i, "")) ? 8 : 0) + (STRUCTURE.test(bare) ? 8 : 0) + (AIM.test(bare) ? 5 : 0) + (EMPTY_WORDS.test(bare) ? 8 : 0) + (stranger ? 8 : 0);
         all.push({ score: score - less, s });
       });
     }

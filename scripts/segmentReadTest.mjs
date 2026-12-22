@@ -58,6 +58,34 @@ check("a year before that does not add up is left out", !("revenuePrior" in r.by
 r = read([fact("RevenuesNetOfInterestExpense", 70, "x:Consumer", [OPERATING]), fact("RevenuesNetOfInterestExpense", 30, "x:Markets", [OPERATING])]);
 check("a bank's net revenue counts as revenue", String(revenues(r)) === "70,30", r);
 
+r = read([fact(REV, 63, "x:A", [OPERATING]), fact(REV, 33, "x:B", [OPERATING]), fact(REV, 96, "x:AAndBMember", [OPERATING])]);
+check("a member that is two segments together is not a third", String(revenues(r)) === "63,33", r);
+r = read([fact(REV, 80, "x:Lower48"), fact(REV, 11, "x:Alaska"), fact(REV, 12.6, "x:Europe"), fact(REV, 7, "x:Canada"), fact(REV, 3.4, "x:Asia")]);
+check("a segment that is merely near the overshoot is not taken for a subtotal", !r?.bySegment, r);
+r = read([fact(REV, 60, "x:AMember"), fact(REV, 40, "x:BMember"), fact(REV, 100, "x:TotalReportableSegmentsMember"), fact(REV, 0, "x:CMember")]);
+check("a total and an empty segment are left out", String(revenues(r)) === "60,40", r);
+r = read([fact(REV, 60, "x:AMember"), fact(REV, 36, "x:BMember"), fact(REV, 4, "x:OtherMember"), fact(REV, 4, "x:OtherCountriesMember")]);
+check("one part under two names is counted once", String(revenues(r)) === "60,36,4", r);
+
+const HOME = dim("StatementGeographicalAxis", "country:US"), ABROAD = dim("StatementGeographicalAxis", "us-gaap:NonUsMember");
+r = read([fact(REV, 20, "x:Up", [HOME]), fact(REV, 25, "x:Up", [ABROAD]), fact(REV, 30, "x:Down", [HOME]), fact(REV, 25, "x:Down", [ABROAD])]);
+check("home and abroad together make the segment", String(revenues(r)) === "55,45", r);
+r = read([fact(REV, 60, "x:AmericasSegmentMember", [dim("StatementGeographicalAxis", "srt:AmericasMember")]), fact(REV, 40, "x:EuropeSegmentMember", [dim("StatementGeographicalAxis", "srt:EuropeMember")])]);
+check("a region that repeats the segment's name is no slice of it", String(revenues(r)) === "60,40", r);
+
+const linked = [fact(REV, 80, "x:Insurance", [OPERATING]), fact(REV, 45, "x:Care", [OPERATING])];
+r = read([...linked, fact(REV, -25, "us-gaap:IntersegmentEliminationMember", [], "current", "ConsolidationItemsAxis")]);
+check("segments that sell to each other pass when the eliminations close the gap", String(revenues(r)) === "80,45" && r.bySegment.reconcile === 1.25, r);
+r = read([...linked, fact(REV, -20, "us-gaap:IntersegmentEliminationMember", [dim("ProductOrServiceAxis", "x:Drugs")], "current", "ConsolidationItemsAxis"), fact(REV, -5, "us-gaap:IntersegmentEliminationMember", [dim("ProductOrServiceAxis", "x:Care")], "current", "ConsolidationItemsAxis")]);
+check("eliminations given product by product are added up", String(revenues(r)) === "80,45", r);
+r = read([...linked, fact(REV, -12, "us-gaap:IntersegmentEliminationMember", [], "current", "ConsolidationItemsAxis")]);
+check("eliminations that do not close it leave the segments out", !r?.bySegment, r);
+
+r = read([fact("bac:RevenuesNetOfInterestExpenseFullTaxEquivalentBasis", 70, "x:Consumer", [OPERATING]), fact("bac:RevenuesNetOfInterestExpenseFullTaxEquivalentBasis", 30, "x:Markets", [OPERATING])]);
+check("a company's own revenue concept counts where no standard one adds up", String(revenues(r)) === "70,30", r);
+r = read([fact("x:RevenuesExcludingGainsPercentage", 70, "x:A"), fact("x:RevenuesExcludingGainsPercentage", 30, "x:B")]);
+check("a percentage of revenue is not revenue", !r?.bySegment, r);
+
 const contexts = new Map([["c1", { dims: [], current: true, prior: false }], ["c2", { dims: [], current: false, prior: true }], ["c3", { dims: [], current: false, prior: false }]]);
 const xml = `<us-gaap:Revenues contextRef="c1" decimals="-6" id="f1" unitRef="usd">100</us-gaap:Revenues><us-gaap:Revenues unitRef="usd" contextRef="c2">90</us-gaap:Revenues><us-gaap:Revenues contextRef="c3" unitRef="usd">20</us-gaap:Revenues><dei:Year contextRef="c1">2026</dei:Year>`;
 const f = annualFacts(xml, contexts);

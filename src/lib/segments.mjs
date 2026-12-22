@@ -14,6 +14,11 @@
 const AGG_MEMBER = /^(OperatingSegments|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment)Member$/i;
 export const isAggregate = (qn) => AGG_MEMBER.test(String(qn || "").split(":").pop());
 
+// What a part is a share of. Segments that sell to each other add to more than the revenue on record
+// (CVS's to 118% of it); a share of the smaller figure would run past the whole, so it is of their sum.
+export const beforeEliminations = (b) => (b?.reconcile ?? 1) > 1.1;
+export const shareBase = (b, total) => (beforeEliminations(b) ? b.items.reduce((a, i) => a + i.revenue, 0) : total);
+
 export function informativeBreakdown(b, kind, total) {
   if (!b || !total) return false;
   const items = [...(b.items || [])].filter((i) => i.revenue > 0).sort((a, c) => c.revenue - a.revenue);
@@ -51,7 +56,7 @@ export const cleanSegLabel = (s) => String(s || "").replace(/&amp;/gi, "&").repl
 export function compositionSentence(S) {
   const pick = pickPrimaryBreakdown(S, ["segment", "product"]);
   if (!pick?.raw || !S?.revenueTotal) return null;
-  const total = S.revenueTotal;
+  const total = shareBase(pick.raw, S.revenueTotal);
   const kindWord = pick.kind === "product" ? "line" : "segment";
   const sorted = [...pick.raw.items].filter((it) => it.revenue > 0).sort((a, b) => b.revenue - a.revenue);
   const big = sorted.filter((it) => (100 * it.revenue) / total >= 1);

@@ -7,7 +7,12 @@
 // through. Any other extra mark (a region inside a segment, a product inside a segment) makes it a
 // different, smaller figure, and it is left alone.
 //
-// Every breakdown must still add up to the revenue on record, or nothing is shown.
+// Two marks are not a smaller figure either: one that repeats the segment's own name (a region called
+// "Americas" on the Americas segment), and the pair "United States" and "outside it", whose sum is the
+// segment (the oil companies tag nothing else).
+//
+// Every breakdown must still add up to the revenue on record, or nothing is shown. Segments that sell
+// to each other add to more than that; they pass when the filing's own eliminations close the gap.
 
 export const REV_TAGS = [
   "Revenue", "RevenueFromContractsWithCustomers",           // IFRS
@@ -23,38 +28,53 @@ export const GEO_AXES = ["StatementGeographicalAxis", "GeographicalAreasAxis"];
 export const PROD_AXES = ["ProductOrServiceAxis", "ProductsAndServicesAxis"];
 
 // Subtotals and reconciling members, never a part of the business.
-export const AGGREGATE = /^(OperatingSegments|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment|ReportableGeographicalSegments?|IntersegmentEliminations?|ConsolidationEliminations?|MaterialReconcilingItems|SegmentReconcilingItems|CorporateNonSegment|ProductsAndServices)Member$/i;
+export const AGGREGATE = /^(OperatingSegments|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment|ReportableGeographicalSegments?|MaterialReconcilingItems|SegmentReconcilingItems|CorporateNonSegment|ProductsAndServices|Totals?|Total[A-Z]\w*)(Member)?$|Eliminat|Inter-?segment/i;
 
 const local = (qn) => String(qn || "").split(":").pop();
 
 // ---- which facts speak for a member of an axis, and how ----
 const OPERATING = (d) => d.axisLocal === "ConsolidationItemsAxis" && /^(OperatingSegments?|ReportableSegments?|ReportableSegmentAggregationBeforeOtherOperatingSegment)(Member)?$/i.test(d.memberLocal);
-const OUTSIDE = (d) => /^(ExternalCustomers?|SalesToExternalCustomers?|ThirdPart(y|ies)|ThirdPartyCustomers?|UnaffiliatedCustomers?)(Member)?$/i.test(d.memberLocal);
+const OUTSIDE = (d) => /^((SalesTo)?(External|Unaffiliated|ThirdParty|Outside)(Customers?|Sales|Revenues?)?|ThirdParties|SalesAndOtherOperatingRevenues?|OperatingSegmentsExcludingInterseg\w*)(Member)?$/i.test(d.memberLocal);
+const CONTINUING = (d) => /^Segment(ed)?ContinuingOperations(Member)?$/i.test(d.memberLocal);
+const HOME = /^US(Member)?$/, ABROAD = /^NonUs(Member)?$/i;
+const stem = (m) => m.replace(/(Reportable|Operating)?(Segments?)?(Member)?$/i, "").toLowerCase();
 
 function markOf(dims, axis) {
-  let operating = false, outside = false, member = null;
+  let operating = false, outside = false, side = null;
+  const member = dims.find((d) => d.axisLocal === axis);
+  if (!member || AGGREGATE.test(member.memberLocal)) return null;
   for (const d of dims) {
-    if (d.axisLocal === axis && !member) member = d;
+    if (d === member || CONTINUING(d)) continue;
+    if (GEO_AXES.includes(d.axisLocal) && (HOME.test(d.memberLocal) || ABROAD.test(d.memberLocal))) side = HOME.test(d.memberLocal) ? "home" : "abroad";
+    else if (stem(d.memberLocal) === stem(member.memberLocal)) continue;
     else if (OPERATING(d)) operating = true;
     else if (OUTSIDE(d)) outside = true;
     else return null;
   }
-  return member && !AGGREGATE.test(member.memberLocal) ? { member, mark: outside ? "outside" : operating ? "operating" : "plain" } : null;
+  return { member, side, mark: outside ? "outside" : operating ? "operating" : "plain" };
 }
 
 // Reading orders to try. Each fills a member from the first mark that has it.
-const READINGS = [["plain", "operating"], ["plain"], ["operating", "plain"], ["outside"], ["outside", "plain", "operating"]];
+const READINGS = [["plain", "operating"], ["plain"], ["operating"], ["operating", "plain"], ["outside"], ["outside", "plain", "operating"]];
 
 function valuesOn(facts, axis, tag, year, marks) {
-  const by = new Map();
+  const by = new Map(), halves = new Map();
   for (const f of facts) {
     if (f.year !== year || local(f.tag) !== tag) continue;
     const k = markOf(f.dims, axis);
     const rank = k ? marks.indexOf(k.mark) : -1;
     if (rank < 0) continue;
-    const had = by.get(k.member.member);
-    if (!had || rank < had.rank) by.set(k.member.member, { member: k.member.member, memberLocal: k.member.memberLocal, value: f.v, rank });
+    const { member, memberLocal } = k.member;
+    if (k.side) {
+      const at = `${rank} ${member}`;
+      halves.set(at, { ...halves.get(at), member, memberLocal, rank, [k.side]: f.v });
+      continue;
+    }
+    const had = by.get(member);
+    if (!had || rank < had.rank) by.set(member, { member, memberLocal, value: f.v, rank });
   }
+  // Home and abroad make the segment only when both are there, and only where it has no figure of its own.
+  for (const h of halves.values()) if (h.home != null && h.abroad != null && !by.has(h.member)) by.set(h.member, { ...h, value: h.home + h.abroad });
   return new Map([...by].map(([k, { member, memberLocal, value }]) => [k, { member, memberLocal, value }]));
 }
 
@@ -68,31 +88,100 @@ export function reconcile(map, total, lo = 0.8, hi = 1.1) {
 
 // Filers tag one axis at two depths at once: Apple's "Products" beside the iPhone, Mac and iPad that make
 // it up. The roll-up is the member equal to the overshoot above the total, so it can be found and dropped.
+// It must match the overshoot closely, or be the sum of others in the list: ConocoPhillips' Europe is no roll-up, only near the gap.
 export function stripSubtotals(map, total) {
   if (!total || map.size < 2) return map;
   const entries = [...map.values()];
   for (let guard = 0; guard < 6; guard++) {
-    const sum = entries.reduce((a, b) => a + b.value, 0);
-    if (sum <= total * 1.1) break;
-    const diff = sum - total;
-    let idx = -1, best = Infinity;
-    entries.forEach((e, i) => { const d = Math.abs(e.value - diff); if (d < best) { best = d; idx = i; } });
-    if (idx < 0 || best > total * 0.05) break;
-    entries.splice(idx, 1);
+    const over = entries.reduce((a, b) => a + b.value, 0) - total;
+    if (over <= total * 0.005) break;
+    const rollUps = entries.filter((e) => e.value > 0 && ((over > total * 0.1 && Math.abs(e.value - over) <= total * 0.01) || (e.value <= over + total * (entries.length <= 8 ? 0.15 : 0.02) && isRollUp(e, entries))));
+    if (!rollUps.length) break;
+    const drop = rollUps.sort((a, b) => Math.abs(a.value - over) - Math.abs(b.value - over))[0];
+    entries.splice(entries.indexOf(drop), 1);
   }
   return new Map(entries.map((e) => [e.member, e]));
 }
-
-// The richest reading that adds up; between two of the same size, the one nearer the total.
-function bestAxis(facts, axes, total) {
-  let best = null;
-  for (const axis of axes) for (const tag of REV_TAGS) for (const marks of READINGS) {
-    const map = stripSubtotals(valuesOn(facts, axis, tag, "current", marks), total);
-    const ratio = reconcile(map, total);
-    if (!ratio) continue;
-    const off = Math.abs(ratio - 1);
-    if (!best || map.size > best.map.size || (map.size === best.map.size && off < best.off - 1e-6)) best = { map, axis, tag, marks, ratio, off };
+// Two or more of the others add up to it, to within a tenth of a percent.
+function isRollUp(e, entries) {
+  const others = entries.filter((o) => o !== e && o.value > 0 && o.value < e.value).map((o) => o.value).sort((a, b) => b - a).slice(0, 14);
+  for (let mask = 1; mask < 1 << others.length; mask++) {
+    if (!(mask & (mask - 1))) continue;
+    let sum = 0;
+    for (let i = 0; i < others.length; i++) if (mask & (1 << i)) sum += others[i];
+    if (Math.abs(sum - e.value) <= e.value * 0.001) return true;
   }
+  return false;
+}
+
+// What the filing takes off (or adds) between the sum of its segments and the total: for each revenue
+// concept, the figures marked only as an elimination or a corporate item, added up over products where
+// the filer gives them product by product.
+const CLOSING = /Eliminat|Inter-?segment|CorporateNonSegment|ReconcilingItems|CorporateAndOther|^AllOther/i;
+function closing(facts, year) {
+  const byTag = new Map();
+  for (const f of facts) {
+    if (f.year !== year || !/Revenue|Sales/i.test(f.tag) || /Cost|Expense|Percent/i.test(f.tag)) continue;
+    const marks = f.dims.filter((d) => CLOSING.test(d.memberLocal)), rest = f.dims.filter((d) => !marks.includes(d));
+    if (!marks.length || rest.length > 1 || (rest.length && !PROD_AXES.includes(rest[0].axisLocal))) continue;
+    const key = marks.map((d) => d.memberLocal).join("+") + (rest.length ? " by product" : "");
+    const m = byTag.get(f.tag) || byTag.set(f.tag, new Map()).get(f.tag);
+    m.set(key, (rest.length ? m.get(key) || 0 : 0) + f.v);
+  }
+  return [...byTag.values()].map((m) => [...m.values()]);
+}
+
+// Does one of those figures, or a few of them together, explain the overshoot?
+export function closes(sum, total, figures) {
+  const tried = figures.slice(0, 8);
+  for (let mask = 1; mask < 1 << tried.length; mask++) {
+    const off = tried.reduce((a, v, i) => a + (mask & (1 << i) ? -Math.abs(v) : 0), 0);
+    if (Math.abs(sum + off - total) <= total * 0.01) return true;
+  }
+  return false;
+}
+
+// One part tagged under two names ("Other" and "Other countries"): the second adds nothing but error.
+function dropTwins(map, total) {
+  const seen = new Map();
+  const out = new Map(map);
+  for (const [k, m] of map) {
+    const twin = seen.get(m.value);
+    if (twin && m.value > 0 && Math.abs(sumOf(out) - m.value - total) < Math.abs(sumOf(out) - total)) out.delete(k);
+    else seen.set(m.value, k);
+  }
+  return out;
+}
+
+// A concept of the company's own that is plainly its revenue: "total revenues net of interest expense,
+// fully taxable", "operating revenue", "revenues excluding realized gains".
+const OWN_REVENUE = /^(Total)?(Net|Operating|Segment|Adjusted|External)*(Net)?(Revenues?|Sales)(NetOfInterestExpense\w*|Excluding\w*|FullyTaxEquivalent\w*|FromExternalCustomers?|AndOther(Income)?|FromContinuingOperations|Net)?$/;
+const usable = (map) => new Map([...map].filter(([, m]) => m.value !== 0));
+
+// The richest reading that adds up; between two of the same size, the one nearer the total. A reading
+// that needs the eliminations to add up is taken only when no other does.
+function bestAxis(facts, axes, total, { gross = false, profit = () => false } = {}) {
+  const own = [...new Set(facts.filter((f) => !/^(us-gaap|ifrs-full):/.test(f.tag)).map((f) => local(f.tag)))].filter((t) => OWN_REVENUE.test(t) && !/Percent|Growth|Ratio|Rate$/i.test(t) && !REV_TAGS.includes(t));
+  const gaps = gross ? closing(facts, "current") : [];
+  let best = null;
+  const take = (tags, over) => {
+    for (const axis of axes) for (const tag of tags) for (const marks of READINGS) {
+      const raw = dropTwins(usable(valuesOn(facts, axis, tag, "current", marks)), total);
+      const map = over ? raw : stripSubtotals(raw, total);
+      const ratio = over ? sumOf(map) / total : reconcile(map, total);
+      if (!ratio || (over && !(map.size >= 2 && ratio > 1.1 && ratio <= 1.6 && gaps.some((g) => closes(sumOf(map), total, g))))) continue;
+      const off = Math.abs(ratio - 1);
+      // Segments are read at the level the company runs them: the level that has profit, then the one
+      // with no roll-ups in it.
+      const mixed = gross && map.size < raw.size, earns = gross && !!profit({ map, axis });
+      const better = !best || (earns !== best.earns ? earns : mixed !== best.mixed ? !mixed : map.size !== best.map.size ? map.size > best.map.size : off < best.off - 1e-6);
+      if (better) best = { map, axis, tag, marks, ratio, off, mixed, earns };
+    }
+  };
+  take(REV_TAGS, false);
+  if (!best) take(own, false);
+  if (!best && gross) take(REV_TAGS, true);
+  if (!best && gross) take(own, true);
   return best;
 }
 
@@ -100,12 +189,13 @@ function priorOf(facts, pick, priorTotal) {
   if (!priorTotal) return null;
   const all = valuesOn(facts, pick.axis, pick.tag, "prior", pick.marks);
   const same = new Map([...all].filter(([m]) => pick.map.has(m)));
-  return reconcile(same, priorTotal) ? same : null;
+  const ratio = same.size >= 2 ? sumOf(same) / priorTotal : 0;
+  return reconcile(same, priorTotal) || (pick.ratio > 1.1 && Math.abs(ratio - pick.ratio) <= 0.1) ? same : null;
 }
 
 // ---- the profit of each segment, in the measure the company itself reports ----
 const PROFIT = /OperatingIncome|OperatingProfit|OperatingEarnings|SegmentProfit|SegmentIncome|SegmentEarnings|SegmentContribution|ContributionMargin|SegmentResult|SegmentMargin|SegmentAdjusted|EBITD?A|EarningsBefore|IncomeLossFromContinuingOperationsBefore|IncomeLossFromContinuingOperations$|NetOperatingIncome|^NetIncomeLoss$|^ProfitLoss$|IncomeBefore|ProfitBefore/i;
-const NOT_PROFIT = /Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|Ratio|OtherOperatingIncome|EquityMethod|NonoperatingIncome|Discontinued|Reconcil|Adjustments?$|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
+const NOT_PROFIT = /^Other|Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|Ratio|OtherOperatingIncome|EquityMethod|UnconsolidatedAffiliate|Investees?|NonoperatingIncome|Discontinued|Reconcil|Adjustments?$|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
 const plainest = (tag) => (tag === "OperatingIncomeLoss" || tag === "ProfitLossFromOperatingActivities" ? 0 : /Operating(Income|Profit|Earnings)/i.test(tag) ? 1 : /Segment/i.test(tag) ? 2 : /EBITD?A/i.test(tag) ? 4 : /^(NetIncomeLoss|ProfitLoss)$/.test(tag) ? 5 : 3);
 
 function profitOn(facts, pick, { total, oiTotal }) {
@@ -144,7 +234,7 @@ export function readBreakdowns(facts, { fy, periodEnd, sourceUrl, total, oiTotal
   if (!total) return null;
   const out = { fy, periodEnd, sourceUrl, revenueTotal: total, operatingIncomeTotal: oiTotal };
   if (priorTotal != null) out.revenueTotalPrior = priorTotal;
-  const seg = bestAxis(facts, SEG_AXES, total), geo = bestAxis(facts, GEO_AXES, total), prod = bestAxis(facts, PROD_AXES, total);
+  const seg = bestAxis(facts, SEG_AXES, total, { gross: true, profit: (pick) => profitOn(facts, pick, { total, oiTotal }) }), geo = bestAxis(facts, GEO_AXES, total), prod = bestAxis(facts, PROD_AXES, total);
   if (seg) {
     const p = profitOn(facts, seg, { total, oiTotal });
     let pPrior = null;
@@ -155,7 +245,7 @@ export function readBreakdowns(facts, { fy, periodEnd, sourceUrl, total, oiTotal
     out.bySegment = {
       reconcile: +seg.ratio.toFixed(3), hasOperatingIncome: !!p,
       // The company's own name for its measure, unless it is plain operating income.
-      ...(p && plainest(local(p.tag)) > 0 ? { profitMeasure: tagLabel(p.tag) || "Segment profit" } : {}),
+      ...(p && plainest(local(p.tag)) > 0 ? { profitMeasure: tagLabel(p.tag)?.replace(/,? attributable to .*$/i, "") || "Segment profit" } : {}),
       items: itemsFrom(seg.map, label, priorOf(facts, seg, priorTotal), p?.map, pPrior),
     };
   }
