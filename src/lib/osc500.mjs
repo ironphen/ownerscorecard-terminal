@@ -383,10 +383,10 @@ export function sectorOf(cik, sic) {
   return "Industrials";
 }
 
-// Goldman Sachs tagged its revenue under names of its own until 2012. From its quarterly reports, in
-// millions; each year's four add to the revenue in its 10-K ($45,173, $39,161 and $28,811).
+// Goldman Sachs tagged its revenue under names of its own until 2012. From its 10-Qs, in
+// millions; a fourth quarter is the 10-K year ($45,173, $39,161 and $28,811) less nine months.
 const AS_PRINTED = {
-  886982: { "2009Q1": 9425, "2009Q2": 13761, "2009Q3": 12372, "2009Q4": 9615, "2010Q1": 12775, "2010Q2": 8841, "2010Q3": 8903, "2010Q4": 8642, "2011Q1": 11894, "2011Q2": 7281, "2011Q3": 3587, "2011Q4": 6049, "2012Q1": 9950, "2012Q2": 6627 },
+  886982: { "2009Q1": 9425, "2009Q2": 13761, "2009Q3": 12372, "2009Q4": 9615, "2010Q1": 12775, "2010Q2": 8841, "2010Q3": 8903, "2010Q4": 8642, "2011Q1": 11894, "2011Q2": 7281, "2011Q3": 3587, "2011Q4": 6049, "2012Q1": 9949, "2012Q2": 6627 },
 };
 
 /** One candidate, ready for the index. */
