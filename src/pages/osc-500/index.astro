@@ -1,0 +1,335 @@
+---
+// The OSC 500: the 500 largest companies filing with the SEC, chosen again every quarter and added up as
+// if they were one. The rules are in src/lib/osc500.mjs, the drawing in src/lib/osc500Chart.mjs.
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Cite from "../../components/Cite.astro";
+import d, { COMPANIES } from "../../lib/osc500Page.mjs";
+import { chart, figure, money, percent, change, trailingYear, FIGURES } from "../../lib/osc500Chart.mjs";
+import { SITE_URL, ORG } from "../../lib/seo.mjs";
+import { fmtAsOf } from "../../lib/freshness.mjs";
+
+const n = d.quarters.length, now = n - 1, ago = now - 4;
+const label = (q) => `Q${q[5]} ${q.slice(0, 4)}`;
+const Q = label(d.quarters[now]), QAgo = label(d.quarters[ago]);
+const T = d.totals;
+const grew = ([a, b]) => (b > 0 ? a / b - 1 : null);
+const returned = T.dividends.map((v, i) => v + T.buybacks[i]);
+
+const tiles = [
+  { name: "Revenue", value: money(T.revenue[now]), note: `${change(grew(d.same.revenue[now]))} from ${QAgo}` },
+  { name: "Net income", value: money(T.netIncome[now]), note: `${change(grew(d.same.netIncome[now]))} from ${QAgo}` },
+  { name: "Net margin", value: percent(T.netIncome[now] / T.revenue[now]), note: `${percent(T.netIncome[ago] / T.revenue[ago])} in ${QAgo}` },
+  { name: "Capital spending", value: money(T.capex[now]), note: `${change(T.capex[now] / T.capex[ago] - 1)} from ${QAgo}` },
+  { name: "Losing money", value: `${d.losses[now]} of ${d.size}`, note: `${d.losses[ago]} in ${QAgo}` },
+];
+
+const first = figure(d, "netIncome", "quarter");
+const main = chart({ labels: d.quarters, series: [{ name: "Net income", values: first.values }], title: `Net income of the OSC 500 by quarter, ${label(d.quarters[0])} to ${Q}` });
+
+// Where the cash went, over the trailing year.
+const CASH = [
+  { name: "Operating cash", values: trailingYear(T.operatingCash), color: "var(--c1)" },
+  { name: "Capital spending", values: trailingYear(T.capex), color: "var(--c2)" },
+  { name: "Paid to owners", values: trailingYear(returned), color: "var(--c3)" },
+];
+const cash = chart({ labels: d.quarters, series: CASH, kind: "line", height: 300, title: "Operating cash flow, capital spending, and dividends plus buybacks, trailing year" });
+const share = (a, i) => a.values[i] / CASH[0].values[i];
+const decade = Math.max(3, now - 40);
+
+// How much of the profit the ten most profitable companies earn. Losses are in the total.
+const topTen = d.members.map((m, i) => {
+  const top = m.map((x) => x[3] ?? 0).sort((a, b) => b - a).slice(0, 10).reduce((a, b) => a + b, 0);
+  return [top, T.netIncome[i]];
+});
+const yearOf = (k) => trailingYear(topTen.map((x) => x[k]));
+const topShare = yearOf(0).map((v, i) => (v == null ? null : v / yearOf(1)[i]));
+const top = chart({ labels: d.quarters, series: [{ name: "Ten most profitable", values: topShare, color: "var(--c1)" }], kind: "line", unit: "percent", height: 240, title: "Share of the OSC 500's net income earned by its ten most profitable companies, trailing year" });
+const topNow = [...d.members[now]].sort((a, b) => (b[3] ?? 0) - (a[3] ?? 0)).slice(0, 10);
+
+// Sectors, over the trailing year, beside ten years before.
+const sectors = d.sectors.map((s, k) => {
+  const ni = trailingYear(s.netIncome), rev = trailingYear(s.revenue), all = trailingYear(T.netIncome);
+  return { name: s.name, k, count: s.n[now], rev: rev[now], ni: ni[now], margin: ni[now] / rev[now], share: ni[now] / all[now], then: ni[decade] / all[decade], line: ni };
+}).filter((s) => s.count).sort((a, b) => b.ni - a.ni);
+const spark = (v) => {
+  const p = v.map((y, i) => [i, y]).filter((x) => x[1] != null), hi = Math.max(0, ...p.map((x) => x[1])), lo = Math.min(0, ...p.map((x) => x[1]));
+  return p.map(([i, y], k) => `${k ? "L" : "M"}${((i / (v.length - 1)) * 116 + 2).toFixed(1)},${(26 - ((y - lo) / (hi - lo || 1)) * 24).toFixed(1)}`).join("");
+};
+
+// Whose profit moved the total most against a year before.
+const moved = d.members[now].filter((x) => x[3] != null && x[4] != null).map((x) => ({ ...COMPANIES[x[0]], net: x[3], before: x[4], by: x[3] - x[4] })).sort((a, b) => b.by - a.by);
+const movers = [["Added most to profit", moved.slice(0, 8)], ["Took most away", moved.slice(-8).reverse()]];
+const ids = (i) => new Set(d.members[i].map((x) => x[0]));
+const was = ids(now - 1), is = ids(now);
+const joined = d.members[now].filter((x) => !was.has(x[0])).map((x) => COMPANIES[x[0]]);
+const left = d.members[now - 1].filter((x) => !is.has(x[0])).map((x) => COMPANIES[x[0]]);
+const f = d.forming && d.forming.reported >= 25 ? d.forming : null;
+const rows = d.members[now].slice(0, 50).map(([id, size, revenue, net, before]) => ({ ...COMPANIES[id], size, revenue, net, before }));
+const cut = d.members[now].at(-1)[1];
+
+const url = `${SITE_URL}/osc-500`;
+const description = `The 500 largest companies filing with the SEC, chosen again every quarter since 2010 and added together: ${money(T.revenue[now])} of revenue and ${money(T.netIncome[now])} of net income in ${Q}. Revenue, earnings, cash flow, capital spending and buybacks by quarter.`;
+const jsonLd = [{ "@context": "https://schema.org", "@type": "Dataset", name: "The OSC 500", description, url, isAccessibleForFree: true, license: `${SITE_URL}/docs/data#terms`, creator: { "@id": `${SITE_URL}/#organization` }, publisher: ORG, dateModified: d.asOf, temporalCoverage: `${d.quarters[0].slice(0, 4)}/${d.quarters[now].slice(0, 4)}`, variableMeasured: FIGURES.map((x) => x[1]) }];
+const embedded = { quarters: d.quarters, totals: d.totals, same: d.same, cash: CASH.map((s) => [s.name, s.values]), top: topShare };
+---
+
+<BaseLayout title="The OSC 500, Owner Scorecard" description={description} jsonLd={jsonLd} wide>
+  <header class="hero">
+    <h1>The OSC 500</h1>
+    <p>The {d.size} largest companies filing with the SEC, by revenue over the trailing year. Chosen again every quarter since {d.quarters[0].slice(0, 4)}, and added up as one business.</p>
+  </header>
+
+  <dl class="tiles">
+    {tiles.map((t) => <div><dt>{t.name}<span>{Q}</span></dt><dd>{t.value}</dd><dd class="note">{t.note}</dd></div>)}
+  </dl>
+  {f ? <p class="forming"><b>{label(f.quarter)}, so far:</b> {f.reported} of {f.of} have reported. Revenue {change(grew(f.revenue))} and net income {change(grew(f.netIncome))} against the same companies a year before.</p> : null}
+
+  <section id="chart">
+    <div class="bar">
+      <h2 id="mainTitle">Net income</h2>
+      <div class="seg" role="group" aria-label="Span">
+        <button type="button" data-span="quarter" aria-pressed="true">Quarter</button>
+        <button type="button" data-span="year" aria-pressed="false">Trailing year</button>
+      </div>
+    </div>
+    <div class="chips" role="group" aria-label="Figure">
+      {FIGURES.map(([k, name]) => <button type="button" data-figure={k} aria-pressed={k === "netIncome" ? "true" : "false"}>{name}</button>)}
+    </div>
+    <div class="plot" id="mainPlot" set:html={main} />
+    <p class="note" id="mainNote"></p>
+  </section>
+
+  <div class="two">
+    <section>
+      <h2>Where the cash went</h2>
+      <p class="note">Trailing year. Capital spending took {percent(share(CASH[1], now), 0)} of operating cash, against {percent(share(CASH[1], decade), 0)} in {label(d.quarters[decade])}; dividends and buybacks took {percent(share(CASH[2], now), 0)}, against {percent(share(CASH[2], decade), 0)}. Banks, brokers and insurers left out.</p>
+      <div class="plot" id="cashPlot" set:html={cash} />
+    </section>
+    <section>
+      <h2>The ten most profitable</h2>
+      <p class="note">Their share of all 500 companies' net income, trailing year. In {Q}: {topNow.map((x, i) => { const c = COMPANIES[x[0]]; return <>{i ? ", " : ""}{c.href ? <a href={c.href}>{c.ticker}</a> : c.name}{` ${money(x[3])}`}</>; })}.</p>
+      <div class="plot" id="topPlot" set:html={top} />
+    </section>
+  </div>
+
+  <section>
+    <h2>By sector</h2>
+    <p class="note">Trailing year to {Q}. Share is of all 500 companies' net income.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Sector</th><th>Companies</th><th>Revenue</th><th>Net income</th><th>Net margin</th><th>Share</th><th>Share, {label(d.quarters[decade])}</th><th class="l">Net income since {d.quarters[3].slice(0, 4)}</th></tr></thead>
+      <tbody>{sectors.map((s) => (
+        <tr><th scope="row">{s.name}</th><td>{s.count}</td><td>{money(s.rev)}</td><td>{money(s.ni)}</td><td>{percent(s.margin)}</td><td>{percent(s.share)}</td><td>{percent(s.then)}</td>
+          <td class="l"><svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><path d={spark(s.line)} /></svg></td></tr>
+      ))}</tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>What moved {Q}</h2>
+    <p class="note">Net income against {QAgo}.</p>
+    <div class="two">
+      {movers.map(([title, list]) => (
+        <table class="movers"><thead><tr><th>{title}</th><th>{Q}</th><th>{QAgo}</th><th>Change</th></tr></thead>
+          <tbody>{list.map((c) => <tr><th scope="row">{c.href ? <a href={c.href}>{c.name}</a> : c.name}</th><td>{money(c.net)}</td><td>{money(c.before)}</td><td>{c.by > 0 ? "+" : ""}{money(c.by)}</td></tr>)}</tbody></table>
+      ))}
+    </div>
+    <p class="note joined"><b>Joined in {Q}:</b> {joined.map((c, i) => <>{i ? ", " : ""}{c.href ? <a href={c.href}>{c.name}</a> : c.name}</>)}. <b>Left:</b> {left.map((c, i) => <>{i ? ", " : ""}{c.href ? <a href={c.href}>{c.name}</a> : c.name}</>)}.</p>
+  </section>
+
+  <section id="members">
+    <div class="bar">
+      <h2>The companies</h2>
+      <label>Quarter <select id="pick">{[...d.quarters].reverse().map((q) => <option value={q}>{label(q)}</option>)}</select></label>
+      <label>Order <select id="order"><option value="size">Revenue, trailing year</option><option value="net">Net income</option><option value="by">Change in net income</option></select></label>
+      <input id="find" type="search" placeholder="Find a company" aria-label="Find a company" />
+    </div>
+    <div class="scroll"><table class="members">
+      <thead><tr><th class="num">#</th><th class="l">Company</th><th class="l wideOnly">Sector</th><th>Revenue, trailing year</th><th class="wideOnly">Revenue, quarter</th><th>Net income</th><th>A year before</th></tr></thead>
+      <tbody id="rows">{rows.map((c, i) => (
+        <tr><td class="num">{i + 1}</td><th scope="row">{c.href ? <a href={c.href}>{c.name}</a> : c.name}</th><td class="l wideOnly">{d.sectors[c.sector].name}</td><td>{money(c.size)}</td><td class="wideOnly">{money(c.revenue)}</td><td>{money(c.net)}</td><td>{money(c.before)}</td></tr>
+      ))}</tbody>
+    </table></div>
+    <button type="button" id="all" class="more">Show all {d.size}</button>
+  </section>
+
+  <section class="method">
+    <h2>How it is built</h2>
+    <ul>
+      <li>Members are companies with public owners that file 10-Qs and 10-Ks. The smallest in {Q} had {money(cut)} of revenue over the year. Foreign companies that file only annual reports are not in it. Neither are Fannie Mae and Freddie Mac, whose profits are owed to the Treasury, nor listed subsidiaries already inside a parent's figures.</li>
+      <li>Companies since bought, merged or bankrupt stay in the quarters they belonged to.</li>
+      <li>Members are ranked by revenue, not profit: a ranking by profit drops companies as they start losing money, which hides bad quarters.</li>
+      <li>A fiscal quarter counts in the calendar quarter that holds its midpoint. A fourth quarter is the year's figure less the first nine months.</li>
+      <li>Figures are as first reported, so later restatements are not in them. Net income includes one-time items: the tax act in Q4 2017, and changes in the value of shares held, which since 2018 count as earnings.</li>
+      <li>Growth compares each quarter's members with the same companies a year before. The totals also change as members do.</li>
+      <li>A bank's revenue is net of interest paid. Where a filing's tags leave out a quarter's revenue, it is estimated from the year or the quarters beside it; {Q} has {d.estimated[now]}, the most in any quarter is {Math.max(...d.estimated)}.</li>
+      <li>A quarter is added once 95% of members have reported. Source: SEC XBRL filings, read {fmtAsOf(d.asOf)}.</li>
+    </ul>
+  </section>
+
+  <Cite citation={`Owner Scorecard, "The OSC 500," data as of ${fmtAsOf(d.asOf)}, ${url}.`} />
+
+  <script type="application/json" id="oscData" set:html={JSON.stringify(embedded)} />
+  <script type="application/json" id="oscSectors" set:html={JSON.stringify(d.sectors.map((s) => s.name))} />
+</BaseLayout>
+
+<script>
+  import { chart, figure, quarterAt, money, percent, FIGURES, NOTES } from "../../lib/osc500Chart.mjs";
+  const $ = (id) => document.getElementById(id);
+  const d = JSON.parse($("oscData").textContent);
+  const sectors = JSON.parse($("oscSectors").textContent);
+  const label = (q) => `Q${q[5]} ${q.slice(0, 4)}`;
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+  // One tooltip for every chart: the quarter under the pointer, and each line's figure in it.
+  const plots = new Map();
+  function hover(box) {
+    const tip = el("div", null, "tip");
+    tip.hidden = true;
+    box.append(tip);
+    const show = (i, x) => {
+      const p = plots.get(box), svg = box.querySelector("svg"), cross = svg.querySelector(".cross");
+      svg.querySelectorAll(".bar.on").forEach((b) => b.classList.remove("on"));
+      svg.querySelector(`.bar[data-i="${i}"]`)?.classList.add("on");
+      if (p.kind === "line") { cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible"); }
+      tip.replaceChildren(el("b", (p.span === "year" ? "Year to " : "") + label(d.quarters[i])));
+      for (const s of p.series) {
+        const row = el("span");
+        if (p.series.length > 1) { const key = el("i"); key.style.background = s.color; row.append(key, `${s.name} `); }
+        row.append(p.unit === "percent" ? percent(s.values[i]) : money(s.values[i]));
+        tip.append(row);
+      }
+      tip.hidden = false;
+      const at = (x / p.width) * box.clientWidth;
+      tip.style.left = `${Math.max(0, Math.min(at - tip.offsetWidth / 2, box.clientWidth - tip.offsetWidth))}px`;
+      p.at = i;
+    };
+    const hide = () => { tip.hidden = true; box.querySelector(".cross")?.setAttribute("visibility", "hidden"); box.querySelectorAll(".bar.on").forEach((b) => b.classList.remove("on")); };
+    const find = (share) => quarterAt(share, d.quarters.length, { width: plots.get(box).width, named: plots.get(box).series.length > 1 });
+    box.addEventListener("pointermove", (e) => { const r = box.querySelector("svg").getBoundingClientRect(), h = find((e.clientX - r.left) / r.width); h ? show(h.i, h.x) : hide(); });
+    box.addEventListener("pointerleave", hide);
+    box.tabIndex = 0;
+    box.addEventListener("blur", hide);
+    box.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const p = plots.get(box), n = d.quarters.length;
+      const i = p.at == null ? n - 1 : Math.max(0, Math.min(n - 1, p.at + (e.key === "ArrowRight" ? 1 : -1)));
+      for (let s = 0; s <= 1; s += 0.002) { const h = find(s); if (h && h.i === i) { show(i, h.x); break; } }
+    });
+  }
+  // On a phone the drawing is made narrower, so its words stay readable.
+  const widthOf = (box) => (box.clientWidth < 640 ? 480 : box.clientWidth < 900 ? 720 : 1000);
+  function draw(box, spec) {
+    const width = widthOf(box);
+    plots.set(box, { ...spec, width });
+    const old = box.querySelector("svg"), holder = document.createElement("div");
+    holder.innerHTML = chart({ labels: d.quarters, ...spec, width, height: width < 640 ? 260 : spec.height });
+    old.replaceWith(holder.firstChild);
+  }
+
+  let fig = "netIncome", span = "quarter";
+  const fixed = [
+    [$("cashPlot"), { series: d.cash.map(([name, values], i) => ({ name, values, color: `var(--c${i + 1})` })), kind: "line", unit: "money", height: 300, span: "year", title: "Operating cash flow, capital spending, and dividends plus buybacks, trailing year" }],
+    [$("topPlot"), { series: [{ name: "Ten most profitable", values: d.top, color: "var(--c1)" }], kind: "line", unit: "percent", height: 300, span: "year", title: "Share of net income earned by the ten most profitable companies, trailing year" }],
+  ];
+  function main() {
+    const name = FIGURES.find((x) => x[0] === fig)[1], f = figure(d, fig, span);
+    $("mainTitle").textContent = name;
+    $("mainNote").textContent = NOTES[fig] || "";
+    draw($("mainPlot"), { series: [{ name, values: f.values, color: "var(--c1)" }], kind: f.kind, unit: f.unit, height: 320, span, title: `${name} of the OSC 500, ${span === "year" ? "trailing year" : "by quarter"}` });
+  }
+  const all = () => { main(); for (const [box, spec] of fixed) draw(box, spec); };
+  all();
+  [$("mainPlot"), ...fixed.map((x) => x[0])].forEach(hover);
+  let wide = innerWidth;
+  addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; all(); } });
+  const press = (sel, on) => document.querySelectorAll(sel).forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+  document.querySelectorAll("[data-figure]").forEach((b) => b.addEventListener("click", () => { fig = b.dataset.figure; press("[data-figure]", b); main(); }));
+  document.querySelectorAll("[data-span]").forEach((b) => b.addEventListener("click", () => { span = b.dataset.span; press("[data-span]", b); main(); }));
+
+  // The companies of any quarter, fetched when asked for.
+  const held = new Map();
+  let open = false;
+  async function table() {
+    const q = $("pick").value;
+    if (!held.has(q)) {
+      try {
+        const res = await fetch(`/osc-500/${q}.json`);
+        if (!res.ok) throw new Error(String(res.status));
+        held.set(q, (await res.json()).rows.map((r, i) => ({ place: i + 1, name: r[0], ticker: r[1] || "", href: r[2], sector: r[3], size: r[4], revenue: r[5], net: r[6], before: r[7], by: r[6] != null && r[7] != null ? r[6] - r[7] : null })));
+      } catch { $("all").textContent = "Could not load that quarter. Try again"; $("all").hidden = false; return; }
+    }
+    if (q !== $("pick").value) return; // another quarter was picked meanwhile
+    const by = $("order").value, words = $("find").value.trim().toLowerCase();
+    let list = [...held.get(q)];
+    if (by !== "size") list.sort((a, b) => (b[by] ?? -Infinity) - (a[by] ?? -Infinity));
+    if (words) list = list.filter((c) => c.name.toLowerCase().includes(words) || c.ticker.toLowerCase().startsWith(words));
+    const more = !open && !words && list.length > 50;
+    $("rows").replaceChildren(...(more ? list.slice(0, 50) : list).map((c) => {
+      const tr = el("tr"), th = el("th");
+      th.scope = "row";
+      if (c.href) { const a = el("a", c.name); a.href = c.href; th.append(a); } else th.textContent = c.name;
+      tr.append(el("td", c.place, "num"), th, el("td", sectors[c.sector], "l wideOnly"), el("td", money(c.size)), el("td", money(c.revenue), "wideOnly"), el("td", money(c.net)), el("td", money(c.before)));
+      return tr;
+    }));
+    if (!list.length) { const tr = el("tr"), td = el("td", `Not among the 500 in ${label(q)}.`, "l"); td.colSpan = 7; tr.append(td); $("rows").append(tr); }
+    $("all").textContent = "Show all 500";
+    $("all").hidden = !more;
+  }
+  $("pick").addEventListener("change", table);
+  $("order").addEventListener("change", table);
+  $("find").addEventListener("input", table);
+  $("all").addEventListener("click", () => { open = true; table(); });
+</script>
+
+<style is:global>
+  /* The drawings are set as markup, so their rules cannot be scoped. */
+  :root { --c1: #2a62b8; --c2: #b8791a; --c3: #0f9474; }
+  :root[data-theme="dark"] { --c1: #5b8fe0; --c2: #c98a2b; --c3: #2fa384; }
+  .plot { position: relative; }
+  .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .plot .grid { stroke: var(--rule); } .plot .zero { stroke: var(--rule-strong); } .plot .cross { stroke: var(--faint); }
+  .plot .tick { fill: var(--muted); font-size: 12px; } .plot .name { fill: var(--ink-soft); font-size: 12.5px; }
+  .plot .bar { fill: var(--c1); opacity: 0.6; } .plot .bar.now, .plot .bar.on { opacity: 1; }
+  .plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; } .plot .dot { stroke: var(--paper); stroke-width: 2; }
+  .plot .tip { position: absolute; top: 0; z-index: 3; pointer-events: none; display: grid; gap: 2px; white-space: nowrap; font-size: 12.5px; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 5px 9px; }
+  .plot .tip b { font-weight: 600; color: var(--muted); } .plot .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+</style>
+<style>
+  .hero { max-width: 760px; margin-bottom: 24px; }
+  .hero h1 { margin: 0 0 10px; }
+  .hero p { font-size: 17px; color: var(--ink-soft); margin: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 18px 24px; margin: 0; padding: 18px 0; border: solid var(--rule); border-width: 1px 0; }
+  .tiles dt { font-size: 13px; color: var(--ink-dim); } .tiles dt span { color: var(--muted); margin-left: 6px; }
+  .tiles dd { margin: 0; font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1.25; font-variant-numeric: lining-nums; }
+  .tiles dd.note { font-family: var(--sans); font-size: 13px; font-weight: 400; color: var(--muted); }
+  .forming { margin: 14px 0 0; font-size: 14px; color: var(--ink-soft); }
+  section { margin-top: 44px; min-width: 0; }
+  h2 { margin: 0; }
+  .note { font-size: 13.5px; color: var(--muted); margin: 6px 0 12px; max-width: 76ch; }
+  .joined { margin-top: 18px; max-width: 100ch; } .joined b { color: var(--ink-soft); font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 12px; }
+  .bar h2 { margin-right: auto; }
+  .bar label { font-size: 13px; color: var(--muted); }
+  select, input[type="search"] { font: inherit; font-size: 13.5px; padding: 5px 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 5px; }
+  button { font: inherit; font-size: 13px; color: var(--ink-soft); background: none; border: 1px solid var(--rule); border-radius: 5px; padding: 5px 11px; cursor: pointer; }
+  button:hover { border-color: var(--rule-strong); }
+  button[aria-pressed="true"] { background: var(--solid); color: var(--solid-ink); border-color: var(--solid); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .seg { display: flex; } .seg button:first-child { border-radius: 5px 0 0 5px; } .seg button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
+  #mainNote { min-height: 20px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 0 44px; align-items: start; }
+  .two section { display: grid; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 0 7px 16px; text-align: right; border-bottom: 1px solid var(--rule); font-weight: 400; white-space: nowrap; }
+  th:first-child, td:first-child { padding-left: 0; }
+  thead th { font-size: 12px; color: var(--muted); border-bottom-color: var(--rule-strong); vertical-align: bottom; }
+  tbody th, thead th:first-child, .l { text-align: left; }
+  .movers tbody th, .members tbody th { white-space: normal; }
+  .num { width: 34px; color: var(--muted); }
+  .spark { width: 120px; height: 28px; display: block; } .spark path { fill: none; stroke: var(--c1); stroke-width: 1.5; }
+  .more { margin-top: 14px; }
+  .method ul { margin: 10px 0 0; padding-left: 18px; max-width: 84ch; font-size: 14px; color: var(--ink-soft); } .method li { margin-bottom: 6px; }
+  @media (max-width: 700px) { .tiles { grid-template-columns: 1fr 1fr; } .tiles dd { font-size: 25px; } .movers + .movers { margin-top: 22px; } .wideOnly { display: none; } th, td { padding-left: 11px; } }
+</style>

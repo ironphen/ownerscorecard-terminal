@@ -3,7 +3,7 @@
 // item. No sentence is written here; anything the rules cannot place comes back null.
 
 const ENT = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ", ndash: "–", mdash: "—", minus: "-",
+  times: "×", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ", ndash: "–", mdash: "—", minus: "-",
   rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", bull: "•", middot: "·", hellip: "…", reg: "®", trade: "™", copy: "©", sect: "§",
   eacute: "é", egrave: "è", uuml: "ü", ouml: "ö", auml: "ä", oacute: "ó", iacute: "í", aacute: "á", ntilde: "ñ", ccedil: "ç", cent: "¢", pound: "£", euro: "€", yen: "¥", zwnj: "", shy: "",
 };
@@ -146,7 +146,7 @@ export function readRelease(html, name, ticker = "") {
     // A document with no dateline may be a slide deck, a form or a contract: its line has to name the company.
     if (!dated && (s.length > 170 || !(s.toLowerCase().includes(first) || (ticker.length > 1 && new RegExp(`\\b${ticker.replace(/[^A-Z0-9]/g, "")}\\b`).test(s))))) continue;
     s = s.split(/ [§•▪●] /)[0].replace(/^(?:pg\.?|page) ?\d+ of \d+ /i, "");
-    if ((nameOnly && j === i) || /presentation|exhibit 99|prepared for/i.test(s)) continue;
+    if ((nameOnly && j === i) || /presentation|exhibit 99|prepared for|^\S+ × /i.test(s)) continue;
     s = offCity(s);
     headline = tidy(uncap(s, blocks.slice(end).join(" ").slice(0, 30000)));
   }

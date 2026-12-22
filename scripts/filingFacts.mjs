@@ -15,7 +15,7 @@
 // only ever APPENDED where companyfacts is silent, never overridden, so the merge no-ops itself
 // out of existence as the upstream API catches up.
 //
-// Scope, deliberately narrow: 10-K/10-Q (and amendments) no older than 45 days; undimensioned
+// Scope, deliberately narrow: 10-K/10-Q (and amendments) of the last 400 days; undimensioned
 // contexts only (companyfacts' own scope — a context carrying any explicit or typed member is
 // skipped); us-gaap and dei numeric facts in USD, shares or pure units. Anything outside that
 // shape is refused, never guessed at.
@@ -297,31 +297,52 @@ export function mergeFilingFacts(facts, parsed, { minOverlap = 10, maxDisagreeSh
 //
 // `foreign: true` is the ADR pool's scope (see the header): the newest original annual report, any
 // age, missing when the feed carries no statement fact filed on or after its filing date.
-export async function freshFilingMerge(facts, sub, cik, { headers, warn = () => {}, maxAgeDays = 45, foreign = false, get = getText } = {}) {
+export async function freshFilingMerge(facts, sub, cik, { headers, warn = () => {}, maxAgeDays = 400, foreign = false, get = getText } = {}) {
   if (foreign) return foreignAnnualMerge(facts, sub, cik, { headers, warn, get });
-  try {
-    const filing = latestPeriodicFiling(sub);
-    if (!filing || !filing.reportDate) return null;
-    const ageDays = (Date.now() - new Date(filing.filed).getTime()) / 86400000;
-    if (ageDays > maxAgeDays) return null;
-    const covered = maxPeriodicEnd(facts);
-    if (covered && covered >= filing.reportDate) return null; // companyfacts is current — the usual case
-
-    const accnNoDash = filing.accn.replace(/-/g, "");
-    const base = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accnNoDash}`;
-    const idx = JSON.parse(await get(`${base}/index.json`, headers));
-    const inst = (idx?.directory?.item || []).find((it) => /_htm\.xml$/.test(it.name));
-    if (!inst) { warn(`fresh filing ${filing.accn}: no extracted XBRL instance in the filing directory`); return null; }
-    const xml = await get(`${base}/${inst.name}`, headers);
-    const parsed = parseInstance(xml, { form: filing.form, filed: filing.filed, accn: filing.accn });
-    const res = mergeFilingFacts(facts, parsed);
-    if (res.refused) { warn(`fresh filing ${filing.accn} refused: ${res.refused}`); return null; }
-    if (res.held) warn(`fresh filing ${filing.accn}: ${res.held}`);
-    return { ...res, form: filing.form, reportDate: filing.reportDate, accn: filing.accn };
-  } catch (err) {
-    warn(`fresh-filing merge failed (${err.message}) — extraction continues on companyfacts alone`);
-    return null;
+  const read = [];
+  for (const filing of missingPeriodicFilings(sub, facts, { maxAgeDays })) {
+    try {
+      const base = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${filing.accn.replace(/-/g, "")}`;
+      const idx = JSON.parse(await get(`${base}/index.json`, headers));
+      const inst = (idx?.directory?.item || []).find((it) => /_htm\.xml$/.test(it.name));
+      if (!inst) { warn(`fresh filing ${filing.accn}: no extracted XBRL instance in the filing directory`); continue; }
+      const parsed = parseInstance(await get(`${base}/${inst.name}`, headers), { form: filing.form, filed: filing.filed, accn: filing.accn });
+      // A filing the feed is only late with leaves its restated lines for the feed to settle. One it has
+      // skipped is taken as restated: nothing else will bring them.
+      const late = Date.now() - Date.parse(filing.filed) <= LATE_DAYS * 86400000;
+      const res = mergeFilingFacts(facts, parsed, { admitRestated: !late });
+      if (res.refused) { warn(`fresh filing ${filing.accn} refused: ${res.refused}`); continue; }
+      if (res.held) warn(`fresh filing ${filing.accn}: ${res.held}`);
+      read.push({ ...res, form: filing.form, reportDate: filing.reportDate, accn: filing.accn });
+    } catch (err) {
+      warn(`fresh-filing merge failed (${err.message}) — extraction continues on companyfacts alone`);
+    }
   }
+  return read.length ? { ...read.at(-1), merged: read.reduce((a, r) => a + r.merged, 0), filings: read.length } : null;
+}
+
+// THE FILINGS THE FEED SKIPPED (2026-12-22). Late is not the only way a US filing is missing. Since the
+// spring of 2026 the feed has carried no statement fact from most 10-Qs a utility files together with its
+// subsidiaries, nor from any of Citigroup's: Duke, Southern and NextEra stood at March 2026 and Citigroup
+// at December 2025, with two and three later 10-Qs on file. So every 10-K and 10-Q of the last year whose
+// accession the feed does not carry is read, oldest first, each through the same gate. An amendment is
+// read only where it is news (its period is past everything the feed has); most are a single part.
+const LATE_DAYS = 45;
+export function missingPeriodicFilings(sub, facts, { maxAgeDays = 400, max = 4, now = Date.now() } = {}) {
+  const r = sub?.filings?.recent;
+  if (!r?.form?.length) return [];
+  const has = new Set(), covered = maxPeriodicEnd(facts);
+  for (const node of Object.values(facts?.facts?.["us-gaap"] || {})) for (const arr of Object.values(node?.units || {})) for (const u of arr || []) has.add(u.accn);
+  const out = [], ends = new Set();
+  for (let i = 0; i < r.form.length && out.length < max; i++) {
+    const form = r.form[i], accn = r.accessionNumber?.[i], end = r.reportDate?.[i];
+    if (!PERIODIC_FORMS.includes(form) || !accn || !end || has.has(accn)) continue;
+    if ((now - Date.parse(r.filingDate[i])) / 86400000 > maxAgeDays) break;
+    if (/\/A$/.test(form) && ((covered && covered >= end) || ends.has(end))) continue;
+    ends.add(end);
+    out.push({ form, accn, filed: r.filingDate[i], reportDate: end });
+  }
+  return out.reverse();
 }
 
 // The original annual reports (20-F, 40-F, 10-K) filed after the last one the feed carries a

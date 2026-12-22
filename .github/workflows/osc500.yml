@@ -1,0 +1,62 @@
+# Rebuilds the OSC 500 (src/data/osc500.json): the 500 largest companies filing with the SEC, chosen again
+# every quarter since 2010, and their figures added up. It reads only free SEC data, writes only its own
+# file, and shares nothing with the other data workflows. About 15 minutes.
+name: OSC 500
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept:
+        description: "Publish even though settled quarters moved (after a change of rules)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "scripts/fetchOsc500.mjs"
+      - "src/lib/osc500.mjs"
+      - ".github/workflows/osc500.yml"
+  schedule:
+    # Twice a week, so a quarter fills in while companies report.
+    - cron: "20 10 * * 2,5"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: osc500
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # The build checks itself against the file it replaces and writes nothing if anything is off.
+      - name: Build the index
+        run: npm run fetch:osc500
+        env:
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          # A push here is a change of rules, so settled quarters may move.
+          OSC500_ACCEPT: ${{ (github.event_name == 'push' || inputs.accept) && '1' || '' }}
+      - name: Test
+        run: node scripts/osc500Test.mjs
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/data/osc500.json
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git commit -m "Refresh the OSC 500"
+          for i in 1 2 3 4 5; do
+            git push && exit 0
+            git pull --rebase origin "$GITHUB_REF_NAME" || git rebase --abort
+            sleep $((i * 3))
+          done
+          echo "::error::git push failed after 5 attempts: the OSC 500 refresh was NOT published"
+          exit 1
