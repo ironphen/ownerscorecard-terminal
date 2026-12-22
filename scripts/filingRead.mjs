@@ -217,12 +217,22 @@ export function whyMoved(blocks, changes, fy, yearEnd, company = "") {
   if (!md) return [];
   const best = {};
   const parts = revenueParts(blocks, changes.revenue);
+  let zone = -1; // where the segment discussion being read began, or -1
   let heads = []; // the last headings seen, newest last
   const headLine = (h) => LINES.find((l) => l.full.test(cleanHead(h).replace(new RegExp(`^${POSS}`, "i"), "")));
   for (let i = 0; i < md.length; i++) {
     const b = md[i];
     if (b.k === "t") continue;
-    if (b.k === "h") { if (!UNITS.test(b.x)) heads = [...heads, b.x].slice(-4); continue; }
+    if (b.k === "h") {
+      if (UNITS.test(b.x)) continue;
+      heads = [...heads, b.x].slice(-4);
+      // Once the filing turns to its segments, "revenue increased" is a segment's until it comes back
+      // to the company. A bare "Results of Operations" just below a segment's title is still its own.
+      const k = partKey(cleanHead(b.x));
+      if (/\bsegments?\b/i.test(b.x) || (k.length > 3 && parts.has(k))) zone = i;
+      else if (/\b(?:consolidated|liquidity|capital resources|cash flows?|critical accounting)\b/i.test(b.x) || (/^(?:overview|(?:our )?results of operations)\b/i.test(b.x) && heads.length > 1 && i - zone > 12)) zone = -1;
+      continue;
+    }
     const own = b.lead || heads[heads.length - 1] || "";
     const subject = headLine(own);
     // A paragraph under a heading that is neither a line of the statement nor a general title belongs
@@ -283,6 +293,7 @@ export function whyMoved(blocks, changes, fy, yearEnd, company = "") {
         // "Total revenue" said outright is the company's, whatever the heading, except under a segment's.
         const whole = anchored && /\b(?:total|consolidated) (?:net )?(?:revenues?|sales|operating)\b/i.test(head) && !/segment|division|group/i.test(`${own} ${parent}`) && ![own, parent].some((x) => partKey(x) && parts.has(partKey(x)));
         if (scoped && !proven && !whole) continue;
+        if (zone >= 0 && !proven && !["cashFromOps", "grossProfit", "sgaExpense", "researchDevelopment"].includes(l.key) && !/\bconsolidated\b/i.test(head)) continue;
         // Without a tied figure the subject has to be the line's own section, or stand under a general title.
         if (!proven && !(subject?.key === l.key) && !anchored) continue;
         // "…due to the following:" keeps its list.
