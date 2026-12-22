@@ -111,7 +111,7 @@ const FORWARD = /\b(?:we expect|is expected to|are expected to|we anticipate|may
 const OWN_BASIS = /\b(?:adjusted|non-gaap|pro forma|constant[- ]currency|organic(?:ally)?|same[- ]store|comparable)\b/i;
 // A loss that increased is a result that fell.
 const LOSS_NAME = /\b(?:net loss|operating loss|loss from operations)\b(?! \(income\))/i;
-const POSS = "(?:our |the company's |total |consolidated |overall |company |reported |the |worldwide |annual |(?:fiscal )?20\\d\\d )*";
+const POSS = "(?:our |the company's |(?:share|stock)holders' |total |consolidated |overall |company |reported |the |worldwide |annual |(?:fiscal )?20\\d\\d )*";
 
 // "For the fiscal year ended June 30, 2026, …" in front of the subject.
 const LEAD = `^(?:(?:in|during|for) (?:the )?(?:fiscal |year |years |full |twelve |months |ended |of |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d|52|53|-|weeks? )*,? ?)?(?:we (?:recorded|reported|generated|had|earned) )?`;
@@ -183,11 +183,11 @@ function yearOk(s, fy) {
 
 // What may follow the line's name when it is the whole subject: its verb, a comma, the period. Anything
 // else ("revenues under collaborative agreements", "sales of ASCENIV") names a part of the line.
-const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|were|is|are|of (?:approximately )?(?:\\$|\\d)|by|in the (?:company\'s )?consolidated statements?|in the amount of|and (?:diluted|basic|earnings|net income)[^,]{0,40}per (?:diluted |common )?shares?|as compared|compared|when compared|relative|versus|year[- ]over[- ]year|during|over|on (?:a|an) (?:absolute|consolidated|reported)|driven|due|primarily|resulted|reflect|(?:in|for|from) (?:the )?(?:fiscal|year|twelve|full|current|prior|20\\d\\d|52|53|${MONTHS})))`, "i");
+const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|were|is|are|can be|of (?:approximately )?(?:\\$|\\d)|by|in the (?:company\'s )?consolidated statements?|in the amount of|and (?:diluted|basic|earnings|net income)[^,]{0,40}per (?:diluted |common )?shares?|as compared|compared|when compared|relative|versus|year[- ]over[- ]year|during|over|on (?:a|an) (?:absolute|consolidated|reported)|driven|due|primarily|resulted|reflect|(?:in|for|from) (?:the )?(?:fiscal|year|twelve|full|current|prior|20\\d\\d|52|53|${MONTHS})))`, "i");
 const NEUTRAL_HEAD = /^(?:(?:consolidated |our |selected |discussion of |review of |summary of |analysis of |comparison of |condensed )*(?:results? of (?:our )?(?:consolidated )?operations|operating results|results|financial (?:results|performance|review|highlights|overview|summary)|overview|executive (?:overview|summary)|general|highlights|liquidity(?: and capital resources)?|cash flows?(?: (?:analysis|summary|discussion))?|sources and uses of (?:cash|funds)|operating expenses|costs and expenses|expenses|operating costs and expenses|statements? of (?:operations|income|cash flows)|net sales and gross profit|performance summary|consolidated)\b.*|.*\b(?:compared (?:to|with)|versus|vs\.?|years? ended|fiscal years?)\b.*|(?:fiscal )?20\d\d.*|item\s*7.*|management'?s? discussion.*)$/i;
 const WHOLE = /[.!?:]["')]*$/;
 // A cause that names nothing, or sends the reader elsewhere.
-const EMPTY_CAUSE = /\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bas discussed in ["“]/i;
+const EMPTY_CAUSE = /\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bpreviously (?:described|discussed|mentioned|noted)\b|\breflects? (?:an? )?(?:increase|decrease|growth) of [\d.]+(?:%| percent) on an underlying basis\b|\bas discussed in ["“]/i;
 // A cause that is no cause of this line: net income up on "an increase in net income", or revenue up on
 // the payroll, which is an expense paragraph standing where the revenue one should.
 export function hollowCause(s, key) {
@@ -412,7 +412,7 @@ function addParts(blocks, chg, out) {
     }
   }
 }
-const partKey = (x) => x.toLowerCase().replace(/&/g, "and").replace(/[®™,]/g, "").replace(/\b(?:sales and revenues?|revenues? and other)\b/g, " ").replace(/\b(?:our|the|total|net|operating|revenues?|sales|segments?|consolidated|reported)\b/g, " ").replace(/^\s*(?:for|from|of|in)\s/, " ").replace(/\b(americ|afric|austral)(?:a|ia)?n\b/g, "$1a").replace(/-/g, " ").replace(/\s+/g, " ").trim();
+const partKey = (x) => x.toLowerCase().replace(/&/g, "and").replace(/[®™,]/g, "").replace(/\b(?:sales and revenues?|revenues? and other)\b/g, " ").replace(/\b(?:our|the|total|net|operating|revenues?|sales|segments?|consolidated|reported)\b/g, " ").replace(/^\s*(?:for|from|of|in)\s/, " ").replace(/\bend markets?\b/, " ").replace(/\b(americ|afric|austral)(?:a|ia)?n\b/g, "$1a").replace(/-/g, " ").replace(/\s+/g, " ").trim();
 // 'Environmental Services ("EVS")': the short name the filing then uses, and a segment's initials.
 function shortNames(blocks, table) {
   const out = new Map();
@@ -476,6 +476,11 @@ function tableParts(blocks, md, chg, fy, yearEnd, least, earnings = false) {
         const before = j > 0 ? sents[j - 1] : "";
         if (NOT_PART.test(before) || !(/\b(?:revenues?|sales)\b/i.test(before) || (j === 0 && /\b(?:revenues?|sales)\b/i.test(own)))) return;
         part = under; up = new RegExp(UPN, "i").test(m[1]);
+      } else if (!earnings && j > 0 && (m = new RegExp(`^(?:the|this) (?:(?:net )?(?:sales|revenues?) )?(${UPN}|${DOWNN}) `, "i").exec(s))) {
+        // "North America sales increased 11%. The sales growth primarily reflects…"
+        const before = sents[j - 1], named = new RegExp(`${LEAD}([^,;:$%]{3,60}? (?:sales|revenues?)) (?:${UPV}|${DOWNV})\\b`, "i").exec(before);
+        const p = named && parts.of(named[1]);
+        if (p && tieChange(before, p) === "tie" && !OWN_BASIS.test(before.slice(0, 80))) { part = p; up = new RegExp(UPN, "i").test(m[1]); }
       }
       if (!part && (m = new RegExp(`${LEAD}([^,;:$%]{3,70}?) (?:was|were|totaled) ${TWO_FIGURES}`, "i").exec(s))) {
         const p = parts.of(m[1]);

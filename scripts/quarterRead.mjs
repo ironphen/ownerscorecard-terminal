@@ -16,8 +16,8 @@ import { itemsOf, partsMoved, sentencesOf, whyMoved } from "./filingRead.mjs";
 const NTH = "(?:first|second|third|fourth)";
 const THREE = "(?:three|3|thirteen|13|fourteen|14|twelve|12|sixteen|16)";
 const LONGER = "(?:six|nine|6|9|twenty-six|26|twenty-seven|27|twenty-eight|28|thirty-nine|39|forty|40|thirty-six|36|twenty-four|24)";
-const YTD = new RegExp(`\\b${LONGER}[- ](?:months?|weeks?)\\b|\\byear[- ]to[- ]date\\b|\\bfirst (?:half|six|nine|two quarters|three quarters)\\b|\\b(?:six|nine)[- ]month`, "i");
-const QUARTER = new RegExp(`\\b${THREE}(?:[- ](?:months?|weeks?))\\b|\\bquarter(?:ly|s)?\\b|\\b${THREE}(?:,)? and (?:the )?${LONGER}[- ](?:months?|weeks?)`, "i");
+const YTD = new RegExp(`\\b${LONGER}[- ](?:months?|weeks?)\\b|\\byear[- ]to[- ]date\\b|\\bfirst (?:half|six|nine|two quarters|three quarters)\\b|\\b(?:six|nine)[- ]month|\\bYTD\\b`, "i");
+const QUARTER = new RegExp(`\\b${THREE}(?:[- ](?:months?|weeks?))\\b|\\bquarter(?:ly|s)?\\b|\\bQ[1-4]\\b|\\b${THREE}(?:,)? and (?:the )?${LONGER}[- ](?:months?|weeks?)`, "i");
 
 // "Compared to the second quarter of 2026" in the report on the third: the quarter before, not the year.
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -34,10 +34,17 @@ export function sequential(s, end) {
   return new Set(named).size > 1;
 }
 
+const PERIOD = "(?:months?|weeks?)(?: periods?)?";
 const WORDS = [
-  [new RegExp(`\\b${THREE}(?:[- ](?:months?|weeks?)(?: periods?)?)? and (?:the )?${LONGER}[- ](?:months?|weeks?)(?: periods?)?\\b`, "gi"), "year"],
-  [new RegExp(`\\b${THREE}[- ](?:months?|weeks?)(?: periods?)?\\b`, "gi"), "year"],
-  [new RegExp(`\\b${NTH} (?:fiscal )?quarters?(?: of)?(?: fiscal)?(?: (?:year|years))?\\b`, "gi"), "year"],
+  [/ percent\b/gi, "%"],
+  // "Compared to the September 2025 quarter, total revenue increased…"
+  [/^(?:when )?(?:as )?compared (?:to|with) [^,]{5,70}, ([a-z])/i, "$1"],
+  [new RegExp(`\\b${THREE}(?:[- ]${PERIOD})?,? and (?:the )?(?:first )?${LONGER}[- ]${PERIOD}\\b`, "gi"), "year"],
+  [new RegExp(`\\b(?:the )?${NTH} (?:fiscal )?quarter(?: of)? and (?:the )?(?:first )?${LONGER}[- ]${PERIOD}(?: of)?(?: fiscal)?(?: year)?\\b`, "gi"), "fiscal"],
+  [new RegExp(`\\b${THREE}[- ]${PERIOD}\\b`, "gi"), "year"],
+  [new RegExp(`\\b(?:the )?(?:fiscal )?${NTH} (?:fiscal )?quarters?(?: of)?(?: the)?(?: fiscal)?(?: years?)?(?= 20\\d\\d)`, "gi"), "fiscal"],
+  [/\bQ[1-4](?= (?:fiscal )?20\d\d)/g, "fiscal"],
+  [new RegExp(`\\b(?:the )?(?:fiscal )?${NTH} (?:fiscal )?quarters?(?: of)?(?: the)?(?: fiscal)?(?: years?)?\\b`, "gi"), "fiscal year"],
   [/\b(?:same|corresponding|comparable|comparative|respective) (?:year|quarter|period|quarterly period)s?(?: (?:in|of|from) (?:the )?(?:prior|previous|last|preceding) (?:fiscal )?year| last year| a year ago)?\b/gi, "prior year"],
   [/\b(?:prior|previous|last)[- ]year(?:'s)? (?:quarter|period|year)\b/gi, "prior year"],
   [/\b(?:year[- ]ago) (?:quarter|period|year)\b/gi, "prior year"],
@@ -46,6 +53,7 @@ const WORDS = [
   [/\bquarter\b/gi, "year"],
   [/\bquarterly\b/gi, "annual"],
   [/\byear (?:in|of) (?=20\d\d)/gi, "year "],
+  [/\b(in|during) (?:the|our|this) year\b(?! ended)/gi, "$1 fiscal year"],
   [/\bthe the\b/gi, "the"],
 ];
 export const asYear = (s) => WORDS.reduce((x, [re, to]) => x.replace(re, to), s).replace(/\s+/g, " ");
@@ -53,13 +61,15 @@ export const asYear = (s) => WORDS.reduce((x, [re, to]) => x.replace(re, to), s)
 // Item 2 of Part I as the 10-K rules expect to see it, and the way back from each sentence to the filing.
 function prepared(blocks, end) {
   const it = itemsOf(blocks)["2"];
-  let md = it && it[1] - it[0] >= 12 ? blocks.slice(it[0] + 1, it[1]) : null;
+  let md = it && it[1] - it[0] >= 12 && !/unregistered/i.test(blocks[it[0]].x) ? blocks.slice(it[0] + 1, it[1]) : null;
   if (!md) {
-    const at = blocks.findIndex((b, i) => b.k !== "t" && b.x.length < 200 && /^(?:item\s*2\W*)?management'?s?\s+discussion\s+and\s+analysis/i.test(b.x) && blocks.slice(i + 1, i + 40).filter((n) => n.k === "p" && n.x.length > 200).length > 3);
-    if (at < 0) return null;
-    const to = blocks.findIndex((b, i) => i > at + 10 && b.k !== "t" && b.x.length < 200 && /^(?:item\s*[34]\b|quantitative and qualitative disclosures|controls and procedures|part\s+ii\b)/i.test(b.x));
+    // No numbered heading, or only Part II's: from the title where there is one, else the whole of Part I.
+    const at = blocks.findIndex((b, i) => b.k !== "t" && b.x.length < 200 && /management'?s?\s+(?:financial\s+)?discussion/i.test(b.x) && blocks.slice(i + 1, i + 40).filter((n) => n.k === "p" && n.x.length > 200).length > 3);
+    const to = blocks.findIndex((b, i) => i > at + 60 && b.k !== "t" && b.x.length < 200 && /^(?:item\s*[34]\b|quantitative and qualitative disclosures|controls and procedures|part\s+ii\b|item\s*2\W+unregistered)/i.test(b.x));
     md = blocks.slice(at + 1, to < 0 ? blocks.length : to);
   }
+  // The item's own heading repeated at the head of each page would cut it short.
+  md = md.filter((b) => b.k === "t" || b.x.length > 200 || !/^\W*(?:part\s+[iv]+\W+)?item\s*\d/i.test(b.x));
   const raw = new Map();
   const put = (x) => { const y = asYear(x); if (!raw.has(y)) raw.set(y, x); return y; };
   const out = [{ k: "h", x: "Item 7. Management's Discussion and Analysis" }];
@@ -88,6 +98,9 @@ function prepared(blocks, end) {
   }
   while (out.length < 30) out.push({ k: "p", x: "" });
   out.push({ k: "h", x: "Item 8. Financial Statements" });
+  // The breakdowns of revenue stand in the notes, which a 10-Q prints before its discussion.
+  const own = new Set(md);
+  for (const b of blocks) if (b.k === "t" && !own.has(b)) out.push(b);
   return { blocks: out, raw };
 }
 
