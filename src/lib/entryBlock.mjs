@@ -12,7 +12,7 @@
 // the same companies again.
 import { capitalHistory } from "./capital.mjs";
 import { cashPosition, fmtMoney, currencySymbol, ownerEarningsAbs, ownerEarningsBasis, debtCaveat } from "./fundamentals.mjs";
-import { businessPhrase, weakLede, approvedLede } from "./business.mjs";
+import { weakLede, approvedLede } from "./business.mjs";
 import { compositionSentence } from "./segments.mjs";
 import { classify } from "./archetype.mjs";
 
@@ -73,14 +73,14 @@ export function entryFacts(company, extras = {}) {
   const isFin = !!cls && ["financial", "reit"].includes(cls.sector?.key);
 
   // Line 1: the lede — the same chain the company page's hero runs (reviewed note first, then the
-  // filing's own description when it actually describes the business, then the revenue mix, then
-  // the computed industry phrase), so the Manual and the page always open on the same sentence.
+  // filing's own description when it actually describes the business, then the revenue mix;
+  // nothing where none of them holds), so the Manual and the page always open on the same sentence.
   const rawBiz = extras.lang?.business || null;
   const lede =
     extras.note?.whatItIs ||
     (rawBiz && !weakLede(rawBiz) && approvedLede(extras.audit, ticker, rawBiz)
       ? rawBiz
-      : compositionSentence(extras.seg) || safe(businessPhrase, company)) ||
+      : compositionSentence(extras.seg)) ||
     null;
 
   // Line 2: the ten-year owner-earnings row. For a bank, insurer or REIT the read is a category

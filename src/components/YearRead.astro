@@ -1,0 +1,92 @@
+---
+// Why the year moved: each change in the record, beside the cause management gives for it in the
+// 10-K. Every sentence is the filer's, whole. It shows only where its subject is the line named, its
+// direction agrees with the record, and any change it states ties to the filed figures (the reading
+// and its checks are in scripts/filingRead.mjs; the segment rows in lib/drivers.mjs).
+import language from "../data/language.json";
+import driversData from "../data/drivers.json";
+import { fmtMoney } from "../lib/fundamentals.mjs";
+
+const { company } = Astro.props;
+const L = language?.companies?.[company.ticker] || null;
+const sameYear = (x) => x && Number(x.fy) === Number(company.fy);
+const A = sameYear(L?.annual) ? L.annual : null;
+const D0 = driversData?.companies?.[String(company?.ticker || "").toUpperCase()] || null;
+const D = sameYear(D0) ? D0 : null;
+
+// Past a thousand per cent the prior year is a sliver and the ratio says nothing.
+const pct = (p) => (p == null ? "" : Math.abs(p) > 1000 ? "n/m" : `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}%`);
+const rate = (v) => `${(v * 100).toFixed(1)}%`;
+const money = (v) => `${v > 0 ? "+" : "−"}${fmtMoney(Math.abs(v), company.currency || "USD")}`;
+const key = (s) => String(s).replace(/\W+/g, " ").trim().toLowerCase();
+
+const rows = [];
+const said = new Set();
+const add = (r) => { const k = key(r.quote); if (said.has(k)) return; said.add(k); rows.push(r); };
+// Revenue first, then its parts, then the segments, then costs and cash.
+const why = A?.why || (D?.consolidated || []).map((x) => ({ key: x.key, label: x.label, pct: x.pct, quote: x.sentence }));
+const row = (x) => x.margin
+  ? { name: "Gross margin", move: `${rate(x.margin[0])} to ${rate(x.margin[1])}`, quote: x.quote, points: x.points }
+  : { name: x.label, move: pct(x.pct), quote: x.quote, points: x.points };
+why.filter((x) => x.key === "revenue").forEach((x) => add(row(x)));
+(A?.parts || []).forEach((x) => add({ name: x.name, move: money(x.change), quote: x.quote, part: true }));
+(D?.segments || []).forEach((x) => add({ name: `${x.segment}${x.metric === "operatingIncome" ? ", operating income" : ""}`, move: pct(x.pct), quote: x.sentence, part: true }));
+why.filter((x) => x.key !== "revenue").forEach((x) => add(row(x)));
+
+const after = A?.after || [];
+const src = A ? L.sourceUrl : D?.sourceUrl;
+---
+
+{rows.length ? (
+  <section class="year">
+    <div class="head">
+      <h3 class="secTitle">Why fiscal {company.fy} moved</h3>
+      {src ? <a class="src" href={src} target="_blank" rel="noopener">the filing →</a> : null}
+    </div>
+    <ul>
+      {rows.map((r) => (
+        <li class={r.part ? "part" : undefined}>
+          <div class="line"><span class="name">{r.name}</span><span class="move">{r.move}</span></div>
+          <div class="cause">
+            <p class="saidQ">{r.quote}</p>
+            {r.points?.length ? <ul class="pts">{r.points.map((p) => <li><p class="saidQ">{p}</p></li>)}</ul> : null}
+          </div>
+        </li>
+      ))}
+    </ul>
+    <p class="foot">Management’s words, from the 10-K. Each is shown only where its direction and any change it states agree with the filed figures.</p>
+  </section>
+) : null}
+
+{after.length ? (
+  <section class="year">
+    <div class="head">
+      <h3 class="secTitle">Since the balance sheet date</h3>
+      {src ? <a class="src" href={src} target="_blank" rel="noopener">the filing →</a> : null}
+    </div>
+    <ul>{after.map((e) => <li class="ev"><p class="saidQ">{e.quote}</p></li>)}</ul>
+    <p class="foot">From the subsequent events note. The figures on this page do not include it.</p>
+  </section>
+) : null}
+
+<style>
+  .year { margin: 26px 0 0; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
+  .secTitle { margin: 0; }
+  .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
+  .year > ul { list-style: none; margin: 0; padding: 0; }
+  .year > ul > li { display: grid; grid-template-columns: 190px 1fr; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+  .year > ul > li.ev { display: block; }
+  .line { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .name { font-family: var(--sans); font-size: 13px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .part .name { font-weight: 500; }
+  .move { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+  p { margin: 0; }
+  .cause p, .ev p { font-family: var(--serif); font-size: 14.5px; line-height: 1.5; color: var(--ink-soft); max-width: 82ch; overflow-wrap: anywhere; }
+  .pts { margin: 6px 0 0; padding: 0 0 0 18px; font-family: var(--serif); font-size: 14px; line-height: 1.45; color: var(--ink-soft); max-width: 80ch; }
+  .foot { font-family: var(--sans); font-size: 12px; color: var(--muted); margin: 9px 0 0; }
+  @media (max-width: 560px) {
+    .year > ul > li { grid-template-columns: 1fr; gap: 4px; }
+    .line { flex-direction: row; justify-content: space-between; align-items: baseline; }
+  }
+</style>
