@@ -7,6 +7,8 @@ import { perfLine, perfNote } from "../lib/wirePerf.mjs";
 import { monthPhrase, estimateRange, fmtMD } from "../lib/filingRhythm.mjs";
 import { weekAhead } from "../lib/weekAhead.mjs";
 
+const items = wire?.items || [];
+
 // The headline on the press release each 8-K attached (scripts/fetchHeadlines.mjs), the company's own.
 const newsDays = import.meta.glob("../data/news-days/*.json");
 const heads = new Map();
@@ -15,7 +17,6 @@ for (const d of new Set(items.map((i) => i.date))) {
   for (const [accn, r] of Object.entries((day?.default || day)?.reads || {})) if (r.release?.headline) heads.set(accn, r.release.headline);
 }
 const known = new Set((fundamentals.companies || []).map((c) => String(c.ticker).toUpperCase()));
-const items = wire?.items || [];
 
 const fmtDate = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
