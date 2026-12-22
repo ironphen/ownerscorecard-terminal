@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, claude/project-thread-3eje91]
+    branches: [main]
     paths:
       - "scripts/fetchOsc500.mjs"
       - "src/lib/osc500.mjs"
