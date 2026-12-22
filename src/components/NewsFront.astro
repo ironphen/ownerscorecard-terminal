@@ -5,7 +5,7 @@ import NewsChart from "./NewsChart.astro";
 import fundamentals from "../data/fundamentals.json";
 import wire from "../data/wire.json";
 import upcoming from "../data/upcoming.json";
-import { edition, layout, headlineName, standingRecord } from "../lib/newsdesk.mjs";
+import { edition, layout, headlineName, standingRecord, SECTION_NAME as SECTION, SOURCE_NAME as SOURCE } from "../lib/newsdesk.mjs";
 import { chartFor } from "../lib/recordNews.mjs";
 import { weekAhead } from "../lib/weekAhead.mjs";
 import { fmtMD } from "../lib/filingRhythm.mjs";
@@ -40,9 +40,6 @@ const tally = [
 ].filter(Boolean).join(" · ");
 const long = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const short = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const SECTION = { results: "Results", deals: "Deals", people: "People", capital: "Capital", flags: "Red flags", business: "Business" };
-// Whose words the headline is in.
-const SOURCE = { record: "from the filed figures", company: "company’s headline", filing: "from the filing" };
 const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf(" ", m)).replace(/[,;:]$/, "") + "…");
 ---
 
@@ -77,7 +74,7 @@ const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf
     <div class="sections">
       {sections.map((x) => (
         <section>
-          <h3 class:list={["secHead", x.key]}>{x.title}</h3>
+          <h3 class:list={["secHead", x.key]}><a href={`/wire?type=${x.key}`}>{x.title}</a></h3>
           <ul>
             {x.stories.map((s) => (
               <li data-accn={s.accn}>

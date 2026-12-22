@@ -6,7 +6,7 @@
 // Order is a stated sum: what kind of event it is, how large the company is, how recent the filing.
 import { annualFacts, quarterFacts, recordAgrees, chartFor, movePhrase, moneyWords } from "./recordNews.mjs";
 import { topLineRevenue } from "./fundamentals.mjs";
-import { secondaryListings } from "./listings.mjs";
+import { secondaryListings, secondaryListingsCached } from "./listings.mjs";
 
 // "Trane Technologies plc" → "Trane Technologies". What a headline calls the company.
 export function headlineName(name) {
@@ -21,6 +21,9 @@ const poss = (n) => (/s$/i.test(n) ? `${n}’` : `${n}’s`);
 // ---- what kind of event ------------------------------------------------------------------------
 // [kind, section, weight, test]. First match wins, so the rarer and graver tests stand first. A
 // weight is how unusual the event is in a company's life, not whether it is good or bad.
+export const SECTION_NAME = { results: "Results", deals: "Deals", people: "People", capital: "Capital", flags: "Red flags", business: "Business" };
+// Whose words a headline is in.
+export const SOURCE_NAME = { record: "from the filed figures", company: "company’s headline", filing: "from the filing" };
 export const SECTIONS = [
   ["results", "Results"], ["deals", "Deals"], ["people", "People"], ["capital", "Capital"], ["flags", "Red flags"], ["business", "Business"],
 ];
@@ -175,6 +178,9 @@ export function storyOf(item, company, read) {
   if (item.form === "10-K/A") return make({ kind: "amended", section: "flags", weight: 10, source: "filing", headline: `${co} amends its annual report` });
   if (item.form !== "8-K") return make({ kind: "proxy", section: null, weight: 0, source: "filing", headline: `${co} files its proxy statement` });
 
+  // An archived day keeps the line that ran, not the sentences behind it.
+  if (read?.story) return { ...base, deck: null, chart: null, weight: 1, ...read.story };
+
   const items = read?.items || [], codes = items.map((x) => x.code);
   const said = items.map((x) => x.text?.[0]).filter(Boolean);
   const rel = read?.release;
@@ -271,6 +277,32 @@ export function edition(items, companies, reads, { days = 4 } = {}) {
     return true;
   });
   return { date: dates[0] || null, dates, stories };
+}
+
+// One day of the wire, every filing kept: what is news, the most consequential first, and the routine
+// (proxies, notices, filings that say nothing in a sentence). A filing listed under several share
+// classes is one row, under the common stock.
+export function dayRows(items, companies, reads) {
+  const byTicker = tickerMap(companies);
+  const secondary = secondaryListingsCached(companies || []);
+  const rows = new Map();
+  const rank = (i) => (secondary.has(String(i.ticker).toUpperCase()) ? 1 : 0);
+  for (const it of [...(items || [])].sort((a, b) => rank(a) - rank(b))) {
+    const c = byTicker.get(String(it.ticker).toUpperCase());
+    const key = `${c?.cik || it.ticker}|${it.accn || it.url || it.label}`;
+    if (rows.has(key)) { rows.get(key).also.push(String(it.ticker).toUpperCase()); continue; }
+    const s = storyOf(it, c, reads?.[it.accn]);
+    const bare = s.kind === "label" || s.kind === "proxy" || s.kind === "filed";
+    rows.set(key, { ...s, headline: bare ? it.label : s.headline, bare, item: it, also: [] });
+  }
+  const all = [...rows.values()].sort((a, b) => b.weight - a.weight || a.ticker.localeCompare(b.ticker));
+  return { news: all.filter((s) => s.section), routine: all.filter((s) => !s.section).sort((a, b) => a.ticker.localeCompare(b.ticker)) };
+}
+const maps = new WeakMap();
+function tickerMap(companies) {
+  if (!companies) return new Map();
+  if (!maps.has(companies)) maps.set(companies, new Map(companies.map((c) => [String(c.ticker).toUpperCase(), c])));
+  return maps.get(companies);
 }
 
 // Lead, second stories, then a column for each section. No section may fill the top of the page.

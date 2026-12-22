@@ -1,0 +1,78 @@
+---
+// One day of the wire: the filings that carry news as headlines, the biggest first, and the routine
+// ones folded under a count. Every filing is on the page. Which is which, and the order, come from
+// dayRows in src/lib/newsdesk.mjs; the rolling wire and each day's permanent page both use this.
+import { SECTION_NAME, SOURCE_NAME, headlineName } from "../lib/newsdesk.mjs";
+import { perfLine } from "../lib/wirePerf.mjs";
+const { news, routine, companies, linked = null, note = () => null, open = false } = Astro.props;
+const known = linked || new Set((companies || []).map((c) => String(c.ticker).toUpperCase()));
+const search = (s) => `${[s.ticker, ...s.also].join(" ")} ${s.item.name || ""} ${s.name}`.toLowerCase();
+const clip = (s, m = 220) => (s.length <= m ? s : s.slice(0, s.lastIndexOf(" ", m)).replace(/[,;:]$/, "") + "…");
+const tidyName = (s) => headlineName(s.item.name || s.name);
+// A filing with nothing to say in a sentence is the company's name and what it filed; a headline is
+// followed by both, and by whose words it is in.
+const line = (s) => (s.bare ? tidyName(s) : clip(s.headline));
+const meta = (s) => (s.bare ? s.item.label : `${tidyName(s)} · ${s.item.label} · ${SOURCE_NAME[s.source]}`);
+---
+
+<section class="wireDay">
+  <header><slot /></header>
+  {news.length ? (
+    <ul>
+      {news.map((s) => (
+        <li data-t={[s.ticker, ...s.also].join(" ")} data-s={s.section} data-q={search(s)}>
+          {known.has(s.ticker) ? <a class="t" href={`/c/${s.ticker}`}>{s.ticker}</a> : <span class="t">{s.ticker}</span>}
+          <div class="b">
+            <p class="h">{s.section === "flags" ? <span class="flag">{SECTION_NAME.flags}</span> : null}{known.has(s.ticker) ? <a href={`/c/${s.ticker}`}>{line(s)}</a> : line(s)}</p>
+            {perfLine(s.item.performance) ? <p class="fig">{perfLine(s.item.performance)}</p> : null}
+            {s.item.performance?.driver ? <p class="q">“{s.item.performance.driver}”</p> : null}
+            <p class="m">{meta(s)}{note(s.item) ? <> · {note(s.item)}</> : null}</p>
+          </div>
+          {s.url ? <a class="f" href={s.url} target="_blank" rel="noopener" aria-label={`${s.name}, ${s.form} at the SEC`}>{s.form} ↗</a> : <span class="f">{s.form}</span>}
+        </li>
+      ))}
+    </ul>
+  ) : null}
+  {routine.length ? (
+    <details open={open || !news.length}>
+      <summary><b>{routine.length}</b> routine {routine.length === 1 ? "filing" : "filings"}</summary>
+      <ul>
+        {routine.map((s) => (
+          <li class="r" data-t={[s.ticker, ...s.also].join(" ")} data-s="" data-q={search(s)}>
+            {known.has(s.ticker) ? <a class="t" href={`/c/${s.ticker}`}>{s.ticker}</a> : <span class="t">{s.ticker}</span>}
+            <div class="b"><p class="h">{line(s)}</p><p class="m">{meta(s)}{note(s.item) ? <> · {note(s.item)}</> : null}</p></div>
+            {s.url ? <a class="f" href={s.url} target="_blank" rel="noopener" aria-label={`${s.name}, ${s.form} at the SEC`}>{s.form} ↗</a> : <span class="f">{s.form}</span>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  ) : null}
+</section>
+
+<style>
+  .wireDay { margin: 0 0 34px; }
+  .wireDay[hidden], li[hidden], details[hidden] { display: none; }
+  header { border-bottom: 1px solid var(--rule-strong); padding-bottom: 7px; }
+  header:empty { display: none; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 0 14px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+  p { margin: 0; }
+  .t { font-size: 13px; font-weight: 700; color: var(--accent); text-decoration: none; }
+  .h { font-size: 16px; line-height: 1.38; color: var(--ink); text-wrap: pretty; }
+  .h a { color: inherit; text-decoration: none; }
+  .h a:hover, .t:hover { text-decoration: underline; }
+  .flag { font-size: 12px; font-weight: 600; color: var(--bad); margin-right: 8px; }
+  .fig { font-size: 13.5px; color: var(--ink-soft); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .q { font-family: var(--serif); font-size: 14px; line-height: 1.5; color: var(--ink-soft); border-left: 2px solid var(--rule-strong); padding-left: 12px; margin: 7px 0; }
+  .m { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+  .f { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  a.f:hover { color: var(--accent); }
+  summary { cursor: pointer; font-size: 13.5px; color: var(--muted); padding: 11px 0; }
+  summary b { font-weight: 600; color: var(--ink-soft); }
+  .r { padding: 7px 0; }
+  .r .h { font-size: 14px; color: var(--ink-soft); }
+  @media (max-width: 640px) {
+    li { grid-template-columns: minmax(0, 1fr) auto; }
+    .b { grid-column: 1 / -1; grid-row: 2; margin-top: 3px; }
+  }
+</style>

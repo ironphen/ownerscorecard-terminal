@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import NewsFront from "../components/NewsFront.astro";
+import FollowedNews from "../components/FollowedNews.astro";
 import fundamentals from "../data/fundamentals.json";
 import jpData from "../data/fundamentals.jp.json";
 import adrData from "../data/fundamentals.adr.json";
@@ -161,7 +162,8 @@ const DESCRIPTION =
       <a href="/groupings">{groupingsN.toLocaleString()} comparative tables &rarr;</a>
     </p>
 
-    <NewsFront />
+    <FollowedNews />
+  <NewsFront />
 
     {wireFeed.length ? (
       <section class="wire">

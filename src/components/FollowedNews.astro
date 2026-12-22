@@ -1,0 +1,76 @@
+---
+// The reader's own companies, above the day's news. Follows are remembered on this device by the
+// Follow button and brought into step by the account page; with none, nothing is fetched or shown.
+// A company with news on the wire shows its latest headline, one without shows its next report.
+---
+
+<section class="mine" id="mine" aria-label="Your companies" hidden>
+  <div class="top"><h2>Your companies</h2><a href="/account">Manage →</a></div>
+  <ul id="mineList"></ul>
+  <p class="more" id="mineMore" hidden></p>
+</section>
+
+<script>
+  const CAP = matchMedia("(max-width: 640px)").matches ? 5 : 8;
+  const el = (tag: string, cls = "", text = "") => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const link = (cls: string, href: string, text: string) => { const n = el("a", cls, text) as HTMLAnchorElement; n.href = href; return n; };
+  const day = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const REPORT: Record<string, string> = { "10-K": "Annual report", "10-Q": "Quarterly report" };
+
+  function follows() {
+    const out: string[] = [];
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith("osc-follow-") && localStorage.getItem(k) === "1") out.push(k.slice(11)); } catch {}
+    return out;
+  }
+
+  async function show() {
+    const mine = follows(), box = document.getElementById("mine"), list = document.getElementById("mineList"), more = document.getElementById("mineMore");
+    if (!mine.length || !box || !list || !more) return;
+    const res = await fetch("/news.json");
+    if (!res.ok) return;
+    const { stories, next } = await res.json();
+    const today = new Date().toISOString().slice(0, 10);
+    const rows = mine.map((t) => {
+      const s = stories.find((x: any) => x[0].includes(t)), n = next[t];
+      return { t, s, n, due: n?.[3] && n[4] >= today ? n : null };
+    // A company the wire does not cover has nothing to say here; its page is on the account list.
+    }).filter((r) => r.s || r.due);
+    if (!rows.length) return;
+    rows.sort((a, b) => a.s && b.s ? stories.indexOf(a.s) - stories.indexOf(b.s) : a.s ? -1 : b.s ? 1 : a.due[3] < b.due[3] ? -1 : a.due[3] > b.due[3] ? 1 : a.t < b.t ? -1 : 1);
+    for (const { t, s, due } of rows.slice(0, CAP)) {
+      const li = el("li", s ? "" : "quiet"), b = el("div");
+      li.append(link("t", "/c/" + encodeURIComponent(t), t));
+      if (s) {
+        b.append(link("h", "/c/" + encodeURIComponent(t), s[3]));
+        const m = el("p", "m", `${day(s[1])} · `);
+        if (typeof s[5] === "string" && s[5].startsWith("https://www.sec.gov/")) { const f = link("", s[5], s[4]); f.target = "_blank"; f.rel = "noopener"; m.append(f); } else m.append(s[4]);
+        b.append(m);
+      } else {
+        const when = due[2] === "deadline" ? `due by ${day(due[3])}` : due[3] === due[4] ? `expected ${day(due[3])}` : `expected ${day(due[3])} to ${day(due[4])}`;
+        b.append(el("p", "h", due[0]), el("p", "m", `${REPORT[due[1]] || due[1]} ${when}`));
+      }
+      li.append(b);
+      list.append(li);
+    }
+    if (rows.length > CAP) { more.append(link("", "/account", `${rows.length - CAP} more`)); more.hidden = false; }
+    box.hidden = false;
+  }
+  show().catch(() => {});
+</script>
+
+<style is:global>
+  .mine { margin: 34px 0 0; }
+  .mine[hidden] { display: none; }
+  .mine .top { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--rule-strong); padding-bottom: 8px; }
+  .mine h2 { margin: 0; }
+  .mine .top a, .mine .more a { font-size: 13px; color: var(--accent); }
+  .mine ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+  .mine li { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+  .mine .t { font-size: 13px; font-weight: 700; color: var(--accent); }
+  .mine .h { display: block; margin: 0; font-size: 14.5px; line-height: 1.38; color: var(--ink); }
+  .mine .quiet .h { color: var(--ink-soft); }
+  .mine .m { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+  .mine .m a { color: var(--accent); }
+  .mine .more { margin: 9px 0 0; }
+  @media (max-width: 640px) { .mine ul { grid-template-columns: minmax(0, 1fr); } }
+</style>

@@ -3,20 +3,20 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import wire from "../data/wire.json";
 import fundamentals from "../data/fundamentals.json";
 import upcoming from "../data/upcoming.json";
-import { perfLine, perfNote } from "../lib/wirePerf.mjs";
+import WireDay from "../components/WireDay.astro";
+import { dayRows, SECTIONS } from "../lib/newsdesk.mjs";
 import { monthPhrase, estimateRange, fmtMD } from "../lib/filingRhythm.mjs";
 import { weekAhead } from "../lib/weekAhead.mjs";
 
 const items = wire?.items || [];
 
-// The headline on the press release each 8-K attached (scripts/fetchHeadlines.mjs), the company's own.
+// What scripts/fetchHeadlines.mjs kept of each 8-K, for the day's headlines.
 const newsDays = import.meta.glob("../data/news-days/*.json");
-const heads = new Map();
+const reads = {};
 for (const d of new Set(items.map((i) => i.date))) {
   const day = await newsDays[`../data/news-days/${d}.json`]?.();
-  for (const [accn, r] of Object.entries((day?.default || day)?.reads || {})) if (r.release?.headline) heads.set(accn, r.release.headline);
+  Object.assign(reads, (day?.default || day)?.reads || {});
 }
-const known = new Set((fundamentals.companies || []).map((c) => String(c.ticker).toUpperCase()));
 
 const fmtDate = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -27,6 +27,11 @@ for (const it of items) {
   if (g) g.items.push(it);
   else groups.push({ date: it.date, items: [it] });
 }
+
+const days = groups.map((g) => ({ date: g.date, ...dayRows(g.items, fundamentals.companies, reads) }));
+const counts = {};
+for (const d of days) for (const s of d.news) counts[s.section] = (counts[s.section] || 0) + 1;
+const newsCount = Object.values(counts).reduce((a, b) => a + b, 0);
 
 // The performance line (up/down and a percentage per proven line) is shared from lib/wirePerf.mjs,
 // so /wire, the per-day page, the Atom feed, the account band and the company page all read alike.
@@ -102,16 +107,22 @@ const expectedLine = (it) => {
 <BaseLayout title="The Filing Wire, Owner Scorecard">
   <header class="hd">
     <h1>The Filing Wire</h1>
-    {wire?.asOf ? <span class="asof">filings as of {wire.asOf} · refreshed daily</span> : null}
+    {wire?.asOf ? <span class="asof">filings as of {wire.asOf}</span> : null}
   </header>
-  <p class="lede">
-    New filings across the catalog from EDGAR, newest first. Auditor changes, restatements and
-    defaults are marked.
-  </p>
+  <p class="lede">The last {days.length} filing days on EDGAR, biggest news first.</p>
+
+  <form class="bar" id="wireBar" role="search" hidden>
+    <input type="search" id="wireQ" placeholder="Filter by company or ticker" aria-label="Filter by company or ticker" autocomplete="off" spellcheck="false" />
+    <div class="tabs" role="group" aria-label="Type of news">
+      <button type="button" data-s="" aria-pressed="true">All <span>{newsCount}</span></button>
+      <button type="button" data-s="mine" aria-pressed="false" hidden>Your companies <span></span></button>
+      {SECTIONS.map(([key, title]) => (counts[key] ? <button type="button" data-s={key} aria-pressed="false">{title} <span>{counts[key]}</span></button> : null))}
+    </div>
+  </form>
 
   {dueSoon.length ? (
-    <section class="ahead">
-      <h2>The week ahead</h2>
+    <details class="ahead" open={dueSoon.length <= 12}>
+      <summary><h2>The week ahead</h2><span>{dueSoon.length} {dueSoon.length === 1 ? "filing" : "filings"} due</span></summary>
       <p class="aheadLede">
         Filings due {fmtMD(weekStart)} to {fmtMD(weekEnd)}, largest first. An <b>expected</b> date
         is a window from the filer&rsquo;s own last four filings; a <b>due-by</b> date is the
@@ -130,46 +141,68 @@ const expectedLine = (it) => {
         </div>
       ))}
       {dueSoon.length > AHEAD_CAP ? <p class="aheadMore">The {AHEAD_CAP} largest are shown; {dueSoon.length - AHEAD_CAP} smaller companies also file this week.</p> : null}
-    </section>
+    </details>
   ) : null}
 
-  {items.length ? (
-    groups.map((g) => (
-      <section class="day">
-        <h2 class="date"><a href={`/wire/${g.date}`}>{fmtDate(g.date)}</a></h2>
-        <ul>
-          {g.items.map((it) => (
-            <li class={it.grave ? "grave" : ""}>
-              <div class="row">
-                <span class="tkr">{known.has(it.ticker) ? <a href={`/c/${it.ticker}`}>{it.ticker}</a> : it.ticker}</span>
-                <span class="what">{it.label}{heads.get(it.accn) ? <span class="head">{heads.get(it.accn)}</span> : null}</span>
-                <span class="form">{it.form}</span>
-                {it.url ? <a class="src" href={it.url} target="_blank" rel="noopener">source →</a> : null}
-              </div>
-              {/* A results 8-K announces; the figures arrive with the periodic filing. The line
-                  names when, from the same backtested window the week-ahead band prints — an
-                  estimate range where one exists, the statutory due date as the fact behind it
-                  otherwise. No press-release parsing, no earnings-date guess (refused above). */}
-              {expectedLine(it) ? <p class="expect">{expectedLine(it)}</p> : null}
-              {it.performance && perfLine(it.performance) ? (
-                <div class="perf">
-                  <p class="line">{perfLine(it.performance)}</p>
-                  {it.performance.driver ? <p class="q">“{it.performance.driver}”</p> : null}
-                  <p class="note">{perfNote(!!it.performance.driver)}</p>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+  {days.length ? (
+    days.map((d) => (
+      <WireDay news={d.news} routine={d.routine} companies={fundamentals.companies} note={expectedLine}>
+        <h2 class="date"><a href={`/wire/${d.date}`}>{fmtDate(d.date)}</a></h2>
+      </WireDay>
     ))
   ) : (
-    <p class="empty">No filings yet. The wire refreshes daily from EDGAR.</p>
+    <p class="empty">No filings yet.</p>
   )}
+  <p class="empty" id="wireNone" hidden>No filing matches in the last {days.length} filing days.</p>
+
+  <script is:inline>
+    (function () {
+      var bar = document.getElementById("wireBar"), q = document.getElementById("wireQ"), none = document.getElementById("wireNone");
+      if (!bar) return;
+      var tabs = [].slice.call(bar.querySelectorAll("button")), rows = [].slice.call(document.querySelectorAll("li[data-t]"));
+      var days = [].slice.call(document.querySelectorAll(".wireDay")), opened = days.map(function (d) { var x = d.querySelector("details"); return !!(x && x.open); });
+      var ahead = document.querySelector(".ahead"), mine = {}, sec = "";
+      try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf("osc-follow-") === 0 && localStorage.getItem(k) === "1") mine[k.slice(11)] = 1; } } catch (e) {}
+      function isMine(li) { return li.dataset.t.split(" ").some(function (t) { return mine[t]; }); }
+      var m = bar.querySelector('[data-s="mine"]');
+      if (Object.keys(mine).length) { m.hidden = false; m.querySelector("span").textContent = rows.filter(isMine).length; }
+      function apply(save) {
+        var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean), exact = q.value.trim().toUpperCase(), any = 0;
+        /* A ticker typed in full means that company, not every name holding those letters. */
+        var hit = exact && rows.some(function (li) { return li.dataset.t.split(" ").indexOf(exact) >= 0; });
+        rows.forEach(function (li) {
+          var on = (!sec || (sec === "mine" ? isMine(li) : li.dataset.s === sec)) &&
+            (!words.length || (hit ? li.dataset.t.split(" ").indexOf(exact) >= 0 : words.every(function (w) { return li.dataset.q.indexOf(w) >= 0; })));
+          li.hidden = !on; if (on) any++;
+        });
+        var narrowed = !!(sec || words.length);
+        days.forEach(function (d, i) {
+          var more = d.querySelector("details"), left = more ? more.querySelectorAll("li[data-t]:not([hidden])").length : 0;
+          d.hidden = !d.querySelector("li[data-t]:not([hidden])");
+          if (more) { more.hidden = !left; more.open = narrowed ? true : opened[i]; more.querySelector("b").textContent = left; }
+        });
+        if (ahead) ahead.hidden = narrowed;
+        none.hidden = any > 0;
+        tabs.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.s === sec)); });
+        if (save) { var u = new URLSearchParams(); if (sec) u.set("type", sec); if (q.value.trim()) u.set("q", q.value.trim()); history.replaceState(null, "", location.pathname + (String(u) ? "?" + u : "")); }
+      }
+      bar.addEventListener("submit", function (e) { e.preventDefault(); });
+      q.addEventListener("input", function () { apply(true); });
+      tabs.forEach(function (b) { b.addEventListener("click", function () { sec = b.dataset.s === sec ? "" : b.dataset.s; apply(true); }); });
+      var p = new URLSearchParams(location.search), want = p.get("type") || "";
+      if (tabs.some(function (b) { return b.dataset.s === want && !b.hidden; })) sec = want;
+      q.value = p.get("q") || "";
+      bar.hidden = false;
+      if (sec || q.value) apply(false);
+    })();
+  </script>
 
   <style>
-    .ahead { margin: 20px 0 6px; padding: 14px 16px; background: var(--accent-tint); border-left: 2px solid var(--accent); }
-    .ahead h2 { margin: 0; font-size: 15px; font-family: var(--sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+    .ahead[hidden] { display: none; }
+    .ahead { margin: 0 0 28px; padding: 14px 16px; background: var(--accent-tint); border-left: 2px solid var(--accent); }
+    .ahead summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
+    .ahead summary span { font-size: 13px; color: var(--muted); }
+    .ahead h2 { display: inline; margin: 0; font-size: 15px; font-family: var(--sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
     .aheadLede { font-family: var(--sans); font-size: 13px; color: var(--muted); margin: 7px 0 0; line-height: 1.55; max-width: 78ch; }
     .aheadGroup { margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--rule); font-size: 13px; }
     .gLabel { display: block; color: var(--ink-soft); margin: 0 0 6px; }
@@ -181,29 +214,22 @@ const expectedLine = (it) => {
     .hd { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
     .hd h1 { margin: 0; }
     .asof { font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-    .lede { font-family: var(--sans); font-size: clamp(16px, 2.4vw, 19px); line-height: 1.45; color: var(--ink-soft); margin: 10px 0 26px; max-width: 66ch; }
+    .lede { font-family: var(--sans); font-size: 16px; line-height: 1.45; color: var(--ink-soft); margin: 8px 0 14px; }
 
-    .day { margin: 0 0 22px; }
-    .date { font-family: var(--sans); font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 5px; }
+    .bar { position: sticky; top: var(--bar-h); z-index: 5; background: var(--paper); padding: 10px 0; margin: 0 0 14px; border-bottom: 1px solid var(--rule); }
+    .bar[hidden] { display: none; }
+    .bar input { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 6px; padding: 8px 12px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+    .tabs button { font: inherit; font-size: 13px; color: var(--ink-soft); background: none; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+    .tabs button[hidden] { display: none; }
+    .tabs button span { color: var(--muted); margin-left: 3px; font-variant-numeric: tabular-nums; }
+    .tabs button:hover { border-color: var(--accent); }
+    .tabs button[aria-pressed="true"] { color: var(--solid-ink); background: var(--solid); border-color: var(--solid); }
+    .tabs button[aria-pressed="true"] span { color: inherit; opacity: 0.75; }
+    .date { font-size: 21px; margin: 0; }
     .date a { color: inherit; text-decoration: none; }
     .date a:hover { color: var(--accent); }
-    ul { list-style: none; padding: 0; margin: 0; }
-    li { padding: 9px 0; border-bottom: 1px solid var(--rule); }
-    .row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-    .tkr { font-weight: 700; font-variant-numeric: tabular-nums; flex: 0 0 64px; }
-    .tkr a { color: var(--accent); }
-    .what { flex: 1 1 0; min-width: 200px; color: var(--ink); }
-    .what .head { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink-soft); }
-    .form { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); padding: 1px 6px; flex: 0 0 auto; }
-    .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-    li.grave .what { color: var(--bad); font-weight: 600; }
-    li.grave .tkr a { color: var(--bad); }
-
-    .perf { margin: 8px 0 2px; }
-    .perf .line { font-size: 13px; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; margin: 0 0 4px; }
-    .perf .q { font-family: var(--serif); font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; margin: 5px 0; }
-    .perf .note { font-size: 11px; letter-spacing: 0.03em; color: var(--muted); margin: 4px 0 0; }
+    @media (max-width: 640px) { .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tabs button { flex: 0 0 auto; } }
     .empty { color: var(--muted); font-family: var(--sans); }
-    .expect { font-size: 11.5px; color: var(--muted); margin: 3px 0 0; }
   </style>
 </BaseLayout>
