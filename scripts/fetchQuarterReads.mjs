@@ -15,7 +15,7 @@ import { fetch } from "undici";
 import { compactJson } from "../src/lib/dataFile.mjs";
 import { quarterChanges, readQuarter } from "./quarterRead.mjs";
 
-const HEADERS = { "User-Agent": process.env.SEC_USER_AGENT || "Owner Scorecard filing reader", "Accept-Encoding": "gzip, deflate" };
+const HEADERS = { "User-Agent": process.env.SEC_USER_AGENT || "filing-reader/1.0", "Accept-Encoding": "gzip, deflate" };
 const FILE = path.join(process.cwd(), "src", "data", "quarterReads.json");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,7 +24,7 @@ async function fetchText(url) {
     try {
       const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(60_000) });
       if (res.status === 429) { await res.body?.cancel().catch(() => {}); await sleep(1000 * a); continue; }
-      if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`HTTP ${res.status}`); }
+      if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`HTTP ${res.status} from ${new URL(url).host}`); }
       return await res.text();
     } catch (e) { if (a === 4) throw e; await sleep(600 * a); }
   }

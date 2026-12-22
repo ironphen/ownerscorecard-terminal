@@ -1,7 +1,11 @@
 ---
-// The last four quarters, each against the same quarter a year before. While the latest 10-Q is still on
-// the wire, its link and the company's own sentence stand with it.
+// The last four quarters, each against the same quarter a year before, and why the latest one moved, in
+// the words of its 10-Q (scripts/quarterRead.mjs). Until that report has been read, the sentence the
+// wire took from it stands in.
 import wire from "../data/wire.json";
+import quarterReads from "../data/quarterReads.json";
+import CauseList from "./CauseList.astro";
+import { causeRows } from "../lib/causeRows.mjs";
 import { fmtMoney } from "../lib/fundamentals.mjs";
 import { recentQuarters } from "../lib/quarters.mjs";
 
@@ -12,7 +16,11 @@ const rows = recentQuarters(company);
 const filing = (wire?.items || [])
   .filter((it) => String(it.ticker || "").toUpperCase() === ticker && /^10-Q/.test(it.form || ""))
   .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0] || null;
-const driver = filing?.performance?.driver || null;
+const kept = quarterReads?.companies?.[company?.ticker] || null;
+const read = kept && rows.length && kept.end === rows[rows.length - 1].end ? kept : null;
+const causes = read ? causeRows(read, company?.currency || "USD") : [];
+const report = read || filing;
+const driver = causes.length ? null : filing?.performance?.driver || null;
 const day = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 const pct = (v, sign = false) => (v == null || Math.abs(v) >= 10 ? "—" : `${sign && v > 0 ? "+" : ""}${(v * 100).toFixed(1).replace(/^-0\.0$/, "0.0")}%`);
 const margins = rows.some((r) => r.margin != null);
@@ -22,7 +30,7 @@ const margins = rows.some((r) => r.margin != null);
   <section class="lq">
     <div class="head">
       <h3 class="secTitle">{rows.length ? "The last quarters" : "The latest quarter"}</h3>
-      {filing?.url ? <span class="meta">10-Q filed {day(filing.date)} · <a href={filing.url} target="_blank" rel="noopener noreferrer">the filing →</a></span> : null}
+      {report?.url ? <span class="meta">10-Q filed {day(report.filed || report.date)} · <a href={report.url} target="_blank" rel="noopener noreferrer">the filing →</a></span> : null}
     </div>
     {rows.length ? (
       <div class="scroll">
@@ -46,6 +54,13 @@ const margins = rows.some((r) => r.margin != null);
         </table>
       </div>
     ) : null}
+    {causes.length ? (
+      <div class="why">
+        <h4>Why the quarter to {day(read.end)} moved</h4>
+        <CauseList rows={causes} />
+        <p class="foot">Management’s words, from the 10-Q, against the same quarter a year before.</p>
+      </div>
+    ) : null}
     {driver ? <p class="said">&ldquo;{driver}&rdquo;</p> : null}
   </section>
 ) : null}
@@ -56,6 +71,9 @@ const margins = rows.some((r) => r.margin != null);
   .meta { font-size: 12.5px; color: var(--muted); }
   .meta a { color: var(--accent); }
   .said { font-size: 14px; line-height: 1.55; color: var(--ink-dim); margin: 7px 0 0; max-width: 78ch; }
+  .why { margin-top: 16px; }
+  .why h4 { font-family: var(--sans); font-size: 12.5px; font-weight: 700; color: var(--ink); margin: 0; padding-bottom: 5px; border-bottom: 1px solid var(--rule); }
+  .foot { font-family: var(--sans); font-size: 12px; color: var(--muted); margin: 9px 0 0; }
   .scroll { overflow-x: auto; margin-top: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
   th { font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: left; padding: 4px 0 5px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
