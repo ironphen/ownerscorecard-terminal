@@ -5,7 +5,7 @@
 // wrong on a real filing, or the shape of one.
 import { readRelease, readItems, isDateline } from "./releaseRead.mjs";
 import { parseIndex, archiveDay } from "./fetchHeadlines.mjs";
-import { readFact, kindOf, storyOf, edition, layout, headlineName } from "../src/lib/newsdesk.mjs";
+import { readFact, kindOf, storyOf, edition, layout, headlineName, dayRows } from "../src/lib/newsdesk.mjs";
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); console.log((ok ? "ok   " : "FAIL ") + name + (ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`)); ok ? pass++ : fail++; };
@@ -59,7 +59,18 @@ eq("an 8-K not read yet does not break the page", typeof storyOf(it("AAA", "zz")
 
 // ---- the filing index, and what is kept of an old day ----
 eq("the index names each document's type", parseIndex('<table><tr><td>1</td><td>8-K</td><td><a href="/ix?doc=/Archives/a.htm">a.htm</a></td><td>8-K</td><td>1</td></tr></table>'), [{ type: "8-K", href: "/Archives/a.htm" }]);
-eq("an old day keeps its headlines alone", archiveDay({ date: "2026-12-01", reads: { a: { items: [{ code: "8.01", text: ["x"] }], release: { headline: "H", lead: "L" } }, b: { items: [], release: null } } }), { date: "2026-12-01", archived: true, reads: { a: { release: { headline: "H" } } } });
+
+// ---- one day of the wire, every filing kept ----
+const day = [it("AAA", "a1"), it("AAP", "a1"), it("AAA", "a3"), it("BBB", "b2"), { ...it("BBB", "b9"), form: "DEF 14A", label: "Proxy statement" }];
+const pool = [...cos, { ticker: "AAP", cik: "1", name: "Aaa Inc Preferred", lines: {}, primaryTicker: "AAA" }];
+const rows = dayRows(day, pool, reads);
+eq("news and routine filings part", [rows.news.map((s) => s.ticker), rows.routine.map((s) => s.headline)], [["AAA", "BBB"], ["Other event", "Proxy statement"]]);
+eq("a filing under two share classes is one row, found by either ticker", [rows.news[0].ticker, rows.news[0].also], ["AAA", ["AAP"]]);
+eq("a day that was never read still lists its filings", dayRows(day, pool, null).routine.length, 4);
+const kept = archiveDay({ date: "2026-12-18", reads: { ...reads, a3: { items: [], release: null } } }, day, pool);
+eq("an old day keeps the lines that ran, and nothing behind them", kept.reads.a1.story.headline, "Aaa to Acquire Ccc for $2 Billion");
+eq("a filing with no line is not kept", kept.reads.a3, undefined);
+eq("and its page reads as it did", dayRows(day, pool, kept.reads).news.map((s) => [s.ticker, s.section, s.headline]), rows.news.map((s) => [s.ticker, s.section, s.headline]));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

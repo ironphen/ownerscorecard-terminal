@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 import { fetch } from "undici"; // the pinned client, for the reason fetchWire.mjs gives
 import { readRelease, readItems } from "./releaseRead.mjs";
+import { dayRows } from "../src/lib/newsdesk.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "filings-reader/1.0";
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split("=")[1] : d; };
@@ -89,10 +90,12 @@ export function readFiling(docs, it) {
   return { items, release };
 }
 
-export const archiveDay = (day) => ({
-  date: day.date, archived: true,
-  reads: Object.fromEntries(Object.entries(day.reads).filter(([, r]) => r.release?.headline).map(([k, r]) => [k, { release: { headline: r.release.headline } }])),
-});
+export function archiveDay(day, items, companies) {
+  const reads = {};
+  const { news, routine } = dayRows(items.filter((i) => i.form === "8-K" && day.reads[i.accn]), companies, day.reads);
+  for (const s of [...news, ...routine]) if (!s.bare) reads[s.accn] = { story: { kind: s.kind, section: s.section, weight: Math.round(s.weight), source: s.source, headline: s.headline } };
+  return { date: day.date, archived: true, reads: Object.fromEntries(Object.entries(reads).sort(([a], [b]) => a.localeCompare(b))) };
+}
 
 async function main() {
   const started = Date.now();
@@ -118,13 +121,16 @@ async function main() {
     const sorted = Object.fromEntries(Object.entries(reads).sort(([a], [b]) => a.localeCompare(b)));
     fs.writeFileSync(file, JSON.stringify({ date, reads: sorted }, null, 1) + "\n");
   }
-  // Once a day has left the wire only its headlines are still shown (the day's archive page), so the
-  // sentences behind them are let go and the archive stays small.
+  // Once a day has left the wire its page still shows a line for each filing. The line is kept as it
+  // ran and the sentences behind it are let go, so the archive stays small.
   const live = new Set(wire.items.map((x) => x.date));
-  for (const f of fs.readdirSync(outDir)) {
-    const date = f.replace(/\.json$/, ""), day = JSON.parse(fs.readFileSync(path.join(outDir, f), "utf8"));
-    if (live.has(date) || day.archived) continue;
-    fs.writeFileSync(path.join(outDir, f), JSON.stringify(archiveDay(day), null, 1) + "\n");
+  const old = fs.readdirSync(outDir).map((f) => f.replace(/\.json$/, "")).filter((d) => !live.has(d))
+    .map((d) => JSON.parse(fs.readFileSync(path.join(outDir, `${d}.json`), "utf8"))).filter((day) => !day.archived);
+  const companies = old.length ? JSON.parse(fs.readFileSync(path.join(dataDir, "fundamentals.json"), "utf8")).companies : [];
+  for (const day of old) {
+    let items = [];
+    try { items = JSON.parse(fs.readFileSync(path.join(dataDir, "wire-days", `${day.date}.json`), "utf8")).items || []; } catch { continue; }
+    fs.writeFileSync(path.join(outDir, `${day.date}.json`), JSON.stringify(archiveDay(day, items, companies), null, 1) + "\n");
   }
   console.log(`✅ Headlines: ${read} filings read, ${heads} with a release headline, ${failed} left for the next run`);
 }

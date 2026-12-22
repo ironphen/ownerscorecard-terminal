@@ -4,7 +4,8 @@ import fundamentals from "../../data/fundamentals.json";
 import adrData from "../../data/fundamentals.adr.json";
 import Cite from "../../components/Cite.astro";
 import { SITE_URL, ORG, breadcrumbList } from "../../lib/seo.mjs";
-import { perfLine, perfNote } from "../../lib/wirePerf.mjs";
+import WireDay from "../../components/WireDay.astro";
+import { dayRows } from "../../lib/newsdesk.mjs";
 
 // Permanent per-day pages for the Filing Wire. The rolling /wire holds only the last 7 filing
 // days; these pages never move, so a link to "what filed on 2026-07-11" keeps resolving years
@@ -28,9 +29,10 @@ const known = new Set(
   [...(fundamentals.companies || []), ...(adrData.companies || [])].map((c) => String(c.ticker || "").toUpperCase())
 );
 const items = day.items || [];
-// The headline on the press release each 8-K attached, where that day's releases were read.
+// What was kept of the day's 8-Ks, where that day was read. An older day shows its filings alone.
 const newsDay = await import.meta.glob("../../data/news-days/*.json")[`../../data/news-days/${day.date}.json`]?.();
-const heads = new Map(Object.entries((newsDay?.default || newsDay)?.reads || {}).map(([a, r]) => [a, r.release?.headline]));
+const reads = (newsDay?.default || newsDay)?.reads || null;
+const { news, routine } = dayRows(items, fundamentals.companies, reads);
 const dateObj = new Date(day.date + "T00:00:00Z");
 const longDate = dateObj.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
@@ -74,27 +76,7 @@ const pageJsonLd = [
   </header>
   <p class="lede">Filings across the catalog on this day, from EDGAR.</p>
 
-  <section class="day">
-    <ul>
-      {items.map((it) => (
-        <li class={it.grave ? "grave" : ""}>
-          <div class="row">
-            <span class="tkr">{known.has(String(it.ticker).toUpperCase()) ? <a href={`/c/${String(it.ticker).toUpperCase()}`}>{it.ticker}</a> : it.ticker}</span>
-            <span class="what">{it.label}{heads.get(it.accn) ? <span class="head">{heads.get(it.accn)}</span> : null}</span>
-            <span class="form">{it.form}</span>
-            {it.url ? <a class="src" href={it.url} target="_blank" rel="noopener">source →</a> : null}
-          </div>
-          {it.performance && perfLine(it.performance) ? (
-            <div class="perf">
-              <p class="line">{perfLine(it.performance)}</p>
-              {it.performance.driver ? <p class="q">“{it.performance.driver}”</p> : null}
-              <p class="note">{perfNote(!!it.performance.driver)}</p>
-            </div>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  </section>
+  <WireDay news={news} routine={routine} linked={known} open={!reads} />
 
   <nav class="daynav">
     {prev ? <a href={`/wire/${prev}`}>← {prev}</a> : <span></span>}
@@ -110,22 +92,6 @@ const pageJsonLd = [
     .hd h1 { margin: 0; }
     .asof { font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
     .lede { font-family: var(--sans); font-size: clamp(16px, 2.4vw, 19px); line-height: 1.45; color: var(--ink-soft); margin: 10px 0 26px; max-width: 66ch; }
-    .day { margin: 0 0 22px; }
-    ul { list-style: none; padding: 0; margin: 0; }
-    li { padding: 9px 0; border-bottom: 1px solid var(--rule); }
-    .row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-    .tkr { font-weight: 700; font-variant-numeric: tabular-nums; flex: 0 0 64px; }
-    .tkr a { color: var(--accent); }
-    .what { flex: 1 1 0; min-width: 200px; color: var(--ink); }
-    .what .head { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink-soft); }
-    .form { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); padding: 1px 6px; flex: 0 0 auto; }
-    .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-    li.grave .what { color: var(--bad); font-weight: 600; }
-    li.grave .tkr a { color: var(--bad); }
-    .perf { margin: 8px 0 2px; }
-    .perf .line { font-size: 13px; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; margin: 0 0 4px; }
-    .perf .q { font-family: var(--serif); font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; margin: 5px 0; }
-    .perf .note { font-size: 11px; letter-spacing: 0.03em; color: var(--muted); margin: 4px 0 0; }
     .daynav { display: flex; justify-content: space-between; gap: 12px; margin: 22px 0; font-size: 13px; }
     .daynav a { color: var(--accent); }
   </style>

@@ -333,6 +333,14 @@ const nbDay = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short
       }
     }
 
+    // This device's own list of follows, which the home page and the wire read, brought into step
+    // with the account: a company followed on another device shows its news here too.
+    try {
+      const now = new Set(followedTickers());
+      for (const k of Object.keys(localStorage)) if (k.startsWith("osc-follow-") && !now.has(k.slice(11))) localStorage.removeItem(k);
+      for (const t of now) localStorage.setItem("osc-follow-" + t, "1");
+    } catch (e) {}
+
     let rerenderBand = () => {};
     wireUnfollows(() => rerenderBand());
 
