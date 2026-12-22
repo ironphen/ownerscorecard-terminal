@@ -89,6 +89,8 @@ const POSS = "(?:our |the company's |total |consolidated |overall |company |repo
 
 const num = (s) => parseFloat(s.replace(/,/g, ""));
 const money = (n, unit) => num(n) * (/billion/i.test(unit) ? 1e9 : /million/i.test(unit) ? 1e6 : /thousand/i.test(unit) ? 1e3 : 1);
+// A figure with no unit is in the filing's own scale, which is dollars, thousands or millions.
+const amounts = (n, unit) => (unit ? [money(n, unit)] : [1, 1e3, 1e6].map((k) => num(n) * k));
 
 // What the sentence states as the change, against what the record computes. "tie" when a stated
 // percentage or dollar change agrees, "clash" when changes are stated for the line and none does,
@@ -101,16 +103,37 @@ export function tieChange(s, chg, moneyOnly = false) {
     stated = true;
     if (!moneyOnly && Math.abs(num(m[1]) - Math.abs(chg.pct)) <= 0.6) return "tie";
   }
-  for (const m of head.matchAll(/(?:by|of|or|\()\s*\$\s*([\d,]+(?:\.\d+)?)\s*(billion|million|thousand)?/gi)) {
+  const CHANGE = new RegExp(`(?:\\b(?:by|of|or|${UPV}|${DOWNV})(?: by)?(?: approximately)?(?: a net)?|\\()\\s*\\$\\s*([\\d,]*\\d(?:\\.\\d+)?)\\s*(billion|million|thousand)?`, "gi");
+  const CHANGE_FIRST = new RegExp(`\\$\\s*([\\d,]*\\d(?:\\.\\d+)?)\\s*(billion|million|thousand)?(?: year[- ]over[- ]year| net)? (?:${UPN}|${DOWNN})\\b`, "gi");
+  for (const m of [...head.matchAll(CHANGE), ...head.matchAll(CHANGE_FIRST)]) {
     stated = true;
-    const v = money(m[1], m[2] || "");
-    if (Math.abs(v - Math.abs(chg.delta)) <= Math.max(0.03 * Math.abs(chg.delta), /billion/i.test(m[2] || "") ? 6e7 : 0)) return "tie";
+    const d = Math.abs(chg.delta);
+    if (amounts(m[1], m[2]).some((v) => Math.abs(v - d) <= Math.max(0.03 * d, /billion/i.test(m[2] || "") ? 6e7 : 0))) return "tie";
   }
-  for (const m of head.matchAll(/(?:to|was|were|totaled)\s+\$\s*([\d,]+(?:\.\d+)?)\s*(billion|million|thousand)?/gi)) {
-    if (Math.abs(money(m[1], m[2] || "") - Math.abs(chg.cur)) <= 0.006 * Math.abs(chg.cur)) return "tie";
+  if (new RegExp(`\\b(?:${UPV}|${DOWNV}) to (?:approximately )?\\$`, "i").test(head)) stated = true;
+  for (const m of head.matchAll(/(?:\bto|was|were|totaled)\s+\$\s*([\d,]*\d(?:\.\d+)?)\s*(billion|million|thousand)?/gi)) {
+    if (amounts(m[1], m[2]).some((v) => Math.abs(v - Math.abs(chg.cur)) <= 0.006 * Math.abs(chg.cur))) return "tie";
   }
   return stated ? "clash" : null;
 }
+
+// The clause before the cause compares two periods, and neither is the year being read: last year's
+// discussion, repeated in this year's filing, or a quarter's. `yearEnd` is the record's year end.
+export function wrongPeriod(s, yearEnd) {
+  const cut = s.search(CAUSE);
+  const head = cut > 0 ? s.slice(0, cut) : s;
+  if (/\b(?:compared (?:to|with)|versus|from) (?:the )?(?:first|second|third|fourth) (?:fiscal )?quarter\b/i.test(head)) return true;
+  const end = new Date(yearEnd);
+  if (Number.isNaN(end.getTime())) return false;
+  // A year that ends before June may carry the name of the year before.
+  const oldest = end.getUTCFullYear() - (end.getUTCMonth() < 5 ? 1 : 0);
+  const years = new Set([...head.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1])));
+  if (!years.size || Math.max(...years) >= oldest) return false;
+  // One old year alone: "in 2024, cash from operations fell", but not "to $8.3 billion, compared to $7.7 billion in 2024".
+  return years.size > 1 || /^(?:(?!\b(?:compared|versus|from|over)\b).)*\b(?:in|during|for) (?:fiscal )?(?:year )?20\d\d\b/i.test(head);
+}
+// "The increase was partially offset by…" gives what held it back and not what caused it.
+const ONLY_OFFSET = /\boffset\b/i;
 
 function yearOk(s, fy) {
   const years = [...s.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1]));
@@ -127,10 +150,16 @@ const WHOLE = /[.!?:]["')]*$/;
 const EMPTY_CAUSE = /\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b/i;
 const cleanHead = (x) => x.replace(/^[•(]?\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]\s+/i, "").replace(/\s*\(\d+\)$/, "").replace(/[.:]$/, "").trim();
 
+// Two rates stated for the margin ("47.2% compared to 49.2%") must include the record's own.
+export const rateTies = (head, chg) => {
+  const rates = [...head.matchAll(/(\d{1,2}(?:\.\d+)?)\s*(?:%|percent\b)/g)].map((m) => Number(m[1]));
+  return rates.length < 2 || !chg.margins || rates.some((r) => Math.abs(r - 100 * chg.margins[1]) <= 0.6);
+};
+
 const prevUp = (s, l) => new RegExp(`^(?:[^.]{0,60}, )?${POSS}(?:${l.name})(?= |,)`, "i").test(s) && AFTER_LINE.test(s.replace(new RegExp(`^(?:[^.]{0,60}, )?${POSS}(?:${l.name})(?= |,)`, "i"), "").replace(/^ (?:increased|decreased|grew|declined|rose|fell)\b/, " was"));
 
 // changes: { [line key]: { pct, delta, cur } } from the record. -> [{ key, label, pct, quote, points?, check }]
-export function whyMoved(blocks, changes, fy) {
+export function whyMoved(blocks, changes, fy, yearEnd) {
   const md = mdnaBlocks(blocks);
   if (!md) return [];
   const best = {};
@@ -151,13 +180,13 @@ export function whyMoved(blocks, changes, fy) {
     const sents = sentencesOf(b.x.replace(/^[•–—-]\s*/, "").replace(/^[A-Z][\w ,&]{2,50}[–—]{2}\s*/, ""));
     for (let j = 0; j < sents.length; j++) {
       const s = sents[j];
-      if (s.length < 45 || s.length > 620 || !WHOLE.test(s) || !yearOk(s, fy) || EMPTY_CAUSE.test(s)) continue;
+      if (s.length < 45 || s.length > 620 || !WHOLE.test(s) || !yearOk(s, fy) || EMPTY_CAUSE.test(s) || wrongPeriod(s, yearEnd)) continue;
       // "…, which includes $3.1 billion of Foot Locker sales" gives a cause only beside a tied figure.
       const loose = !CAUSE.test(s);
       const cut = loose ? s.search(/,? (?:which )?includ(?:es|ed|ing)\b|,? on (?:strong|higher|lower)\b/i) : s.search(CAUSE);
       if (cut < 0) continue;
       const head = s.slice(0, cut);
-      if (FORWARD.test(head) || /\balso\b/i.test(head)) continue;
+      if (FORWARD.test(head) || (ONLY_OFFSET.test(head) && !loose) || /\balso\b/i.test(head)) continue;
       for (const l of LINES) {
         const chg = changes[l.key];
         if (!chg || !Number.isFinite(chg.pct)) continue;
@@ -181,7 +210,7 @@ export function whyMoved(blocks, changes, fy) {
         if (OWN_BASIS.test(head)) continue;
         // A margin can fall while the profit rises: a sentence about the rate is not about the dollars.
         if (l.key === "grossProfit" && /gross margins?\b|gross profit margin|percentage of|basis points/i.test(head)) {
-          if (chg.rate == null || Math.abs(chg.rate) < 0.002 || up !== chg.rate > 0) continue;
+          if (chg.rate == null || Math.abs(chg.rate) < 0.002 || up !== chg.rate > 0 || !rateTies(head, chg)) continue;
         } else if (up !== chg.delta > 0) continue;
         const tie = tieChange(s, chg);
         if (loose && tie !== "tie") continue;
@@ -201,6 +230,8 @@ export function whyMoved(blocks, changes, fy) {
         if (/:$/.test(s) && j === sents.length - 1) {
           points = [];
           for (let k = i + 1; k < md.length && points.length < 5 && (md[k].b || /^[•·●▪■○◦–-]/.test(md[k].x)); k++) points.push(md[k].x.replace(/^[•·●▪■○◦–-]\s*/, "").replace(/[;,.]?(?: and)?$/, ""));
+          // A list of highlights runs on to other lines; those are not causes of this one.
+          points = points.filter((p) => !/^(?:total )?(?:noninterest |operating )?expenses\b|^(?:pre-?tax|net income (?:was|increased|decreased)|diluted|return on)/i.test(p));
           if (!points.length) continue;
         }
         const score = (proven ? 4 : 0) + (subject?.key === l.key ? 3 : 0) + (scoped && !whole ? -3 : 0) + (/primarily|driven|mainly|principally|largely/i.test(s) ? 1 : 0) + (s.length > 420 ? -1 : 0) + (points ? 1 : 0);
@@ -222,6 +253,13 @@ const PART_ALT = new RegExp(`^(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:
 const PART_NAME = /\b(?:revenues?|sales|fees|premiums|royalt(?:y|ies)|income from|subscriptions?|services|segment)$|\b(?:revenues?|net sales|sales)\b/i;
 const NOT_PART = /\b(?:cost|costs|expenses?|profit|margin|income|ebitda|noi|loss|receivables?|deferred|inventor|backlog|bookings|proceeds|marketing|taxe?s?|cash|adjusted|organic|same|comparable|gain|commissions? expense|unbilled|allowance|quarter)\b/i;
 const WHOLE_LINE = new RegExp(`^(?:${POSS})(?:${LINES[0].name})$`, "i");
+// The name a part goes by, without the words that belong to its sentence, or null when it names the
+// whole ("revenue for 2025"), a measure of the company's own, or nothing ("segment sales").
+export function partName(raw) {
+  const n = raw.replace(/(^|\s)\([^)]*\)/g, "").replace(/^(?:fiscal )?20\d\d /i, "").replace(/ also$/i, "").replace(/ (?:generated )?(?:for|in) (?:fiscal (?:year )?)?20\d\d(?: and 20\d\d)?$/i, "").replace(/\s+(?:for|in|during|from)$/i, "").trim();
+  if (WHOLE_LINE.test(n) || /^(?:segment|gross|combined|as-reported|consolidated (?:contract|premiums?)) ?(?:contract |premiums? )?(?:net )?(?:sales|revenues?)$|\b(?:non-gaap|decline|driven|which)\b|[()]/i.test(n)) return null;
+  return n;
+}
 export function partsMoved(blocks, chg, fy) {
   const md = mdnaBlocks(blocks);
   if (!md || !chg || !Number.isFinite(chg.delta) || Math.abs(chg.pct) < 1) return [];
@@ -237,11 +275,12 @@ export function partsMoved(blocks, chg, fy) {
       const s = sents[j];
       const m = PART.exec(s) || PART_ALT.exec(s);
       if (!m) continue;
-      let name = m[1].replace(/\s*\([^)]*\)/g, "").replace(/\s+(?:for|in|during|from)$/i, "").trim();
+      const name = partName(m[1]);
+      if (!name) continue;
       // "Sales increased $4 million" under "Aerospace" is Aerospace's.
       const ys = [...s.matchAll(/\b(20\d\d)\b/g)].map((x) => Number(x[1]));
       if (ys.length && Math.max(...ys) < fy) continue;
-      if (WHOLE_LINE.test(name) || !PART_NAME.test(name) || NOT_PART.test(name) || /\b(?:and|which|that|we|this|these)\b .*\b(?:was|were|had|is)\b/i.test(name)) continue;
+      if (!PART_NAME.test(name) || NOT_PART.test(name) || /\b(?:and|which|that|we|this|these)\b .*\b(?:was|were|had|is)\b/i.test(name)) continue;
       const v = money(m[4], m[5] || "") * (m[2] ? 1 : -1);
       if (!m[5] || Math.abs(v) < 0.2 * Math.abs(chg.delta) || Math.abs(v) < 0.005 * Math.abs(chg.cur) || Math.abs(v) > 0.8 * Math.abs(chg.cur)) continue;
       const next = sents[j + 1] || "";
@@ -264,13 +303,32 @@ export function partsMoved(blocks, chg, fy) {
 
 // ---- customers ----
 const localName = (q) => String(q || "").replace(/^.*:/, "").replace(/Member$/, "");
-const tidyName = (n) => n.replace(/\bMc (?=[A-Z])/g, "Mc").replace(/\b(Of|And|The)\b/g, (w, _, i) => (i ? w.toLowerCase() : w)).replace(/(?<=[a-z]{2})\.(?!com\b|net\b)(?=[A-Za-z])/g, ". ");
+export const tidyName = (n) => n.replace(/^(?:at t|att|at and t)\b/i, "AT&T").replace(/^A7 Eleven/, "7-Eleven").replace(/^(Affiliates)of\b/, "$1 of").replace(/\bMc (?=[A-Z])/g, "Mc").replace(/\b(Of|And|The)\b/g, (w, _, i) => (i ? w.toLowerCase() : w)).replace(/(?<=[a-z]{2})\.(?!com\b|net\b)(?=[A-Za-z])/g, ". ");
 const words = (n) => n.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").trim();
 // Members that stand for a class of buyers, a group, or everyone: not a customer.
-const NOT_ONE = /^U\.? ?S\.? ?markets?$|\bcustomers? .*\band\b(?! (?:its|affiliates))|^(?:one|two|three|four|five|six|ten|no|all|each|any)\b(?! (?:customer|client)$)|platforms$|customers$|channel|other|total|top|largest|group|government(?!.*department)|domestic|international|retail|wholesale|commercial|industrial|manufacturing|sector|segment|region|payors?|payers?|medicare|medicaid|insurance|distributors$|members$|public|private|direct|national ?accounts|individual|concentration|major customers|third part|end market|united states$|consumer/i;
-const ANON = /^(?:customer|client|distributor|company|counterparty|partner|tenant|major customer|significant customer|single customer|one customer|largest customer|wholesaler|collaborator|licensee|reseller)?\s*(?:number |no )?(?:[a-z]|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|i{1,3}|iv|v)?(?: customer| distributor| client)?$/i;
+const NOT_ONE = /^non u ?s\b|^(?:managed care|patient|automotive(?: industry)?|semiconductor products|supply and installation)$|^chicago marriott|agreement$|^U\.? ?S\.? ?markets?$|\bcustomers? .*\band\b(?! (?:its|affiliates))|^(?:one|two|three|four|five|six|ten|no|all|each|any)\b(?! (?:customer|client)$)|platforms$|customers$|channel|other|total|top|largest|group|government(?!.*department)|domestic|international|retail|wholesale|commercial|industrial|manufacturing|sector|segment|region|payors?|payers?|medicare|medicaid|insurance|distributors$|members$|public|private|direct|national ?accounts|individual|concentration|major customers|third part|end market|united states$|consumer/i;
+const ANON = /^(?:major oil|global oem|carrier (?:one|two)|(?:second|additional|single) |just ?in ?time ?distributor)|^(?:customer|purchaser|entity|client|distributor|company|counterparty|partner|tenant|major customer|significant customer|single customer|one customer|largest customer|wholesaler|collaborator|licensee|reseller)?\s*(?:number |no )?(?:[a-z]|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|i{1,3}|iv|v)?(?: customer| distributor| client)?$/i;
 
 const pctText = (v) => { const p = Number((v * 100).toFixed(1)); return Number.isInteger(p) ? String(p) : p.toFixed(1); };
+
+const bareName = (n) => ` ${n.toLowerCase().replace(/\b(?:the|inc|incorporated|corp|corporation|company|co|llc|ltd|lp)\b\.?/g, " ").replace(/[^a-z\d&]+/g, " ").trim()} `;
+// Classes of buyer go, codes lose their name, and a row that joins two others ("Expedia and Booking") is
+// the same revenue told twice.
+export function realCustomers(rows) {
+  const kept = rows.filter((r) => r.name == null || !NOT_ONE.test(r.name)).map((r) => ({ ...r, name: r.name == null || ANON.test(r.name) ? null : tidyName(r.name) }));
+  return kept.filter((r) => r.name == null || kept.filter((o) => o !== r && o.name && bareName(r.name).includes(bareName(o.name))).length < 2);
+}
+
+// What the sentence shows the newest figure to be: "group" when it is several buyers together or every
+// foreign one, "other" when the sentence speaks of buyers abroad and the figure only appears in it.
+export function quoteSays(quote, pct) {
+  const m = new RegExp(`(?<![\\d.])${pctText(pct).replace(".", "\\.")}(?:\\.0)?\\s*(?:%|percent)`).exec(quote);
+  if (!m) return "other";
+  const before = quote.slice(0, m.index), then = quote.slice(m.index + m[0].length);
+  if (/\b(?:international|foreign|non-U\.S\.) customers\b/i.test(quote)) return /%/.test(before) ? "other" : "group";
+  const several = /\b(?:two|three|four|five|six|seven|eight|nine|ten|\d+)\b (?:\w+ ){0,3}(?:customers|clients|distributors|wholesalers)\b[^%;]*$/i.test(before);
+  return several && !/\b(?:each|respectively|individually)\b/i.test(quote) && !/^\s*(?:\([^)]*\)\s*)?(?:,|and|or)\s*(?:and\s+)?(?:approximately\s+)?\d/i.test(then) ? "group" : null;
+}
 
 // facts from factsOf; periodEnd is the record's year end. One row per customer the filer tags at a
 // share of revenue, with every year the filing gives, newest first. The sentence that states the
@@ -295,7 +353,8 @@ export function customersOf(facts, blocks, periodEnd) {
   }
   // Ten percent exactly, beside "no customer accounted for more than 10%", is the threshold and not a customer.
   const denied = blocks.some((b) => b.k === "p" && /\b(?:no|not have (?:a|any)|none of (?:our|the company's)|did not have) (?:one |single |other |individual |external |third-party )*(?:customers?|clients?|bottler|distributor)\b[^.]{0,120}\b(?:10|ten)\s*(?:%|percent)/i.test(b.x));
-  const rows = [...by.values()].filter((r) => r.pct[0] >= 0.05 && !(denied && r.pct[0] === 0.1)).sort((a, b) => b.pct[0] - a.pct[0]).slice(0, 5);
+  const rows = realCustomers([...by.values()].filter((r) => r.pct[0] >= 0.05 && !(denied && r.pct[0] === 0.1)).map((r) => ({ ...r, name: r.anon ? null : r.member })))
+    .sort((a, b) => b.pct[0] - a.pct[0]).slice(0, 5);
   if (!rows.length || rows.reduce((t, r) => t + r.pct[0], 0) > 1.0001) return null;
   // The sentence: one that states the newest percentage and speaks of a customer.
   const want = pctText(rows[0].pct[0]);
@@ -307,11 +366,15 @@ export function customersOf(facts, blocks, periodEnd) {
       if (!re.test(s) || s.length > 520 || !WHOLE.test(s) || !/\b(?:account|represent|constitut|compris|deriv|concentrat|generat|attribut|recogni[sz]ed|contribut)/i.test(s)) continue;
       if (/\b(?:increased|decreased|grew|exceed\w*|more than|greater than|at least) (?:by )?\d|\bno (?:single |other )?customer/i.test(s)) continue;
       const others = rows.slice(1).filter((r) => s.includes(pctText(r.pct[0]))).length;
-      const score = (/\b(?:customers?|distributors?|clients?|wholesalers?|partners?)\b/i.test(s) ? 2 : 0) + (/\b(?:revenues?|sales)\b/i.test(s) ? 2 : 0) + (/receivable/i.test(s) ? -2 : 0) + others + (rows[0].anon ? 0 : s.includes(rows[0].member.split(" ")[0]) ? 2 : 0);
+      const score = (/\b(?:customers?|distributors?|clients?|wholesalers?|partners?)\b/i.test(s) ? 2 : 0) + (/\b(?:revenues?|sales)\b/i.test(s) ? 2 : 0) + (/receivable/i.test(s) ? -2 : 0) + others + (rows[0].name == null ? 0 : s.includes(rows[0].member.split(" ")[0]) ? 2 : 0);
       if (score >= 4 && score > bestScore) { bestScore = score; quote = s; }
     }
   }
-  return { rows: rows.map((r) => ({ name: r.anon ? null : tidyName(r.member), pct: [0, 1, 2].map((y) => r.pct[y] ?? null) })), ...(quote ? { quote } : {}) };
+  const says = quote && quoteSays(quote, rows[0].pct[0]);
+  if (says) quote = null;
+  if (says === "group" && rows[0].name == null) rows.shift();
+  if (!rows.length) return null;
+  return { rows: rows.map((r) => ({ name: r.name, pct: [0, 1, 2].map((y) => r.pct[y] ?? null) })), ...(quote ? { quote } : {}) };
 }
 
 // ---- after the year end ----
@@ -332,6 +395,8 @@ function isAfter(s, periodEnd) {
 
 // The paragraphs of the subsequent-events note that state an event and an amount worth owning:
 // a dollar figure of at least `floor`, or a deal by name. At most two.
+// A sentence that points elsewhere, closes something it does not name, or lost its figure.
+export const HOLLOW_EVENT = /^see note\b|^(?:this |the )(?:[\w-]+ )?(?:acquisition|transaction|merger|offering|sale) (?:was )?(?:completed|closed) on [^.,]{5,20}(?:, 20\d\d)?\.$|\bshelf registration statement\b|\bevergreen provision\b|\bcap price\b|\bremained (?:available|outstanding)\b|\$ ?(?:million|billion)\b|\bvested RSUs\b/i;
 export function afterYearEnd(blocks, floor, periodEnd) {
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i];
@@ -346,7 +411,7 @@ export function afterYearEnd(blocks, floor, periodEnd) {
       if (k > i && NOTE_HEAD.test(c.x) && c.x.length < 160) break;
       if (c.k === "h") { title = c.x.length <= 90 ? c.x : null; continue; }
       const sents = sentencesOf(c.x);
-      const first = sents.findIndex((s) => isAfter(s, periodEnd) && WHOLE.test(s) && !EVENT_NOTHING.test(s) && !NOT_EVENT.test(s) && s.length <= 520 && /\b(?:\w{3,}ed|sold|paid|bought|borrowed)\b/.test(s));
+      const first = sents.findIndex((s) => isAfter(s, periodEnd) && WHOLE.test(s) && !EVENT_NOTHING.test(s) && !NOT_EVENT.test(s) && !HOLLOW_EVENT.test(s) && s.length <= 520 && /\b(?:\w{3,}ed|sold|paid|bought|borrowed)\b/.test(s));
       if (first < 0) continue;
       const most = Math.max(0, ...[...c.x.matchAll(/\$\s*([\d,]+(?:\.\d+)?)\s*(billion|million)/gi)].map((m) => money(m[1], m[2])));
       const deal = /\b(?:completed|closed|entered into|consummated)\b[^.]{0,120}\b(?:acqui|merger|sale of|divest|purchase agreement)/i.test(c.x);
@@ -409,7 +474,7 @@ export function describeCompany(blocks, name, ticker = "") {
   if (it) weigh(blocks.slice(it[0] + 1, Math.min(it[1], it[0] + 50)), 3.5, 18);
   if (!best || best.score < 2.5) return null;
   // The defined terms in parentheses are for the lawyers.
-  return best.s.replace(/\s*\((?:collectively|together|hereinafter|the |as |or |NYSE|NASDAQ|unaudited|")[^()]*\)/gi, "").replace(/\s+([,.;])/g, "$1").replace(/,,/g, ",");
+  return best.s.replace(/\s*\((?:collectively|together|hereinafter|the |as |or |NYSE|NASDAQ|unaudited|")[^()]*\)/gi, "").replace(/\s+([,.;])/g, "$1").replace(/,,/g, ",").replace(/\.\.$/, ".");
 }
 
 // ---- the whole read ----
@@ -441,7 +506,7 @@ export function readAnnual(html, company, reportDate) {
   if (!changes) return null;
   const blocks = blocksOf(html);
   const fy = Number(company.fy);
-  const why = whyMoved(blocks, changes, fy);
+  const why = whyMoved(blocks, changes, fy, company.periodEnd);
   const parts = why.some((r) => r.key === "revenue") ? [] : partsMoved(blocks, changes.revenue, fy);
   const customers = customersOf(factsOf(html, /ConcentrationRiskPercentage/), blocks, company.periodEnd);
   const assets = company.lines?.totalAssets;

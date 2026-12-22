@@ -2,7 +2,7 @@
 // The annual read (filingBlocks.mjs + filingRead.mjs), offline. The sentences are the shapes real 10-Ks
 // carry; every "refused" case below once passed a looser reader. Run with `npm test`.
 import { blocksOf, factsOf } from "./filingBlocks.mjs";
-import { whyMoved, partsMoved, customersOf, afterYearEnd, describeCompany, readAnnual, yearChanges } from "./filingRead.mjs";
+import { whyMoved, partsMoved, customersOf, afterYearEnd, describeCompany, readAnnual, yearChanges, wrongPeriod, tieChange, partName, realCustomers, quoteSays, HOLLOW_EVENT } from "./filingRead.mjs";
 
 let pass = 0, fail = 0;
 const check = (name, cond) => { if (!cond) console.error(`FAIL ${name}`); cond ? pass++ : fail++; };
@@ -76,6 +76,20 @@ const html = `<html><body><p><b>Item 7. Management's Discussion and Analysis</b>
 check("a filing reads end to end", readAnnual(html, company, E)?.why?.[0]?.quote === swks);
 check("a filing for another year is not read against this record", yearChanges(company, "2025-10-03") === null && readAnnual(html, company, "2025-10-03") === null);
 check("blocks keep headings apart from paragraphs", blocksOf(html).some((b) => b.k === "h" && b.x === "Net Revenue") && factsOf(html).length === 0);
+
+// ---- found by reading every US filing ----
+const by = (cur, prior) => ch(cur * M, prior * M);
+check("a change stated without “by” must tie too", tieChange("Total revenue decreased $7.9 million primarily due to a lower rig count.", by(4826, 5380)) === "clash" && tieChange("The $554 million decrease in total revenue was primarily due to a lower rig count.", by(4826, 5380)) === "tie");
+check("a figure without a unit is read in the filing's own scale", tieChange("Net cash provided by operating activities increased $45,130 in 2025, primarily due to higher income.", { cur: 57335000, delta: 45130000, pct: 369.8 }) === "tie");
+check("last year's comparison repeated in this year's filing is refused", wrongPeriod("The increase in revenue for 2024 compared to 2023 was driven by higher sales of tools.", "2025-12-31") && wrongPeriod("In 2024, cash flows from operations fell primarily due to lower net income.", "2025-12-31"));
+check("a quarter's comparison is refused", wrongPeriod("Expenses increased 17.1% compared to the fourth quarter of fiscal year 2025, primarily due to technology.", "2026-08-31"));
+check("this year's comparison stands, prior year named or not", !wrongPeriod("Net sales increased to $8,294 million, compared to $7,691 million in 2024, due to higher volume.", "2025-12-31") && !wrongPeriod("Sales grew in fiscal 2025 compared with fiscal 2024 due to new stores.", "2026-01-31"));
+check("what held an increase back is not its cause", why(mdna(h("Net revenue"), p("The decrease was partially offset by higher prices due to the new contract terms agreed in fiscal 2026.")), down).length === 0);
+check("a part's name drops the words of its sentence", partName("OAS revenue also") === "OAS revenue" && partName("Service revenues for fiscal 2026") === "Service revenues" && partName("Revenue for 2025") === null && partName("Segment sales") === null);
+const cu = realCustomers([{ name: "Expedia and Booking", pct: [0.21] }, { name: "Expedia", pct: [0.1] }, { name: "Booking", pct: [0.1] }, { name: "Managed Care", pct: [0.19] }, { name: "Purchaser A", pct: [0.2] }]);
+check("two customers joined, and a class of payer, are not customers", cu.map((r) => r.name).join() === "Expedia,Booking,");
+check("a figure for several buyers together is not one customer's", quoteSays("Revenue from five major customers accounted for approximately 86% of our revenue.", 0.86) === "group" && quoteSays("Two customers accounted for 26% and 16% of our revenue.", 0.26) === null);
+check("an event that names nothing is dropped", HOLLOW_EVENT.test("The acquisition closed on February 20, 2026.") && !HOLLOW_EVENT.test("On February 2, 2026, the Company completed the acquisition of Micromax for $500 million."));
 
 console.log(`${fail ? "❌" : "✅"} filingReadTest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
