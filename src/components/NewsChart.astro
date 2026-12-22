@@ -1,0 +1,49 @@
+---
+// The bars behind a headline: one filed figure, year by year or quarter by quarter, the newest
+// marked. Rendered at build time. Every value is on hover and focus, and in the label a screen
+// reader hears; the first and last periods are printed.
+import { fmtUSD } from "../lib/fundamentals.mjs";
+const { chart, small = false } = Astro.props;
+const NAMES = { revenue: "Revenue", netIncome: "Net income", operatingIncome: "Operating income", margin: "Operating margin", shares: "Diluted shares", dividends: "Dividends paid" };
+const fmt = (v) => (v == null ? "not filed" : chart.unit === "pct" ? `${(v * 100).toFixed(1)}%` : chart.unit === "count" ? (v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : `${Math.round(v / 1e6).toLocaleString("en-US")}M`) : fmtUSD(v));
+const per = (l) => (/^\d{4}$/.test(l) ? l : new Date(l + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }));
+const vals = chart.pts.map((p) => p.v).filter((v) => v != null);
+const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals), span = hi - lo || 1;
+const base = (hi / span) * 100; // where zero sits, from the top
+const last = chart.pts.length - 1;
+const alt = `${NAMES[chart.metric]}: ${chart.pts.map((p) => `${per(p.label)} ${fmt(p.v)}`).join(", ")}`;
+---
+
+<figure class:list={["nc", small && "small"]}>
+  <figcaption><span>{NAMES[chart.metric]}</span><b>{fmt(chart.pts[last].v)}</b></figcaption>
+  <div class="plot" role="img" aria-label={alt}>
+    {chart.pts.map((p, i) => (
+      <span class:list={["col", i === last && "now", i < chart.pts.length / 2 ? "l" : "r"]} data-tip={`${fmt(p.v)} · ${per(p.label)}`}>
+        {p.v != null ? <i class={p.v < 0 ? "neg" : ""} style={p.v < 0 ? `top:${base.toFixed(2)}%;height:${((-p.v / span) * 100).toFixed(2)}%` : `top:${(base - (p.v / span) * 100).toFixed(2)}%;height:${((p.v / span) * 100).toFixed(2)}%`}></i> : null}
+      </span>
+    ))}
+    {lo < 0 ? <span class="zero" style={`top:${base.toFixed(2)}%`}></span> : null}
+  </div>
+  <div class="ends"><span>{per(chart.pts[0].label)}</span><span>{per(chart.pts[last].label)}</span></div>
+</figure>
+
+<style>
+  .nc { margin: 16px 0 0; }
+  figcaption { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+  figcaption b { color: var(--ink); font-weight: 600; font-size: 13px; }
+  .plot { position: relative; display: flex; gap: 2px; height: 132px; border-bottom: 1px solid var(--rule); }
+  .small .plot { height: 64px; }
+  .col { position: relative; flex: 1 1 0; display: flex; justify-content: center; }
+  .col i { position: absolute; width: min(100%, 24px); min-height: 1px; background: var(--viz-6); opacity: 0.55; border-radius: 3px 3px 0 0; }
+  .col i.neg { border-radius: 0 0 3px 3px; }
+  .col.now i { background: var(--accent); opacity: 1; }
+  .col:hover i { opacity: 1; }
+  .col:hover::after {
+    content: attr(data-tip); position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 3; white-space: nowrap; pointer-events: none;
+    font-size: 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 3px 8px;
+  }
+  .col.l:hover::after { left: 0; transform: none; }
+  .col.r:hover::after { left: auto; right: 0; transform: none; }
+  .zero { position: absolute; left: 0; right: 0; height: 1px; background: var(--rule-strong); }
+  .ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
+</style>

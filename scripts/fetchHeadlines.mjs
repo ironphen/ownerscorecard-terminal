@@ -1,10 +1,17 @@
 #!/usr/bin/env node
-// Reads the documents behind the wire's 8-Ks.
+// Reads the documents behind the wire's 8-Ks: the press release each one attaches, and the first
+// sentences under each item. The front page's headlines are made from what this keeps
+// (src/lib/newsdesk.mjs). It keeps the company's own words only, one file for each filing day in
+// src/data/news-days, and reads a filing once. A filing that could not be fetched is not recorded,
+// so the next run tries it again; nothing here can fail the wire.
+//   npm run fetch:headlines
 //   node scripts/fetchHeadlines.mjs --sample=240 [--offset=0]   print raw documents to the job log
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
-import { fetch } from "undici";
+import { fetch } from "undici"; // the pinned client, for the reason fetchWire.mjs gives
+import { readRelease, readItems } from "./releaseRead.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "filings-reader/1.0";
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split("=")[1] : d; };
@@ -43,6 +50,7 @@ async function documentsFor(it) {
   const dir = it.url.slice(0, it.url.lastIndexOf("/"));
   const idx = await getText(`${dir}/${it.accn}-index.htm`);
   await sleep(150);
+  if (!idx) return [];
   const docs = parseIndex(idx).filter((d) => /\.(htm|html|txt)$/i.test(d.href));
   const primary = docs.find((d) => d.type === it.form) || { type: it.form, href: new URL(it.url).pathname };
   const press = docs.filter((d) => /^EX-99/.test(d.type)).slice(0, 2);
@@ -70,4 +78,57 @@ async function sample(n, offset) {
   }
 }
 
-if (arg("sample")) await sample(Number(arg("sample")), Number(arg("offset", 0)));
+const BUDGET_MS = 20 * 60_000; // the first run reads a week of filings; an ordinary one, a day's
+
+export function readFiling(docs, it) {
+  const main = docs.find((d) => d.type === it.form), press = docs.filter((d) => /^EX-99/.test(d.type));
+  let release = null;
+  // The first exhibit that reads as a release. A filing often attaches a slide deck beside it.
+  for (const d of press) { const r = readRelease(d.html, it.name, it.ticker); if (r && !r.skip && (r.headline || !release)) { release = r; if (r.headline) break; } }
+  const items = main ? readItems(main.html).map((x) => ({ code: x.code, text: x.text.slice(0, 2) })) : [];
+  return { items, release };
+}
+
+export const archiveDay = (day) => ({
+  date: day.date, archived: true,
+  reads: Object.fromEntries(Object.entries(day.reads).filter(([, r]) => r.release?.headline).map(([k, r]) => [k, { release: { headline: r.release.headline } }])),
+});
+
+async function main() {
+  const started = Date.now();
+  const wire = JSON.parse(fs.readFileSync(path.join(dataDir, "wire.json"), "utf8"));
+  const outDir = path.join(dataDir, "news-days");
+  fs.mkdirSync(outDir, { recursive: true });
+  const byDate = new Map();
+  for (const it of wire.items) if (it.form === "8-K" && it.url && it.accn) byDate.set(it.date, [...(byDate.get(it.date) || []), it]);
+  let read = 0, failed = 0, heads = 0;
+  for (const date of [...byDate.keys()].sort().reverse()) {
+    const file = path.join(outDir, `${date}.json`);
+    let reads = {};
+    try { reads = JSON.parse(fs.readFileSync(file, "utf8")).reads || {}; } catch { /* the day's first read */ }
+    const before = Object.keys(reads).length;
+    for (const it of byDate.get(date)) {
+      if (reads[it.accn] || Date.now() - started > BUDGET_MS) continue;
+      const docs = await documentsFor(it);
+      if (!docs.some((d) => d.type === it.form)) { failed++; continue; }
+      reads[it.accn] = readFiling(docs, it);
+      read++; if (reads[it.accn].release?.headline) heads++;
+    }
+    if (Object.keys(reads).length === before) continue;
+    const sorted = Object.fromEntries(Object.entries(reads).sort(([a], [b]) => a.localeCompare(b)));
+    fs.writeFileSync(file, JSON.stringify({ date, reads: sorted }, null, 1) + "\n");
+  }
+  // Once a day has left the wire only its headlines are still shown (the day's archive page), so the
+  // sentences behind them are let go and the archive stays small.
+  const live = new Set(wire.items.map((x) => x.date));
+  for (const f of fs.readdirSync(outDir)) {
+    const date = f.replace(/\.json$/, ""), day = JSON.parse(fs.readFileSync(path.join(outDir, f), "utf8"));
+    if (live.has(date) || day.archived) continue;
+    fs.writeFileSync(path.join(outDir, f), JSON.stringify(archiveDay(day), null, 1) + "\n");
+  }
+  console.log(`✅ Headlines: ${read} filings read, ${heads} with a release headline, ${failed} left for the next run`);
+}
+
+const direct = import.meta.url === pathToFileURL(process.argv[1] || "").href;
+if (direct && !arg("sample")) await main();
+if (direct && arg("sample")) await sample(Number(arg("sample")), Number(arg("offset", 0)));

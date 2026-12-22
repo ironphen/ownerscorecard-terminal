@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import NewsFront from "../components/NewsFront.astro";
 import fundamentals from "../data/fundamentals.json";
 import jpData from "../data/fundamentals.jp.json";
 import adrData from "../data/fundamentals.adr.json";
@@ -97,6 +98,7 @@ const DESCRIPTION =
 
 <BaseLayout
   title="Owner Scorecard"
+  wide
   description={DESCRIPTION}
   jsonLd={[
     {
@@ -158,6 +160,8 @@ const DESCRIPTION =
       Or browse the catalog by what the businesses do:
       <a href="/groupings">{groupingsN.toLocaleString()} comparative tables &rarr;</a>
     </p>
+
+    <NewsFront />
 
     {wireFeed.length ? (
       <section class="wire">

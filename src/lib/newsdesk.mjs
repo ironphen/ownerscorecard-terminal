@@ -1,0 +1,317 @@
+// The front page's news desk. It turns the day's filings into stories and puts them in order. No
+// story is written by a model and none carries a judgment. A headline is one of three things:
+//   the record's   a comparison of filed figures (lib/recordNews.mjs)
+//   the company's  the headline on its own press release, attributed
+//   the filing's   a fact read out of an 8-K by a strict pattern, with the sentence it came from
+// Order is a stated sum: what kind of event it is, how large the company is, how recent the filing.
+import { annualFacts, quarterFacts, recordAgrees, chartFor, movePhrase, moneyWords } from "./recordNews.mjs";
+import { topLineRevenue } from "./fundamentals.mjs";
+import { secondaryListings } from "./listings.mjs";
+
+// "Trane Technologies plc" → "Trane Technologies". What a headline calls the company.
+export function headlineName(name) {
+  let s = String(name || "").replace(/\s*\/[A-Z]{2,3}\/?\s*$/, "").replace(/\s*\(.*?\)\s*/g, " ").replace(/^DBA /, "").replace(/\s+(?:Series|Class) [A-Z]\b.*$/, "").trim();
+  for (let k = 0; k < 3; k++)
+    s = s.replace(/[,\s]+(?:incorporated|inc|corporation|corp|company|co|ltd|limited|plc|llc|l\.?p|n\.?v|s\.?a|se|ag|the)\.?$/i, "").replace(/\s+(?:&|and)$/i, "").trim();
+  // "The Hershey" reads as "Hershey" once "Company" is gone.
+  return s.replace(/^The (?=[A-Z])/, "") || String(name || "");
+}
+const poss = (n) => (/s$/i.test(n) ? `${n}’` : `${n}’s`);
+
+// ---- what kind of event ------------------------------------------------------------------------
+// [kind, section, weight, test]. First match wins, so the rarer and graver tests stand first. A
+// weight is how unusual the event is in a company's life, not whether it is good or bad.
+export const SECTIONS = [
+  ["results", "Results"], ["deals", "Deals"], ["people", "People"], ["capital", "Capital"], ["flags", "Red flags"], ["business", "Business"],
+];
+const KINDS = [
+  ["schedule", null, 0, /\b(?:to (?:report|release|announce|host|present|participate|webcast|hold|attend|discuss)\b.*\b(?:results|earnings|call|conference|webcast|investor|day|forum|summit)|schedules?\b.*\b(?:call|results|release|webcast|conference|earnings)|(?:sets?|announces?) (?:date|timing|dates)\b|conference call|earnings (?:release date|call)|(?:investor|analyst) day|to present at|investor presentation|corporate presentation|financial supplement|recast |mailed proxy)/i],
+  ["nonReliance", "flags", 72, /can(?:no|['’])t be relied (?:up)?on|should no longer be relied|non-?reliance on|\bto restate\b|\brestatement of (?:its |previously|prior|certain|financial)/i],
+  ["bankruptcy", "flags", 66, /chapter 11|bankruptcy|going concern|restructuring support agreement|receivership/i],
+  ["delisting", "flags", 38, /\bdelist/i],
+  ["breach", "flags", 50, /\bcyber(?:attack|security (?:incident|event|breach)| ?-?attack| ?-?incident)|ransomware|unauthorized (?:activity|access|third|party|actor)|security (?:event|incident|breach)|data breach/i],
+  ["split", "capital", 28, /\b(?:reverse )?(?:stock|share) split/i],
+  ["spinoff", "deals", 36, /spin-?off|separation (?:of|into)|to separate (?:into|its)/i],
+  ["director", "people", 8, /\b(?:to|joins?|joining|on) (?:its |the |our )?(?:[A-Z][\w&’'.-]+ ){0,3}boards?\b|\bboard (?:member|leadership|chair\w*|appointments?|nominees?)|(?:elects?|appoints?|new|independent|as an?) (?:independent )?directors?\b/i],
+  ["meeting", null, 0, /\b(?:annual|special) (?:general )?meeting\b/i],
+  ["fda", "business", 46, /\bFDA\b.*\b(?:approv|clear|reject|complete response|grants?|accept)|\b(?:approv|clear)\w*\b.*\bFDA\b|complete response letter/i],
+  ["acquired", "deals", 56, /\bto be acquired|agree(?:s|d)? to be (?:acquired|taken)|take-?private|go-?private/i],
+  ["debtDeal", "capital", 40, /agreement to reduce debt|\b(?:reduc\w+|cut\w*) (?:its |total )?(?:funded )?debt by|debt restructuring|exchange agreement with (?:its )?creditors/i],
+  ["dealClosed", "deals", 26, /\b(?:complet\w+|clos(?:e|es|ed|ing)|finaliz\w+)\b(?!.*\b(?:offering|notes|facility|placement|financing|lease)\b).*\b(?:acqui\w+|merger|sale|divestiture|transaction|purchase|combination)\b/i],
+  ["deal", "deals", 46, /\bto (?:acquire|merge|combine|buy|sell|divest)\b|\b(?:agreement|offer|agree\w*) (?:to (?:acquire|sell|merge|purchase|buy|divest)|for (?:the )?(?:sale|acquisition))|merger agreement|agreement and plan of merger|\bacquires?\b|\bsells?\b|\bsale of\b|joint venture/i],
+  ["layoffs", "flags", 42, /\blayoffs?|workforce reduction|reduc\w+ (?:in |of )?(?:its |the )?(?:workforce|headcount)|restructuring plan|additional restructuring|implements .*restructuring|plant closure|to close (?:its )?.*\b(?:plant|facility|stores)/i],
+  ["death", "people", 52, /\bpassing of\b|passed away|\bdeath of\b/i],
+  ["blackout", null, 0, /blackout period/i],
+  ["ceo", "people", 46, /\b(?:chief executive|CEO)\b.*\b(?:appoint|succe|transition|retire|step|resign|depart|named?|names|elect|promot|interim)|\b(?:appoint\w*|names?d?|elects?|promotes?|transition\w*|retire\w*|departure|succession|selects?)\b.*\b(?:chief executive|CEO)\b|\b(?:leadership|CEO) (?:transition|succession|change)/i],
+  ["cfo", "people", 36, /\bchief \w+ and financial officer\b|\b(?:chief financial|CFO)\b.*\b(?:appoint|succe|transition|retire|step|resign|depart|named?|names|elect|promot|interim)|\b(?:appoint\w*|names?d?|elects?|promotes?|transition\w*|retire\w*|departure)\b.*\b(?:chief financial|CFO)\b/i],
+  ["trial", "business", 32, /\bphase (?:[123]|I{1,3})[ab]?\b.*\b(?:study|trial|data|results|patients|clinical)|topline|clinical (?:trial|results|data|update|study)|\bpivotal\b|preclinical|breakthrough (?:therapy|designation)|orphan drug/i],
+  ["prelim", "results", 38, /preliminary .*(?:results|revenue|sales)|\bguidance\b|\boutlook\b|raises (?:full|fiscal)|lowers|anticipated (?:full|fiscal|fourth|third|second|first)/i],
+  ["results", "results", 28, /\b(?:reports?|announces?|posts?|delivers?|reported|achieves?)\b.*\b(?:quarter\w*|full[- ]year|fiscal|annual|year[- ]end|half)\b.*\b(?:results|earnings|sales|revenues?|net income|growth)|\b(?:quarter\w*|fiscal|full[- ]year)\b.*\bresults\b|\bresults\b.*\b(?:quarter|fiscal|year)\b|net (?:sales|income) (?:results|increase)|\bearnings\b/i],
+  ["prefDividend", null, 0, /preferred (?:stock|shares?)\b.*\b(?:dividend|distribution)|(?:dividend|distribution)s?\b.*\b(?:preferred|series [a-z]\b)/i],
+  ["dividendChange", "capital", 28, /\b(?:increas|rais|hik|boost|cut|reduc|suspend|eliminat|special|initiat|first|reinstat)\w*\b.*\bdividend|\bdividend\b.*\b(?:increase|by \d|suspension|cut)/i],
+  ["buyback", "capital", 25, /(?:repurchase|buy-?back)(?![^]*\b(?:notes|debentures)\b)/i],
+  ["dividend", "capital", 5, /\b(?:dividend|distribution)s?\b/i],
+  ["offering", "capital", 18, /\b(?:offering|private placement|senior notes|convertible (?:senior )?notes|registered direct|tender offer|offers? to purchase|redemption|redeem|ATM)\b/i],
+  ["credit", "capital", 14, /\b(?:credit (?:agreement|facility)|term loan|revolving|refinanc\w+|loan agreement|indenture|receivables purchase)\b/i],
+  ["contract", "business", 24, /\b(?:contract|award\w*|partnership|collaborat\w+|order|supply agreement|power purchase|licens\w+|lease)\b/i],
+  ["monthly", "results", 14, /\b(?:monthly|january|february|march|april|may|june|july|august|september|october|november|december)\b.*\b(?:operating data|metrics|update|traffic|sales|volume|assets under|AUM)|assets under management|catastrophe losses/i],
+  ["bylaws", null, 1, /by-?laws|articles of incorporation|certificate of (?:incorporation|amendment|designation)|articles supplementary|reincorporat/i],
+  ["pay", null, 1, /incentive plan|compensation (?:plan|committee)|equity award|employment agreement|severance|bonus|retention|base salary|letter agreement|deferred compensation|inducement/i],
+  ["executive", "people", 24, /\b(?:chief \w+(?: \w+)? officer|president|general counsel|chair(?:man|woman|person)?|treasurer|controller|COO)\b/i],
+  ["director", "people", 8, /\b(?:board of directors|to (?:its |the )?board|director)\b/i],
+];
+export function kindOf(text) {
+  for (const [kind, section, weight, test] of KINDS) if (test.test(text)) return { kind, section, weight };
+  return { kind: "other", section: "business", weight: 12 };
+}
+
+// ---- facts read out of an 8-K with no press release --------------------------------------------
+const ROLE = "(?:(?:Interim|Co-|Acting|Deputy|Senior|Executive|Group|Global|Principal|Vice)[ -]?)*(?:Chief [A-Z][\\w&-]+(?:,? (?:and|&) [A-Z][\\w&-]+| [A-Z][\\w&-]+)? (?:Officer|Counsel)|(?:Co-)?President|Chair(?:man|woman|person)?(?: of the Board)?|General Counsel|Vice Chair(?:man)?)";
+const NAME = "(?:(?:Mr|Ms|Mrs|Dr)\\. )?[A-Z][\\w’'.-]+(?: (?:[A-Z][\\w’'-]*\\.?|“[^”]+”|de|la|van|von|der|di)){1,4}(?:,? (?:Jr|Sr|III|II|IV)\\.?)?";
+const AUDITORS = "Deloitte|Ernst & Young|EY|KPMG|Pricewaterhouse ?Coopers|PwC|BDO|Grant Thornton|RSM|Crowe|Baker Tilly|Marcum|CBIZ|Moss Adams|Plante|FORVIS|Forvis Mazars|Cherry Bekaert|Eide Bailly|WithumSmith|Withum|MaloneBailey|M&K|Yount|Wolf & Company|Elliott Davis|Weaver|Whitley Penn|UHY|Haskell";
+const roleWords = (r) => r.replace(/\s+/g, " ").replace(/^Principal /, "").replace(/ of the Board$/, "")
+  .replace(/Chief Executive Officer/, "CEO").replace(/Chief Financial Officer/, "CFO").replace(/Chief Operating Officer/, "COO")
+  .replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase()).replace(/\bCo-/g, "co-");
+const cleanName = (n) => n.replace(/^(?:Mr|Ms|Mrs|Dr)\. /, "").replace(/ “[^”]+”/, "").replace(/,$/, "").trim();
+// The most senior office in a run of titles: "Executive Vice President, Chief Financial Officer".
+const bestRole = (t) => { const all = [...t.matchAll(new RegExp(`\\b(${ROLE})`, "g"))].filter((m) => !/(?:Worldwide|Division|Regional|Segment|Committee) $/.test(t.slice(0, m.index))); return all.find((m) => /Chief (?:Executive|Financial)/.test(m[1])) || all.find((m) => /Chief|^(?:Co-)?President|^Chair/.test(m[1])) || all[0] || null; };
+// A title held at a subsidiary ("Chairman and President, Ameren Transmission Company of Illinois") is
+// not the company's own.
+function atSubsidiary(after, co) {
+  const m = /^(?:,? (?:and |& )?(?:Executive |Senior |Vice )*(?:President|Secretary|Treasurer|Chief \w+ Officer))*(?:,| of| at| for) (?:the |our |its )?([A-Z][\w&’'.-]*(?: [A-Z][\w&’'.-]*)*)/.exec(after);
+  if (!m) return false;
+  const e = m[1];
+  if (/^(?:Company|Board|Registrant|Corporation|Bank and)\b/.test(e)) return false;
+  if (e.startsWith(co)) return /^ (?!Inc|Corp|Co\b|Company|Ltd|Limited|PLC|plc|Holdings?|Group|LLC|L\.P|LP|N\.V|S\.A|International|Technologies|The\b)[A-Z]/.test(e.slice(co.length));
+  return /\b(?:LLC|Inc|Corp\w*|Company|Bank|Ltd|N\.A)\b/.test(e) || /subsidiary/.test(after.slice(0, 120));
+}
+const twoWords = (n) => cleanName(n).split(" ").length >= 2;
+const NOT_NAME = /\b(?:Board|Company|Committee|Inc|Corp|Directors|Agreement|Plan|Stock|Common|Bank|Bancorp|Holdings|Group|LLC|Item|Section|Form|December|January|February|March|April|May|June|July|August|September|October|November|Merger|Credit)\b/;
+
+export function readFact(codes, sentence, co) {
+  if (!sentence) return null;
+  const s = sentence.replace(/\s+/g, " ");
+  const has = (c) => codes.includes(c);
+  if (has("4.02")) return { kind: "nonReliance", section: "flags", weight: 72, headline: `${co} says past financial statements can’t be relied on` };
+  if (has("4.01")) {
+    const out = new RegExp(`(?:dismiss\\w*|resign\\w*|declin\\w+ to stand)[^.]{0,120}?\\b(${AUDITORS})\\b|\\b(${AUDITORS})\\b[^.]{0,80}(?:dismiss|resign|declin)`).exec(s);
+    const inn = new RegExp(`(?:appoint|engag|select|approv\\w+ the (?:appointment|engagement|selection))\\w*[^.]{0,140}?\\b(${AUDITORS})\\b`).exec(s);
+    const drop = new RegExp(`\\b(${AUDITORS})\\b[^.]{0,60}not be (?:retained|reappointed|re-?engaged)`).exec(s);
+    if (drop) return { kind: "auditor", section: "flags", weight: 42, headline: `${co} will not retain ${drop[1]} as its auditor` };
+    const a = out && (out[1] || out[2]), b = inn && inn[1] !== a ? inn[1] : null;
+    const verb = out && /resign/.test(out[0]) && !/dismiss/.test(out[0]) ? "resigns as auditor of" : null;
+    return { kind: "auditor", section: "flags", weight: 42, headline: a && verb ? `${a} ${verb} ${co}` : a ? `${co} dismisses ${a} as its auditor${b ? `, hires ${b}` : ""}` : b ? `${co} hires ${b} as its auditor` : `${co} changes its auditor` };
+  }
+  if (has("1.05") || (/unauthorized (?:activity|access)|cyber ?-?(?:attack|security (?:incident|event))|security (?:event|incident)|ransomware|suspicious activity/i.test(s) && (has("8.01") || has("7.01"))))
+    return /^As (?:previously|first)/i.test(s) ? { kind: "breachUpdate", section: "flags", weight: 32, headline: `${co} updates its account of a security incident` } : { kind: "breach", section: "flags", weight: 50, headline: `${co} discloses a ${/cyber ?-?attack|ransomware/i.test(s) ? "cyberattack" : "security incident"}` };
+  if (has("1.03")) return { kind: "bankruptcy", section: "flags", weight: 66, headline: `${co} files for bankruptcy protection` };
+  if (has("2.04")) return { kind: "default", section: "flags", weight: 62, headline: `${co} reports an event that accelerates debt` };
+  if (has("2.06")) return { kind: "impairment", section: "flags", weight: 42, headline: `${co} takes a material impairment` };
+  if (has("3.01") && /\b(?:received|notified|receipt of)\b/i.test(s) && /not in compliance|deficien|delist|fail|below|Listing Rule|Listing Qualifications|requirement|minimum/i.test(s) && !/merger|voluntar|transfer|form 25|intent(?:ion)? to/i.test(s)) return { kind: "delisting", section: "flags", weight: 42, headline: `${co} receives a listing-rule notice` };
+  if (/\b(?:authoriz|approv|increas)\w+\b[^.]*\b(?:repurchase|buy-?back)/i.test(s) && !/previously announced (?:share|stock) repurchase program (?:has|was)|warrants|10b5-1/i.test(s)) {
+    const m = /\$\s?(\d[\d,.]*) (million|billion)/.exec(s);
+    const more = /additional|increase to|increase in|increased/i.test(s);
+    if (m) return { kind: "buyback", section: "capital", weight: 25, headline: `${co} ${more ? "adds" : "authorizes"} $${m[1].replace(/\.0$/, "")} ${m[2]} ${more ? "to its share repurchase program" : "of share repurchases"}` };
+    const n = /up to (?:an aggregate of )?([\d,]{7,}) shares|approximately (\d+(?:\.\d+)?)% of/.exec(s);
+    if (n) return { kind: "buyback", section: "capital", weight: 22, headline: `${co} authorizes a repurchase of up to ${n[1] ? `${n[1]} shares` : `${n[2]}% of its shares`}` };
+  }
+  if (has("5.02") || /\bappointed\b.*\bas (?:the |its )?/.test(s)) {
+    const leave = /\b(?:resign\w*|step(?:s|ping|ped)? down|retire\w*|retirement|depart\w*|separat\w+ from|cease\w* to serve|terminat\w+)\b/i.exec(s);
+    // The board appointed one person to one senior office. A list of several is left alone.
+    const ap = new RegExp(`\\b(?:appointed|promoted|named|elected)\\s+(?:Mr\\. |Ms\\. |Dr\\. )?(${NAME})(?:, (?:age )?\\d\\d)?,?(?:(?! who | currently| previously| served | serves )[^.]){0,60}?\\s(?:as|to serve as|to the (?:position|office|role) of|to be)\\s(?:the |its |our )?(?:Company[’']s )?(?:next |new )?(${ROLE})`).exec(s);
+    const apAt = ap ? ap.index + ap[0].length - ap[2].length : 0;
+    if (ap && twoWords(ap[1]) && !NOT_NAME.test(ap[1]) && !atSubsidiary(s.slice(ap.index + ap[0].length), co) && !/\band [A-Z]\w+ [A-Z][\w.]+ (?:as|to serve)/.test(s.slice(ap.index + ap[0].length, ap.index + ap[0].length + 160))) { const role = bestRole(s.slice(apAt).split(/ of the Company| effective| to succeed|\. /)[0])?.[1] || ap[2]; return person(role, `${co} names ${cleanName(ap[1])} ${roleWords(role)}`); }
+    if (leave) {
+      const verb = /retire/i.test(leave[0]) ? "retires" : /resign/i.test(leave[0]) ? "resigns" : /step/i.test(leave[0]) ? "steps down" : "departs";
+      const who = new RegExp(`(?:^|, |\\bthat |\\bof |\\bwith )(${NAME})(?:,| (?:notified|informed|submitted|delivered|indicated|provided|gave|tendered|will|has|retired|resigned|stepped|transitioned))`).exec(s);
+      const r = bestRole(s);
+      if (who && (!twoWords(who[1]) || who[1].includes(co.split(" ")[0]))) return null;
+      if (r && atSubsidiary(s.slice(r.index + r[0].length), co)) return null;
+      if (who && !NOT_NAME.test(who[1]) && r && !/independent director/i.test(s)) return person(r[1], `${poss(co)} ${roleWords(r[1])}, ${cleanName(who[1])}, ${verb}`);
+      if (who && !NOT_NAME.test(who[1]) && /\bfrom (?:the |our |its )?(?:Company['’]s )?Board\b|resignation from the Board|as (?:a |an )?(?:member|(?:independent )?director)\b|retirement from the board|re-election/i.test(s) && !/\bas (?:the |its )?(?:Chief|Corporate|Executive|Senior|General)\b/.test(s)) return { kind: "director", section: "people", weight: 9, headline: `${cleanName(who[1])} ${verb === "retires" ? "retires from" : verb === "steps down" ? "steps down from" : "leaves"} the ${co} board` };
+    }
+  }
+  return null;
+}
+function person(role, headline) {
+  if (/principal accounting|controller/i.test(role)) return { kind: "executive", section: "people", weight: 16, headline };
+  const top = /chief executive/i.test(role) ? ["ceo", 46] : /chief financial/i.test(role) ? ["cfo", 36] : /^(?:Co-)?President|^Chair|chief operating/i.test(role) ? ["executive", 30] : ["executive", 20];
+  return { kind: top[0], section: "people", weight: top[1], headline };
+}
+
+// ---- the size of the company, and of the sum in the headline against it ------------------------
+export function sizeWeight(rev) {
+  if (!(rev > 0)) return -8;
+  return Math.max(-12, Math.min(30, 13 * Math.log10(rev / 1e9)));
+}
+const dollarsIn = (s) => {
+  let best = 0;
+  for (const m of String(s || "").matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)[ -]?(million|billion|trillion)/gi)) best = Math.max(best, Number(m[1].replace(/,/g, "")) * { million: 1e6, billion: 1e9, trillion: 1e12 }[m[2].toLowerCase()]);
+  return best;
+};
+
+// ---- one filing, one story ----------------------------------------------------------------------
+// `read` is what scripts/fetchHeadlines.mjs kept of the filing's documents, or undefined.
+export function storyOf(item, company, read) {
+  const co = headlineName(company?.name || item.name);
+  const rev = company ? topLineRevenue(company.lines || {}, company) : null;
+  const base = { ticker: String(item.ticker).toUpperCase(), name: co, date: item.date, form: item.form, url: item.url, accn: item.accn, label: item.label };
+  const size = sizeWeight(rev);
+  const make = (o) => ({ ...base, deck: null, chart: null, ...o, weight: o.weight + (o.weight > 0 ? size : 0) });
+
+  if (item.form === "10-K" || item.form === "10-Q") {
+    const p = item.performance;
+    if (!p) return make({ kind: "filed", section: "results", weight: 1, source: "filing", headline: `${co} files its ${item.form === "10-K" ? "annual" : "quarterly"} report` });
+    const facts = p.basis === "fy" ? (company && recordAgrees(company, p) ? annualFacts(company, p) : []) : quarterFacts(company, p);
+    const span = p.basis === "fy" ? "annual" : p.basis === "ytd" ? "year-to-date" : "quarterly";
+    const top = facts[0];
+    // Two facts on different lines make the story: the first is the headline, the second its deck.
+    const second = facts.find((f) => f !== top && f.metric !== top.metric);
+    const plain = plainMove(p, span);
+    if (top) return make({ kind: top.key, section: "results", weight: top.weight, source: "record", headline: `${co} ${top.text}`, deck: [top.tail, second?.tail].filter(Boolean).join(" "), chart: company ? chartFor(company, p, top.metric) : null });
+    if (plain) return make({ kind: "plain", section: "results", weight: 9, source: "record", headline: `${co} ${plain.text}`, deck: plain.tail, chart: company ? chartFor(company, p, plain.metric) : null });
+    return make({ kind: "filed", section: "results", weight: 1, source: "filing", headline: `${co} files its ${item.form === "10-K" ? "annual" : "quarterly"} report` });
+  }
+  if (item.form === "10-K/A") return make({ kind: "amended", section: "flags", weight: 10, source: "filing", headline: `${co} amends its annual report` });
+  if (item.form !== "8-K") return make({ kind: "proxy", section: null, weight: 0, source: "filing", headline: `${co} files its proxy statement` });
+
+  const items = read?.items || [], codes = items.map((x) => x.code);
+  const said = items.map((x) => x.text?.[0]).filter(Boolean);
+  const rel = read?.release;
+  const labelGrave = item.grave ? readFact(/auditor/.test(item.label) ? ["4.01"] : /relied/.test(item.label) ? ["4.02"] : /default/.test(item.label) ? ["2.04"] : /impairment/.test(item.label) ? ["2.06"] : codes, (items.find((x) => /^(?:4\.0|2\.0[46]|3\.01)/.test(x.code))?.text || ["notice"]).join(" "), co) : null;
+  // A grave item leads whatever else the filing carries.
+  if (labelGrave) return make({ ...labelGrave, source: "filing", deck: items.find((x) => /^(?:4\.0|2\.0[46]|3\.01)/.test(x.code))?.text?.[0] || said[0] || null });
+
+  if (rel?.headline) {
+    const k = kindOf(rel.headline);
+    const k2 = k.kind === "other" ? kindOf(rel.lead || "") : k;
+    // A lead can place a story in its section, but not lift a headline that does not say it.
+    const kk = k.kind === "other" ? { ...k2, weight: Math.min(k2.weight, 20) } : k;
+    const amount = rev > 0 && /^(?:deal|acquired|dealClosed|debtDeal|buyback|contract)$/.test(kk.kind) ? Math.min(16, 40 * (dollarsIn(`${rel.headline} ${rel.lead || ""}`) / rev)) : 0;
+    const same = rel.lead && kk.kind === "results" ? rel.figure : rel.lead;
+    // "Reports Fourth Quarter Results", set under a letterhead that carried the name.
+    const head = /^(?:Reports?|Announces?|Declares?|Appoints?|Names|Completes?|Provides?) /.test(rel.headline) ? `${co} ${rel.headline}` : rel.headline;
+    return make({ ...kk, weight: kk.weight && kk.weight + amount, source: "company", headline: head, deck: same || null });
+  }
+  // One sentence at a time, so the line under the headline is the sentence the headline came from.
+  for (const x of items) for (const t of x.code === "4.01" ? [x.text.join(" ")] : x.text) {
+    const f = readFact([x.code], t, co);
+    if (f && !/^breach/.test(f.kind) && (/^(?:\([a-z]\) )?As (?:previously|first)/i.test(t) || opensLongAgo(t, item.date))) continue;
+    if (f) return make({ ...f, source: "filing", deck: t });
+  }
+  // No headline of any kind: the filing's own sentence runs as a brief.
+  const line = rel?.lead || said[0];
+  const k = line && briefKind(briefOf(line), co);
+  if (k) {
+    return make({ ...k, weight: Math.min(k.weight, 22), brief: true, source: rel?.lead ? "company" : "filing", headline: briefOf(line) });
+  }
+  return make({ kind: "label", section: null, weight: 1, source: "filing", headline: `${co}: ${item.label}` });
+}
+
+// Which bare sentences are news on their own. A long legal sentence mentions many things it is not
+// about, so a brief is kept only for a few plain events, in a sentence that names the company and
+// leans on no term defined elsewhere. A red flag is never read out of one.
+const BRIEFS = new Set(["deal", "dealClosed", "spinoff", "split", "buyback", "dividendChange", "offering", "fda"]);
+function briefKind(line, co) {
+  if (line.length > 260 || /^(?:As |The Company|Our |We |This |These |In connection|Pursuant)|\bas defined\b|incentive|compensation|award (?:agreement|plan)|bonus|severance|retention|employment agreement|by-?laws|articles|certificate of|issued a press release|401\(k\)|\bBorrowers?\b|\b(?:Acquired Company|Merger Sub|Parent)\b|annual meeting|trading plan/i.test(line)) return null;
+  if (!line.toLowerCase().includes(co.split(" ")[0].toLowerCase())) return null;
+  const k = kindOf(line);
+  return BRIEFS.has(k.kind) ? k : null;
+}
+
+// "On February 3, 2026, our Board authorized ..." in a December filing recites, it does not announce.
+function opensLongAgo(t, filed) {
+  const m = /\b([A-Z][a-z]+ \d{1,2}, 20\d\d)\b/.exec(t.slice(0, 60));
+  const d = m && Date.parse(`${m[1]} UTC`);
+  return Number.isFinite(d) && d !== null && Date.parse(filed + "T00:00:00Z") - d > 30 * 86400000;
+}
+
+// The filing's own sentence, less the date it opens with.
+const briefOf = (s) => { const t = s.replace(/^(?:\([a-z]\) )?(?:On|Effective) (?:[A-Z][a-z]+day, )?[A-Z][a-z]+ \d{1,2}, 20\d\d,? /, ""); return t[0].toUpperCase() + t.slice(1); };
+
+function plainMove(p, span) {
+  const { rev, oi } = p;
+  if (rev) {
+    const m = movePhrase(rev);
+    return { metric: "revenue", text: m === "level" ? `${span} revenue holds at ${moneyWords(rev.cur)}` : `${span} revenue ${m}${m.startsWith("up from") ? "" : ` to ${moneyWords(rev.cur)}`}`.replace(/ up ([\d.]+%)/, " rises $1").replace(/ down ([\d.]+%)/, " falls $1"),
+      tail: oi ? `Operating income was ${moneyWords(oi.cur)}, against ${moneyWords(oi.prior)} a year earlier.` : `Revenue was ${moneyWords(rev.prior)} a year earlier.` };
+  }
+  if (oi && oi.cur > 0) return { metric: "operatingIncome", text: `${span} operating income ${movePhrase(oi).replace(/^up /, "rises ").replace(/^down /, "falls ")} to ${moneyWords(oi.cur)}`.replace("level to", "holds at").replace("rises from", "climbs from"), tail: `Operating income was ${moneyWords(oi.prior)} a year earlier.` };
+  return null;
+}
+
+// ---- the edition --------------------------------------------------------------------------------
+const PER_DAY = 11; // what a story loses for each filing day it is old
+export function edition(items, companies, reads, { days = 4 } = {}) {
+  const byTicker = new Map((companies || []).map((c) => [String(c.ticker).toUpperCase(), c]));
+  const secondary = secondaryListings(companies);
+  const dates = [...new Set((items || []).map((i) => i.date))].sort().reverse().slice(0, days);
+  const age = new Map(dates.map((d, i) => [d, i]));
+  const seenAccn = new Set(), out = [];
+  const pool = (items || []).filter((i) => age.has(i.date) && byTicker.has(String(i.ticker).toUpperCase()))
+    // One filing listed under a common share and its preferreds is one story, told under the common.
+    .sort((a, b) => (secondary.has(String(a.ticker).toUpperCase()) ? 1 : 0) - (secondary.has(String(b.ticker).toUpperCase()) ? 1 : 0));
+  for (const it of pool) {
+    const c = byTicker.get(String(it.ticker).toUpperCase());
+    const key = `${c.cik || it.ticker}|${it.accn}`;
+    if (seenAccn.has(key)) continue;
+    seenAccn.add(key);
+    const s = storyOf(it, c, reads?.[it.accn]);
+    if (!s || !(s.weight > -90) || s.kind === "proxy" || s.kind === "label" || !s.section) continue;
+    out.push({ ...s, cik: c.cik, age: age.get(it.date), rank: s.weight - PER_DAY * age.get(it.date) });
+  }
+  out.sort((a, b) => b.rank - a.rank || a.ticker.localeCompare(b.ticker));
+  // One story a company, its strongest. Two companies that filed the same joint release get one.
+  const seen = new Set(), heads = new Set();
+  const stories = out.filter((s) => {
+    const h = s.headline.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (seen.has(s.cik || s.ticker) || heads.has(h)) return false;
+    seen.add(s.cik || s.ticker); heads.add(h);
+    return true;
+  });
+  return { date: dates[0] || null, dates, stories };
+}
+
+// Lead, second stories, then a column for each section. No section may fill the top of the page.
+export function layout(stories, { tops = 6, perSection = 5 } = {}) {
+  const real = stories.filter((s) => !s.brief);
+  const top = [], count = {};
+  for (const s of real) {
+    if (top.length >= tops + 1) break;
+    if ((count[s.section] || 0) >= 3) continue;
+    count[s.section] = (count[s.section] || 0) + 1;
+    top.push(s);
+  }
+  const used = new Set(top);
+  const sections = SECTIONS.map(([key, title]) => ({ key, title, stories: stories.filter((s) => s.section === key && !used.has(s) && s.kind !== "filed").slice(0, perSection) })).filter((x) => x.stories.length);
+  return { lead: top[0] || null, top: top.slice(1), sections };
+}
+
+// ---- the standing record: lines that hold on any day -----------------------------------------------
+// Facts of the same kind as the news, from annual reports already on file, for the days when nothing
+// is filed. The slate turns over with the date it is given.
+const STANDING = { recordRevenue: 1, marginHigh: 1, sharesDown: 1, firstDecline: 1, firstLoss: 1, marginLow: 1, backToProfit: 1 };
+const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+export function standingRecord(companies, date, n = 21) {
+  const secondary = secondaryListings(companies);
+  const byKey = new Map();
+  for (const c of companies || []) {
+    if (secondary.has(String(c.ticker).toUpperCase()) || c.quarantine || !c.periodEnd) continue;
+    if (Date.parse(date + "T00:00:00Z") - Date.parse(c.periodEnd + "T00:00:00Z") > 460 * 86400000) continue;
+    if (!(topLineRevenue(c.lines || {}, c) >= 2e9)) continue;
+    for (const f of annualFacts(c, null)) {
+      if (!STANDING[f.key] || (f.key === "recordRevenue" && f.weight < 16) || (f.key === "backToProfit" && f.weight < 45) || (f.key === "sharesDown" && !/eighth|ninth/.test(f.text))) continue;
+      const chart = chartFor(c, { basis: "fy", period: c.periodEnd }, f.metric);
+      if (!chart) continue;
+      if (!byKey.has(f.key)) byKey.set(f.key, []);
+      byKey.get(f.key).push({ ticker: String(c.ticker).toUpperCase(), name: headlineName(c.name), fy: c.fy, headline: `${headlineName(c.name)} ${f.text}`, deck: f.tail, chart, o: hash(`${date}|${c.ticker}`) });
+    }
+  }
+  for (const v of byKey.values()) v.sort((a, b) => a.o - b.o);
+  const out = [], seen = new Set();
+  for (let i = 0; out.length < n && i < 60; i++) for (const v of byKey.values()) {
+    const s = v[i];
+    if (s && !seen.has(s.ticker) && out.length < n) { seen.add(s.ticker); out.push(s); }
+  }
+  return out;
+}
