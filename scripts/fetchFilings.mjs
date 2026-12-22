@@ -1270,6 +1270,16 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
   }
   if (record && f.form === "10-K") {
     try { annualRead = readAnnual(source, record, f.reportDate, await attachedReport(cik, accnNoDash, url, source)); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
+  } else if (record && /^(?:20|40)-F$/.test(f.form)) {
+    // A 40-F is a wrapper: the discussion is the exhibit the Canadian route above settled on.
+    try {
+      const own = url.endsWith(`/${f.doc}`);
+      if (f.form === "20-F" || !own) {
+        const told = own ? source : await fetchText(url);
+        if (!own && process.env.BIZ_DEBUG === "blocks") dumpBlocks(cik, url, told);
+        annualRead = readAnnual(told, record, f.reportDate, null, f.form);
+      }
+    } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
   }
   return { annualRead, about, url, business: { ...metrics(business), lead: leadSentences(bizLeadText(business, f.form)), head: business.slice(0, 800) }, mdna: { ...md, lead: leadSentences(mdna), candor: candorSignals(mdna, md.sents) }, risk: metrics(risk), reportDate: f.reportDate, debtMaturity, reserveRead, uninsuredRead, statedFloat, swRead, ogRead, reitRead, utilRead, rateRead, mcRead };
 }

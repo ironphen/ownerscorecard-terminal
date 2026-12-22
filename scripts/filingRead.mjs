@@ -187,7 +187,7 @@ const AFTER_LINE = new RegExp(`^(?:\\s*\\([^)]{1,40}\\))?(?:\\s*[,.]|\\s+(?:was|
 const NEUTRAL_HEAD = /^(?:(?:consolidated |our |selected |discussion of |review of |summary of |analysis of |comparison of |condensed )*(?:results? of (?:our )?(?:consolidated )?operations|operating results|results|financial (?:results|performance|review|highlights|overview|summary)|overview|executive (?:overview|summary)|general|highlights|liquidity(?: and capital resources)?|cash flows?(?: (?:analysis|summary|discussion))?|sources and uses of (?:cash|funds)|operating expenses|costs and expenses|expenses|operating costs and expenses|statements? of (?:operations|income|cash flows)|net sales and gross profit|performance summary|consolidated)\b.*|.*\b(?:compared (?:to|with)|versus|vs\.?|years? ended|fiscal years?)\b.*|(?:fiscal )?20\d\d.*|item\s*7.*|management'?s? discussion.*)$/i;
 const WHOLE = /[.!?:]["')]*$/;
 // A cause that names nothing, or sends the reader elsewhere.
-const EMPTY_CAUSE = /\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bpreviously (?:described|discussed|mentioned|noted)\b|\breflects? (?:an? )?(?:increase|decrease|growth) of [\d.]+(?:%| percent) on an underlying basis\b|\bas discussed in ["“]/i;
+const EMPTY_CAUSE = /\bthe following (?:reasons|factors|items)\.$|\b(?:increases?|decreases?|growth|declines?) (?:at|in|across) (?:all|each|both) (?:of )?our (?:reportable |operating |business )?segments?\.$|\bincreases? in (?:sales in )?(?:all|both|each)\b[^,.;]{0,40}\b(?:channels|regions|geographies|segments|internationally\b.{0,12})\.?$|\bincreases? in both the U\.?S\b[^,.;]{0,12} and (?:\w+ )?international|\bvarious factors\b|\bnone of which\b|\baforementioned\b|\b(?:items?|factors|changes[^.]{0,30}|reasons?) (?:noted|described|discussed|mentioned|listed|above)\b|\b(?:described|discussed|noted|explained) (?:above|below|elsewhere)\b|\b(?:items?|factors|reasons?|changes) (?:previously|outlined|set forth|explained)\b|\bthe foregoing\b|\bpreviously (?:described|discussed|mentioned|noted)\b|\breflects? (?:an? )?(?:increase|decrease|growth) of [\d.]+(?:%| percent) on an underlying basis\b|\bas discussed in ["“]/i;
 // A cause that is no cause of this line: net income up on "an increase in net income", or revenue up on
 // the payroll, which is an expense paragraph standing where the revenue one should.
 export function hollowCause(s, key) {
@@ -332,6 +332,8 @@ export function whyMoved(blocks, changes, fy, yearEnd, company = "") {
 // a cause is given in the same sentence or the next.
 const PART = new RegExp(`^(?:(?:in|during|for) (?:the )?(?:fiscal |year |full |twelve |months |ended |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d)*,? ?)?(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:;]{2,70}?)(?:, net,?)?(?: (?:for|in|during) (?:the )?(?:fiscal|year|twelve|20\\d\\d)[^$]{0,45}?)? (?:(${UPV})|(${DOWNV}))(?: by)?(?: approximately)? \\$\\s?([\\d,.]+\\d) ?(billion|million|thousand)?`, "i");
 const PART_ALT = new RegExp(`^(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:;]{2,70}?)(?:, net,?)? (?:was|were) (?:approximately )?\\$[^;]{5,160}?, (?:an? |representing an? )(?:(${UPN})|(${DOWNN})) of (?:approximately )?\\$\\s?([\\d,.]+\\d) ?(billion|million|thousand)?`, "i");
+// "Media services revenues decreased by 24.3% from $1,523.1 million in 2024 to $1,153.4 million in 2025"
+const PART_SPAN = new RegExp(`^(?:(?:in|during|for) (?:the )?(?:fiscal |year |full |twelve |months |ended |(?:${MONTHS}) ?|\\d{1,2}, ?|20\\d\\d)*,? ?)?(?:our |the |total |net )*([A-Z®™a-z0-9][^.,$%:;]{2,70}?)(?:, net,?)?(?: (?:for|in|during) (?:the )?(?:fiscal|year|twelve|20\\d\\d)[^$]{0,45}?)? (?:(${UPV})|(${DOWNV}))(?: by)?(?: approximately)?(?: (?:a )?[\\d.]+%)?,?(?: [^$.;]{0,50}?)? (from|to) \\$\\s?([\\d,.]+\\d)( billion| million)[^$;]{0,110}?\\b(?:from|to|compared (?:to|with)|as against) \\$\\s?([\\d,.]+\\d)( billion| million)([^$.;]{0,40})`, "i");
 const PART_NAME = /\b(?:revenues?|sales|fees|premiums|royalt(?:y|ies)|income from|subscriptions?|services|segment)$|\b(?:revenues?|net sales|sales)\b/i;
 const NOT_PART = /\b(?:earnings|cost|costs|expenses?|profit|margin|income|ebitda|noi|loss|receivables?|deferred|inventor|backlog|bookings|proceeds|marketing|taxe?s?|cash|adjusted|organic|same|comparable|gain|commissions? expense|unbilled|allowance|quarter)\b/i;
 const WHOLE_LINE = new RegExp(`^(?:${POSS})(?:${LINES[0].name})$`, "i");
@@ -525,20 +527,25 @@ export function partsMoved(blocks, chg, fy, yearEnd) {
     const sents = sentencesOf(b.x.replace(MARK, ""));
     for (let j = 0; j < sents.length; j++) {
       const s = sents[j];
-      const m = PART.exec(s) || PART_ALT.exec(s);
+      let m = PART.exec(s) || PART_ALT.exec(s), v = null;
+      if (!m && (m = PART_SPAN.exec(s))) {
+        const years = [...m[0].matchAll(/\b(20\d\d)\b/g)].map((x) => Number(x[1])), a = money(m[5], m[6]), z = money(m[7], m[8]);
+        v = /from/i.test(m[4]) ? z - a : a - z;
+        if ((years.length && Math.max(...years) < Math.max(fy, Number(yearEnd.slice(0, 4)))) || v > 0 !== !!m[2]) continue;
+      }
       if (!m) continue;
       const name = partName(m[1]);
       if (!name) continue;
       // "Sales increased $4 million" under "Aerospace" is Aerospace's.
       if (staleYears(s, fy)) continue;
       if (!PART_NAME.test(name) || NOT_PART.test(name) || /\b(?:and|which|that|we|this|these)\b .*\b(?:was|were|had|is)\b/i.test(name)) continue;
-      const v = money(m[4], m[5] || "") * (m[2] ? 1 : -1);
-      if (!m[5] || Math.abs(v) < least || Math.abs(v) > 0.8 * Math.abs(chg.cur)) continue;
+      v ??= m[5] ? money(m[4], m[5]) * (m[2] ? 1 : -1) : NaN;
+      if (!Number.isFinite(v) || Math.abs(v) < least || Math.abs(v) > 0.8 * Math.abs(chg.cur)) continue;
       const next = sents[j + 1] || "";
-      const said = CAUSE.test(s.slice(m[0].length)) ? s : /^(?:the|this|these) (?:[\w-]+ ){0,4}(?:increase|decrease|growth|decline|change)/i.test(next) && CAUSE.test(next) ? next : null;
+      const said = CAUSE.test(s.slice(m[0].length)) ? s : /^(?:the|this|these) (?:[\w-]+ ){0,4}(?:increase|decrease|growth|decline|change|variation|reduction)/i.test(next) && CAUSE.test(next) ? next : null;
       if (!said || !WHOLE.test(said) || /:$/.test(said) || EMPTY_CAUSE.test(said) || said.length > 560) continue;
       const key = name.toLowerCase();
-      if (!seen.has(key)) seen.set(key, { name: name[0].toUpperCase() + name.slice(1), change: v, quote: said });
+      if (!seen.has(key)) seen.set(key, { name: name[0].toUpperCase() + name.slice(1).replace(/^\s*[-–]\s*/, ""), change: v, quote: said });
     }
   }
   for (const r of tableParts(blocks, md, chg, fy, yearEnd, least)) if (!seen.has(r.name.toLowerCase())) seen.set(r.name.toLowerCase(), r);
@@ -781,19 +788,84 @@ export function yearChanges(company, reportDate) {
 // theirs in the annual report they attach as Exhibit 13.
 export const discussesYear = (html) => !!mdnaBlocks(blocksOf(html));
 
+// ---- a foreign company's annual report ----
+// A 20-F keeps the year's discussion in Item 5, and tells it in the company's own money, often with a
+// dollar conversion in brackets. The rules above expect Item 7 and dollars, so the report is put that
+// way for them to read, and each sentence is handed back as it was filed.
+const MONEY = {
+  USD: "US\\$|U\\.S\\. ?\\$|USD", CNY: "RMB|CNY|CN¥|Rmb", EUR: "€|EUR\\b|euros?(?= ?\\d)", BRL: "R\\$|BRL", JPY: "¥|JPY|yen(?= ?\\d)", GBP: "£|GBP",
+  MXN: "Ps\\.|MXN ?\\$?|MX\\$|P\\$", ARS: "Ps\\.|AR\\$|ARS ?\\$?|P\\$", COP: "COP ?\\$?|Ps\\.", CLP: "Ch\\$|CLP ?\\$?", TWD: "NT\\$|NTD?", INR: "₹|Rs\\.?|INR", KRW: "₩|Won(?= ?\\d)|KRW",
+  CHF: "CHF", SEK: "SEK", DKK: "DKK", NOK: "NOK", ILS: "NIS|ILS|₪", HKD: "HK\\$|HKD", SGD: "S\\$|SGD|SG\\$", CAD: "C\\$|Cdn\\$|CAD ?\\$?|CA\\$", AUD: "A\\$|AUD|AU\\$", ZAR: "ZAR|R(?=\\d)", TRY: "TL|TRY", MYR: "RM|MYR", IDR: "Rp\\.?|IDR", PHP: "₱|PHP|Php", RUB: "RUB",
+};
+const ANY = "(?:US|U\\.S\\.|HK|NT|A|C|R|S)?\\$|€|£|¥|RMB|EUR|USD";
+export function inDollars(s, currency = "USD") {
+  let x = s.replace(/\bper cent\b/gi, "%").replace(/(\d) %/g, "$1%");
+  const own = MONEY[currency];
+  if (currency !== "USD") x = x.replace(new RegExp(`\\s*\\((?:approximately |equivalent to )?(?:US\\$|U\\.S\\. ?\\$|USD|\\$)[^()]*\\)`, "g"), "");
+  if (own) x = x.replace(new RegExp(`(?<![A-Za-z])(?:${own})\\s*(?=\\(?\\d)`, "g"), "$");
+  // "7.5 billion euros", "increased by 312 million"
+  return x.replace(new RegExp(`(?<![$\\d.,]|(?:${ANY})\\s?)\\b(\\d[\\d,]*(?:\\.\\d+)?) (million|billion)(?: (?:euros?|yen|pesos|reais|pounds|kronor|kroner|dollars|won|rupees|shekels))?\\b(?! (?:shares|ADSs?|tons?|tonnes|barrels|users|customers|units|people|subscribers))`, "g"), "$$$1 $2");
+}
+const REVIEW = /^(?:\W*(?:item\s*5\W+)?)?(?:operating and financial review|management'?s?\s+discussion\s+and\s+analysis|operating results$|financial review$|review of operations$)/i;
+// whole: the document is the discussion and nothing else, as the exhibit to a Canadian 40-F is.
+export function foreignBlocks(blocks, currency = "USD", whole = false) {
+  const items = itemsOf(blocks), at = ["5", "5a", "5b"].map((k) => items[k]).filter(Boolean);
+  let md = whole ? blocks : null;
+  if (!md && at.length) {
+    const from = Math.min(...at.map((r) => r[0])), to = Math.max(...at.map((r) => r[1]));
+    if (at.reduce((a, r) => a + r[1] - r[0], 0) >= 25 && to - from < 3000) md = blocks.slice(from + 1, to);
+  }
+  if (!md) {
+    // No numbered items (a report written for the home market): from the longest stretch under such a title.
+    let best = null;
+    blocks.forEach((b, i) => {
+      if (b.k === "t" || b.x.length > 160 || !REVIEW.test(b.x)) return;
+      let j = i + 1;
+      while (j < blocks.length && j - i < 1500 && !(blocks[j].k !== "t" && blocks[j].x.length <= 160 && STOP_HEAD.test(blocks[j].x))) j++;
+      if (!best || j - i > best[1] - best[0]) best = [i, j];
+    });
+    if (best && best[1] - best[0] >= 25) md = blocks.slice(best[0] + 1, best[1]);
+  }
+  const raw = new Map();
+  const say = (x) => {
+    let before = "";
+    return sentencesOf(x).map((s) => {
+      let y = inDollars(s, currency);
+      // "This is primarily due to…", "This variation reflects…": the change the sentence before stated.
+      const moved = new RegExp(`\\b(?:(${UPV}|${UPN})|(${DOWNV}|${DOWNN}))\\b`, "i").exec(before);
+      if (moved) y = y.replace(/^(?:this|these)(?: (?:variation|change|movement|evolution|result)s?)?(?= (?:is|was|were|are|reflect\w*|resulted|primarily|mainly)\b)/i, `The ${moved[1] ? "increase" : "decrease"}`);
+      before = y;
+      if (!raw.has(y)) raw.set(y, s);
+      return y;
+    }).join(" ");
+  };
+  const put = (list) => list.map((b) => (b.k === "t" ? b : { ...b, x: b.k === "h" ? b.x : say(b.x) }));
+  if (!md) return { blocks: put(blocks), raw };
+  const clean = md.filter((b) => b.k === "t" || b.x.length > 200 || !/^\W*item\s*\d/i.test(b.x));
+  return { blocks: [{ k: "h", x: "Item 7. Management's Discussion and Analysis" }, ...put(clean), { k: "h", x: "Item 8. Financial Statements" }, ...blocks.filter((b) => b.k === "t" && !md.includes(b))], raw };
+}
+
 // Everything above for one 10-K, or null when it yields nothing. `report` is the attached annual
 // report, { html, url }, when the form itself only points to it.
-export function readAnnual(html, company, reportDate, report = null) {
+// foreign: the form, "20-F" or "40-F", when it is a foreign company's.
+export function readAnnual(html, company, reportDate, report = null, foreign = null) {
   const changes = yearChanges(company, reportDate);
   if (!changes) return null;
-  const form = blocksOf(html), blocks = report ? blocksOf(report.html) : form;
+  const form = blocksOf(html);
+  const told = foreign ? foreignBlocks(form, company.currency, foreign === "40-F") : null;
+  const blocks = told ? told.blocks : report ? blocksOf(report.html) : form;
   const fy = Number(company.fy);
-  const why = whyMoved(blocks, changes, fy, company.periodEnd, company.name);
-  let parts = why.some((r) => r.key === "revenue") ? [] : partsMoved(blocks, changes.revenue, fy, company.periodEnd);
-  if (!parts.length && !why.some((r) => r.key === "revenue" || r.key === "netIncome")) parts = earningsMoved(blocks, changes.netIncome, fy, company.periodEnd);
+  // What was put in the 10-K's terms goes back to the words as filed, or is not shown.
+  const asFiled = (rows) => (!told ? rows : rows.map((r) => {
+    const quote = told.raw.get(r.quote), points = r.points?.map((x) => told.raw.get(x) || (inDollars(x, company.currency) === x ? x : null));
+    return quote && !points?.includes(null) ? { ...r, quote, ...(points ? { points } : {}) } : null;
+  }).filter(Boolean));
+  const why = asFiled(whyMoved(blocks, changes, fy, company.periodEnd, company.name));
+  let parts = why.some((r) => r.key === "revenue") ? [] : asFiled(partsMoved(blocks, changes.revenue, fy, company.periodEnd));
+  if (!parts.length && !why.some((r) => r.key === "revenue" || r.key === "netIncome")) parts = asFiled(earningsMoved(blocks, changes.netIncome, fy, company.periodEnd));
   const customers = customersOf(factsOf(html, /ConcentrationRiskPercentage/), form, company.periodEnd);
   const assets = company.lines?.totalAssets;
-  const events = (b) => (assets > 0 ? afterYearEnd(b, 0.02 * assets, company.periodEnd).map(({ amount, ...r }) => r) : []);
+  const events = (b) => (assets > 0 && (!foreign || company.currency === "USD") ? afterYearEnd(b, 0.02 * assets, company.periodEnd).map(({ amount, ...r }) => r) : []);
   let after = events(form);
   if (report && !after.length) after = events(blocks);
   if (!why.length && !parts.length && !customers && !after.length) return null;

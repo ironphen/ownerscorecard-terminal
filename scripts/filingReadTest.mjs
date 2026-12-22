@@ -144,5 +144,20 @@ check("a cause that sends the reader elsewhere, or names the line itself, is hol
 check("the payroll does not raise revenue", hollowCause("The increase was due primarily to an increase in personnel costs, including stock-based compensation.", "revenue") && !hollowCause("The increase was due primarily to an increase in personnel costs.", "sgaExpense"));
 check("bullets set in one paragraph are several points", splitBullets("• Higher prices; and •Higher volume, primarily in Europe").join("|") === "Higher prices|Higher volume, primarily in Europe");
 
+// ---- a foreign company's annual report ----
+{
+  const { inDollars, foreignBlocks, readAnnual } = await import("./filingRead.mjs");
+  check("a company's own money reads as dollars, and the conversion in brackets goes", inDollars("Net revenues were RMB6,452.0 million (US$922.6 million) in 2025.", "CNY") === "Net revenues were $6,452.0 million in 2025.", inDollars("Net revenues were RMB6,452.0 million (US$922.6 million) in 2025.", "CNY"));
+  check("an amount before its currency word", inDollars("rose to 7.5 billion euros", "EUR") === "rose to $7.5 billion", inDollars("rose to 7.5 billion euros", "EUR"));
+  check("counts are not money", inDollars("sold 12 million tonnes and 3 million units", "EUR") === "sold 12 million tonnes and 3 million units");
+  const co = { ticker: "F", name: "Foreign Co", currency: "EUR", fy: 2025, periodEnd: "2025-12-31", lines: { totalAssets: 1e9 }, history: [{ fy: 2024, lines: { revenue: 100e6, netIncome: 10e6 } }, { fy: 2025, lines: { revenue: 88e6, netIncome: 9e6 } }] };
+  const fill = Array.from({ length: 30 }, (_, i) => `<p>We have offices in several countries and serve customers of many kinds in each, as paragraph ${i} of this overview explains.</p>`).join("");
+  const q = "Total revenue decreased by €12.0 million (US$13.1 million), or 12%, to €88.0 million in 2025 compared to €100.0 million in 2024.", why = "This is primarily due to the insolvency of a large customer in the charging business.";
+  const html = `<html><body><p><b>Item 4. Information on the Company</b></p>${fill}<p><b>Item 5. Operating and Financial Review and Prospects</b></p>${fill}<p><b>A. Operating Results</b></p><p>${q} ${why}</p><p><b>Item 6. Directors, Senior Management and Employees</b></p>${fill}</body></html>`;
+  const r = readAnnual(html, co, "2025-12-31", null, "20-F");
+  check("Item 5 of a 20-F gives the cause, in the words as filed", r?.why?.[0]?.key === "revenue" && r.why[0].quote === why, r);
+  check("a report with nothing in it gives nothing", readAnnual("<p>x</p>", co, "2025-12-31", null, "20-F") === null);
+}
+
 console.log(`${fail ? "❌" : "✅"} filingReadTest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
