@@ -22,6 +22,9 @@ const amount = (x) => {
 };
 const cells = (r) => r.map((x) => String(x ?? "").trim()).filter((x) => x && x !== "$" && x !== ")" && x !== "%");
 
+// The unit a table or its caption states, or null.
+const unitOf = (x) => { const m = x.match(/\b(?:in|\$|dollars in|amounts in)\s*(?:u\.?s\.?\s+)?(?:dollars\s+)?(?:in\s+)?(thousands|millions|billions)\b|\((?:[^)]*\s)?(thousands|millions|billions)\b/i); return m ? { t: 1e3, m: 1e6, b: 1e9 }[(m[1] || m[2])[0].toLowerCase()] : null; };
+
 // Every run of figures a table sets against the years ahead: { label, years: [amount], later }.
 function runsOf(rows, first) {
   const out = [];
@@ -139,7 +142,9 @@ export function debtTable(blocks, periodEnd, debt) {
         if (r.years.some((x) => x == null || x < 0) || r.later < 0) continue;
         const sum = r.years.reduce((a, x) => a + x, 0) + (r.later || 0);
         if (!(sum > 0) || r.years.filter((x) => x > 0).length + (r.later > 0 ? 1 : 0) < 2) continue;
-        for (const unit of [1, 1e3, 1e6, 1e9]) {
+        const stated = unitOf(`${last} ${b.rows.slice(0, 4).flat().join(" ")}`);
+        for (const unit of stated ? [stated] : [1, 1e3, 1e6]) {
+          if (sum < 100 && stated !== 1e9) continue;
           const off = Math.abs(sum * unit - debt) / debt;
           const totals = r.total != null && Math.abs(r.total - sum) <= 0.02 * sum;
           if (r.total != null && !totals) continue;
@@ -155,13 +160,98 @@ export function debtTable(blocks, periodEnd, debt) {
       if (runs.length) break;
     }
   });
-  if (!found.length) return null;
-  const r = found.sort((a, b) => a.off - b.off)[0], m = (x) => Math.round((x * r.unit) / 1e3) / 1e3;
+  if (!found.length) return listOfNotes(blocks, periodEnd, debt);
+  return shaped(found.sort((a, b) => a.off - b.off)[0]);
+}
+
+function shaped(r) {
+  const m = (x) => Math.round((x * r.unit) / 1e3) / 1e3;
   const years = r.years.slice(0, 5), beyond = r.years.slice(5).reduce((a, x) => a + x, 0) + (r.later || 0);
   const schedule = years.map((x, i) => ({ year: r.first + i, amount: m(x) }));
   const peak = schedule.slice().sort((a, b) => b.amount - a.amount)[0], two = schedule[0].amount + schedule[1].amount;
   return {
-    layout: "T", basis: "balance-sheet", schedule, thereafter: r.near ? null : m(beyond), fiveYearOnly: !!r.near, total: m(r.sum), declaredTotal: null,
+    layout: r.notes ? "N" : "T", basis: "balance-sheet", schedule, thereafter: r.near ? null : m(beyond), fiveYearOnly: !!r.near, total: m(r.sum), declaredTotal: null,
     dueNextYear: schedule[0].amount, within2yr: two, within2pct: Math.round((two / m(r.sum)) * 100), peakYear: peak.year, peakAmount: peak.amount,
   };
+}
+
+// ---- the list of notes ----
+// Many companies give no schedule because the list of their notes is one: "4.60% notes due 2027 ... 650".
+// Each issue is put in the year it falls due. The list stands where it comes to the balance sheet's debt,
+// and not where a loan repaid in instalments is a large part of it, since only its last date is told.
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const DAY = "(?:(jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\\.?\\s+(?:\\d{1,2},?\\s+)?)?";
+const DUE = new RegExp(`\\b(?:due|matur\\w+|payable|expir\\w+)\\b(?:\\s+(?:in|on|at|date|through))*[\\s,:]*(fiscal\\s+(?:year\\s+)?)?${DAY}(20[2-9]\\d)(?:\\s*(?:-|–|—|to|through)\\s*(20[2-9]\\d))?`, "i");
+const DATE = new RegExp(`^${DAY}(20[2-9]\\d)$`, "i");
+const SLASH = /^(\d{1,2})\/\d{1,2}\/(?:20)?(\d\d)$/;
+const INSTALMENTS = /term loan|mortgage|securiti[sz]|equipment|finance lease|amorti[sz]ing/i;
+const PAPER = /commercial paper|short[- ]term/i;
+export const LIST_TIES = 0.05;
+
+// The years ahead a row falls due in, 0 for the first twelve months; null where it gives no date.
+function dueIn(r, end, month) {
+  const said = r[0]?.match(DUE);
+  let y = null, m = null, fiscal = false, to = null;
+  if (said) { fiscal = !!said[1]; m = said[2]; y = Number(said[3]); to = said[4] ? Number(said[4]) : null; }
+  const dates = r.slice(1).map((x) => { const d = x.match(DATE), n = x.match(SLASH); return d?.[1] ? { m: d[1], y: Number(d[2]) } : n ? { n: Number(n[1]), y: 2000 + Number(n[2]) } : null; }).filter(Boolean);
+  if (!m && !fiscal && dates.length) { const last = dates.reduce((a, d) => (d.y >= a.y ? d : a)); if (y == null || last.y === y) { y = last.y; m = last.m || (last.n ? MONTHS[last.n - 1] : null); } }
+  if (y == null) return null;
+  const at = m ? MONTHS.indexOf(m.slice(0, 3).toLowerCase()) + 1 : null;
+  if (!fiscal && month < 12 && at == null) return { unsure: true };
+  const k = y - end - 1 + (!fiscal && at != null && at > month ? 1 : 0);
+  return { k, to: to != null ? to - end - 1 : k };
+}
+
+export function listOfNotes(blocks, periodEnd, debt) {
+  // A year that closes in the first days of a month closed with the month before.
+  const d = new Date(Date.parse(`${periodEnd}T00:00:00Z`) - 7 * 86400000), end = d.getUTCFullYear(), month = d.getUTCMonth() + 1;
+  const found = [];
+  blocks.forEach((b, i) => {
+    if (b.k !== "t" || b.rows.length > 80) return;
+    const said = [blocks[i - 1], blocks[i - 2]].map((x) => (x && x.k !== "t" ? x.x : "")).join(" ");
+    const R = b.rows.map(cells);
+    const rows = [], undated = [];
+    for (const raw of b.rows) {
+      const r = cells(raw);
+      if (r.length < 2 || amount(r[0]) != null) continue;
+      if (/^(?:sub)?total\b/i.test(r[0]) && rows.length > 1) break;
+      const due = dueIn(r, end, month);
+      // The figures of the row, its rates left out.
+      const full = raw.map((x) => String(x ?? "").trim()).filter((x) => x && x !== "$");
+      const figs = full.slice(1).filter((x, j) => amount(x) != null && !/^\(\d{1,2}\)$/.test(x) && full[j + 2] !== "%").map(amount);
+      if (due || PAPER.test(r[0])) rows.push({ r, due, figs });
+      else if (!/discount|premium|costs?\b|adjust|current|^less|^net\b|swap|hedg|^principal$/i.test(r[0])) undated.push(figs);
+    }
+    const dated = rows.filter((x) => x.due);
+    if (dated.length < 1 || dated.some((x) => x.due.unsure || (!x.figs.length && !(x.due.k < 0)))) return;
+    if (!/\bdebt|\bnotes\b|borrowing|indebtedness|debenture|bonds/i.test(`${said} ${dated.map((x) => x.r[0]).join(" ")}`) || /unconsolidated|joint venture|fair values?\b|investment/i.test(blocks[i - 1]?.x || "")) return;
+    const n = Math.max(0, ...dated.filter((x) => x.due.k >= 0).map((x) => x.figs.length));
+    // A note already repaid may leave its cells empty.
+    if (dated.some((x) => x.figs.length !== n && !(x.due.k < 0))) return;
+    const head = R.slice(0, 4).flat().join(" "), now = head.indexOf(String(end)), was = head.indexOf(String(end - 1));
+    if (was >= 0 && (now < 0 || now > was)) return; // last year's table, or its column first
+    const stated = unitOf(`${said} ${head}`);
+    const paper = rows.filter((x) => !x.due && x.figs.length === n);
+    for (let k = 0; k < Math.min(n, 3); k++) {
+      const live = dated.filter((x) => x.figs.length === n && x.figs[k] !== 0);
+      // A note already repaid that still carries a figure: the column is last year's.
+      if (!live.length || live.some((x) => x.due.k < 0 || x.figs[k] < 0 || (x.due.k < 5 && x.due.to !== x.due.k))) continue;
+      const sum = live.reduce((a, x) => a + x.figs[k], 0), short = paper.reduce((a, x) => a + Math.max(0, x.figs[k]), 0);
+      if (live.filter((x) => INSTALMENTS.test(x.r[0])).reduce((a, x) => a + x.figs[k], 0) > 0.1 * sum) continue;
+      let hit = false;
+      // Borrowings listed with no date to put them in.
+      if (undated.reduce((a, f) => a + (f.length === n && f[k] > 0 ? f[k] : 0), 0) > 0.1 * sum) continue;
+      for (const extra of short > 0 ? [short, 0] : [0]) for (const unit of stated ? [stated] : [1, 1e3, 1e6]) {
+        const off = Math.abs((sum + extra) * unit - debt) / debt;
+        if (sum < 100 || hit || off > LIST_TIES) continue;
+        const years = [extra, 0, 0, 0, 0];
+        let later = 0;
+        for (const x of live) if (x.due.k < 5) years[x.due.k] += x.figs[k]; else later += x.figs[k];
+        found.push({ years, later, unit, off, sum: sum + extra, first: end + 1, notes: true });
+        hit = true;
+      }
+      if (hit) break;
+    }
+  });
+  return found.length ? shaped(found.sort((a, b) => a.off - b.off)[0]) : null;
 }

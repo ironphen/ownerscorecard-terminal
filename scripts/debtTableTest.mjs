@@ -35,6 +35,17 @@ check("a schedule told in a sentence", amounts(debtTable([eqt], E, 7800e6)) === 
 const mmc = debtTable([p("Scheduled repayments of long-term debt in 2026 and in the 4 succeeding years are $1.3 billion, $1.3 billion, $22 million, $1.5 billion and $2.4 billion, respectively.")], E, 19587e6);
 check("the next five years, told in order, are five years and not the whole", mmc?.fiveYearOnly === true && mmc.total === 6522);
 
+// Rockwell and Lilly: no schedule, but the list of the notes says when each falls due.
+const rok = (paper = "—") => [p("Long-term debt consists of (in millions):"), t(["September 30,"], ["2026", "2025"], ["6.70% debentures, payable in January 2028", "$", "250", "$", "250"], ["3.50% notes, payable in March 2029", "425", "425"], ["1.75% notes, payable in August 2031", "450", "450"], ["6.25% debentures, payable in December 2037", "1,475", "1,475"], ["Sensia loans from SLB, payable in October 2026", "—", "42"], ["Commercial paper", paper, "100"], ["Unamortized discount and other", "(29)", "(26)"], ["Total debt", "2,571", "2,616"])];
+check("a list of notes, by the twelve months each falls due in", amounts(debtTable(rok(), "2026-09-30", 2571e6)) === "0,250,425,0,450,1475");
+check("commercial paper is due within the year", amounts(debtTable(rok("400"), "2026-09-30", 2971e6)) === "400,250,425,0,450,1475");
+const ranges = (x) => [p("Debt at December 31 consisted of the following (in millions):"), t(["2025", "2024"], [`Notes due ${x}`, "11,582", "6,166"], ["Notes due 2027", "2,516", "2,516"])];
+check("a run of later years is later; a run inside the five is not guessed at", debtTable(ranges("2031 - 2040"), E, 14098e6)?.thereafter === 11582 && debtTable(ranges("2028 - 2030"), E, 14098e6) === null);
+check("a loan repaid in instalments has more dates than its last", debtTable([p("Long-term debt (in millions):"), t(["2025", "2024"], ["Term loan due 2029", "1,000", "1,010"], ["Senior notes due 2031", "500", "500"])], E, 1500e6) === null);
+check("the unit is the one stated", debtTable([p("The Company's subordinated debt (in millions):"), t(["WAL notes due June 15, 2031", "600", "5"])], E, 5240e6) === null);
+check("borrowings with no date are not left out of the count", debtTable([p("Borrowings outstanding (in thousands):"), t(["Facility due May 5, 2026", "1,129,645"], ["Facility, open maturity", "195,796"])], E, 1130000e3) === null);
+check("fair values are not what is owed", debtTable([p("The following table shows fair values of our note payable and long-term debt (in millions):"), t(["6.9% senior debentures, due 2028", "445"], ["6.125% senior notes, due 2034", "404"])], E, 861e6) === null);
+
 // The company's own tagged table.
 const read = (rows, debt, gross = null) => debtSchedule({ ladderRows: rows, debt, gross }, E);
 check("a full tagged table", read([10, 20, 30, 40, 50, 60], 212)?.total === 210 && read([10, 20, 30, 40, 50, 60], 212).schedule[0].year === 2026);
