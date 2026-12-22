@@ -12,6 +12,9 @@ on:
       headline_offset:
         description: "Where in the wire the sample starts"
         default: "0"
+      quarter_dump:
+        description: "Print these tickers' latest 10-Qs to the job log and stop (commits nothing)"
+        default: ""
   schedule:
     # GitHub starts this repository's scheduled runs hours late, and later still at the top of the
     # hour, so the minutes are odd ones. The two daytime passes (2026-12-22) are for the home page:
@@ -39,7 +42,7 @@ permissions:
 # drop one whole refresh with no email); cross-workflow push races stay with the rebase-retry
 # loop below, which resolves them.
 concurrency:
-  group: wire${{ inputs.headline_sample && '-sample' || '' }}
+  group: wire${{ (inputs.headline_sample || inputs.quarter_dump) && '-sample' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -56,8 +59,23 @@ jobs:
       - run: node scripts/fetchHeadlines.mjs --sample=${{ inputs.headline_sample }} --offset=${{ inputs.headline_offset }}
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+  quarter-dump:
+    if: inputs.quarter_dump != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run fetch:quarters
+        env:
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          ONLY_TICKERS: ${{ inputs.quarter_dump }}
+          QUARTER_DUMP: "1"
   wire:
-    if: ${{ !inputs.headline_sample }}
+    if: ${{ !inputs.headline_sample && !inputs.quarter_dump }}
     runs-on: ubuntu-latest
     # A normal run is ~40 minutes; the worst legitimate case — two ~30-minute crashed attempts
     # plus a full pass on the wire leg, then the tripled filers leg — approaches three hours.

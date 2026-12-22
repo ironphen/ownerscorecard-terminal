@@ -17,6 +17,7 @@
     "fetch:wire": "node scripts/fetchWire.mjs",
     "fetch:headlines": "node scripts/fetchHeadlines.mjs",
     "fetch:rates": "node scripts/fetchRates.mjs",
+    "fetch:quarters": "node scripts/fetchQuarterReads.mjs",
     "fetch:segments": "node scripts/fetchSegments.mjs",
     "fetch:segments:adr": "node scripts/fetchSegmentsAdr.mjs",
     "fetch:segments:jp": "node scripts/fetchSegmentsJp.mjs",

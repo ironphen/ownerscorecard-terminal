@@ -41,7 +41,7 @@ const isStrong = (name, style) => name === "b" || name === "strong" || name === 
 const isItalic = (name, style) => name === "i" || name === "em" || /font-style\s*:\s*italic/i.test(style);
 
 const PAGE_FURNITURE = /^(?:table of contents|\(?[ivxl]{1,6}\)?|[-–—\s]*\(?[A-Z]?-?\d{1,3}\)?[-–—\s]*|page \d{1,3}|index)$/i;
-const RUNNING_FOOTER = /^.{0,80}\b(?:form 10-k|annual report)\b.{0,40}$/i;
+const RUNNING_FOOTER = /^.{0,80}\b(?:form 10-[kq]|annual report|quarterly report)\b.{0,40}$/i;
 const BULLET = /^[•·●◦▪■○‣–—\-*]$/;
 
 export function blocksOf(html) {
