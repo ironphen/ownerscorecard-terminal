@@ -36,7 +36,7 @@ import { freshFilingMerge } from "./filingFacts.mjs";
 import { normalizeShareScale } from "../src/lib/shareScale.mjs";
 import { parseCoverShares } from "./fetchFundamentals.mjs";
 import { composeAdrPool, adrTooStale } from "./adrPool.mjs";
-import { foreignRevenueTags } from "./revenueRead.mjs";
+import { foreignRevenueTags, FLOWS } from "./revenueRead.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "Owner Scorecard research (ryanreinsant@gmail.com)";
 const HEADERS = { "User-Agent": UA, "Accept-Encoding": "gzip, deflate" };
@@ -759,6 +759,10 @@ async function main() {
       lines: latestLines,
       history, ttm, quarterly,
     };
+    // Diagnostic: ADR_DEBUG also prints the finished record's flows, so a trial run shows what the
+    // page would say.
+    if (process.env.ADR_DEBUG && process.env.ADR_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase()))
+      console.log(`ADR_RECORD|${ticker}|${JSON.stringify({ ccy, fy: rec.fy, end: rec.periodEnd, asOf: ttm?.asOf ?? null, isFY: ttm?.isFY ?? null, revTags: revConcepts.filter((t) => !CONCEPTS.revenue.includes(t)), revenue: Object.fromEntries(history.map((h) => [h.fy, h.lines.revenue])), lines: Object.fromEntries([...FLOWS].map((k) => [k, rec.lines[k] ?? null])) })}`);
     // Withhold a record two annual reports behind: foreign filers whose revenue tag changed strand at
     // an old year and then present old (often internally inconsistent) figures as the present — Total-
     // Energies showed a recent revenue mislabeled FY2017. The line is 30 months after the fiscal year
