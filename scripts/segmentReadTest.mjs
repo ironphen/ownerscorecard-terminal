@@ -44,6 +44,8 @@ r = read([...two, fact("x:SegmentMargins", 0.3, "x:A", [OPERATING]), fact("x:Seg
 check("a margin told as a pure number is not a profit", !r.bySegment.hasOperatingIncome, r);
 r = read([...two, fact("x:SegmentAdjustedCostOfGoodsSold", 30, "x:A", [OPERATING]), fact("x:SegmentAdjustedCostOfGoodsSold", 20, "x:B", [OPERATING])]);
 check("a segment's cost of goods sold is not its profit", !r.bySegment.hasOperatingIncome, r);
+r = read([...two, fact("x:NetOperatingIncomeAdjustmentsToNOI", -4, "x:A", [OPERATING]), fact("x:NetOperatingIncomeAdjustmentsToNOI", -2, "x:B", [OPERATING])]);
+check("an adjustment to a measure is not the measure", !r.bySegment.hasOperatingIncome, r);
 check("a label borrowed from another table is not the measure's name", measureName("Reclassification before tax") === "Segment profit" && measureName("Adjusted EBIT [A]") === "Adjusted EBIT" && measureName("Segment Margin") === "Segment Margin");
 
 r = read([...two, fact("OperatingIncomeLoss", 12, "x:A", [OPERATING])]);

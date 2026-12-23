@@ -11,7 +11,8 @@ const key = (s) => String(s).replace(/\W+/g, " ").trim().toLowerCase();
 // others: rows already made (segments), set after the parts.
 export function causeRows({ why = [], parts = [], others = [] }, currency = "USD") {
   const rows = [], said = new Set();
-  const add = (r) => { const k = key(r.quote); if (said.has(k)) return; said.add(k); rows.push(r); };
+  // A sentence that opens a list is no cause without the list.
+  const add = (r) => { if (/:\s*$/.test(r.quote) && !r.points?.length) return; const k = key(r.quote); if (said.has(k)) return; said.add(k); rows.push(r); };
   const row = (x) => ({
     name: x.margin ? "Gross margin" : x.label,
     move: x.margin ? `${rate(x.margin[0])} to ${rate(x.margin[1])}` : x.span ? `${fmtMoney(x.span[0], currency)} to ${fmtMoney(x.span[1], currency)}` : pctMove(x.pct),

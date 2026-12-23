@@ -249,7 +249,7 @@ function priorOf(facts, pick, priorTotal) {
 
 // ---- the profit of each segment, in the measure the company itself reports ----
 const PROFIT = /OperatingIncome|OperatingProfit|OperatingEarnings|SegmentProfit|SegmentIncome|SegmentEarnings|SegmentContribution|ContributionMargin|SegmentResult|SegmentMargin|SegmentAdjusted|EBITD?A|EarningsBefore|IncomeLossFromContinuingOperationsBefore|IncomeLossFromContinuingOperations$|NetOperatingIncome|^NetIncomeLoss$|^ProfitLoss$|IncomeBefore|ProfitBefore/i;
-const NOT_PROFIT = /^Other|^Adjustments?To|Underlying(?=Item)|Costs?Of|Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|(?<!Ope)Ratio|OtherOperatingIncome|(?<!Before.*)EquityMethod|UnconsolidatedAffiliate|Investees?|NonoperatingIncome|Discontinued|Reconcil|Adjustments?$|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
+const NOT_PROFIT = /^Other|Underlying(?=Item)|Costs?Of|Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|(?<!Ope)Ratio|OtherOperatingIncome|(?<!Before.*)EquityMethod|UnconsolidatedAffiliate|Investees?|NonoperatingIncome|Discontinued|Reconcil|(?<!Before.*)Adjustment|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
 const plainest = (tag) => (tag === "OperatingIncomeLoss" || tag === "ProfitLossFromOperatingActivities" ? 0 : /Operating(Income|Profit|Earnings)/i.test(tag) ? 1 : /Segment/i.test(tag) ? 2 : /EBITD?A/i.test(tag) ? 4 : /^(NetIncomeLoss|ProfitLoss)$/.test(tag) ? 5 : 3);
 
 function profitOn(facts, pick, { total, oiTotal }) {
