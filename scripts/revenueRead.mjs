@@ -29,10 +29,31 @@ function yearsOf(facts, ns, tag, unit, filed = {}) {
 const CONTRACT = ["RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax"];
 const BESIDE_CONTRACT = ["OperatingLeaseLeaseIncome", "RevenueNotFromContractWithCustomer", "RevenueNotFromContractWithCustomerOther", "LeaseIncome"];
 
-// Companies whose top line the owner has ruled on by hand: BF-B, ConocoPhillips, Cronos, DigitalBridge,
-// Hasbro, MPLX, Republic Services, Solid Power, Vicor. The same names as IDENTITY_FROZEN in the US
-// fetcher (the test holds the two together), by CIK because the wire has no ticker at hand here.
-export const RULED = new Map([[14693, "BF-B"], [1163165, "COP"], [1656472, "CRON"], [1679688, "DBRG"], [46080, "HAS"], [1552000, "MPLX"], [1060391, "RSG"], [1844862, "SLDP"], [751978, "VICR"]]);
+// Companies whose top line the owner has ruled on by hand: BF-B, Cronos, DigitalBridge, Hasbro, MPLX,
+// Republic Services, Solid Power, Vicor. With ConocoPhillips below, the same names as IDENTITY_FROZEN
+// in the US fetcher (the test holds the two together), by CIK because the wire has no ticker at hand.
+export const RULED = new Map([[14693, "BF-B"], [1656472, "CRON"], [1679688, "DBRG"], [46080, "HAS"], [1552000, "MPLX"], [1060391, "RSG"], [1844862, "SLDP"], [751978, "VICR"]]);
+// ConocoPhillips: the total, as its income statement has it (the owner's ruling of 2026-12-23, in
+// place of an earlier one that froze the contract figure: $51.8B beside the statement's $58.9B).
+export const RULED_TOTAL = new Map([[1163165, "COP"]]);
+
+// The years in which "Revenues" is the line under sales that adds other income to them: its excess
+// over the contract element is, to the rounding, equity earnings plus gains on assets plus other
+// income. ConocoPhillips tagged that line so until 2019 and its sales since. In such a year the
+// contract element is the sales line. { end: contract value }
+export function otherIncomeYears(facts, unit = "USD") {
+  const y = (tag) => yearsOf(facts, "us-gaap", tag, unit);
+  const total = y("Revenues"), contract = { ...y(CONTRACT[1]), ...y(CONTRACT[0]) };
+  const equity = y("IncomeLossFromEquityMethodInvestments"), other = y("OtherNonoperatingIncomeExpense");
+  const gains = ["GainLossOnSaleOfPropertyPlantEquipment", "GainLossOnDispositionOfAssets1", "GainLossOnDispositionOfAssets"].map(y);
+  const out = {};
+  for (const e of Object.keys(total)) {
+    const gap = total[e] - contract[e];
+    if (!(gap > 0) || equity[e] == null || other[e] == null) continue;
+    if (gains.some((g) => g[e] != null && near(equity[e] + other[e] + g[e], gap, 0.001))) out[e] = contract[e];
+  }
+  return out;
+}
 
 // Is the contract element a part of the total this company tags as "Revenues"? Two proofs, each from
 // the company's own annual figures:
@@ -45,13 +66,15 @@ export const RULED = new Map([[14693, "BF-B"], [1163165, "COP"], [1656472, "CRON
 // its total: a business was sold and only one of the two restated (Crane NXT, Southwest Gas).
 export function contractIsPart(facts, unit = "USD") {
   if (RULED.has(Number(facts?.cik))) return false;
+  if (RULED_TOTAL.has(Number(facts?.cik))) return true;
   const y = (tag, filed) => yearsOf(facts, "us-gaap", tag, unit, filed);
   const totalAt = {}, exAt = {}, incAt = {};
   const total = y("Revenues", totalAt), ex = y(CONTRACT[0], exAt), inc = y(CONTRACT[1], incAt);
   const rest = BESIDE_CONTRACT.map((t) => y(t)), excise = y("ExciseAndSalesTaxes");
   const contract = (e) => ex[e] ?? inc[e];
   const both = Object.keys(total).filter((e) => contract(e) > 0 && total[e] > 0 && totalAt[e] >= (e in ex ? exAt : incAt)[e]).sort();
-  const differ = both.filter((e) => total[e] > contract(e) * 1.01);
+  const income = otherIncomeYears(facts, unit);
+  const differ = both.filter((e) => total[e] > contract(e) * 1.01 && !(e in income));
   if (!differ.length) return false;
   const made = differ.filter((e) => rest.some((r) => r[e] > 0 && near(contract(e) + r[e], total[e], 0.005)));
   if (made.length * 2 >= differ.length) return true;

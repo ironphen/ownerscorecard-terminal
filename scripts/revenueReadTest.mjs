@@ -1,5 +1,5 @@
 // Offline test for scripts/revenueRead.mjs. Figures are the companies' own, in millions.
-import { contractIsPart, narrowRevenue, totalCloses, foreignRevenueTags, RULED } from "./revenueRead.mjs";
+import { contractIsPart, narrowRevenue, otherIncomeYears, totalCloses, foreignRevenueTags, RULED, RULED_TOTAL } from "./revenueRead.mjs";
 import { IDENTITY_FROZEN } from "./fetchFundamentals.mjs";
 
 let pass = 0, fail = 0;
@@ -31,9 +31,15 @@ check("the two agree: nothing to choose", !contractIsPart(us({ [C]: { 2025: 100 
 check("no facts at all", !contractIsPart({}) && !contractIsPart(null));
 
 // ---- the owner's rulings hold whatever the arithmetic says
-check("ConocoPhillips stays as ruled", !contractIsPart(us(herc, 1163165)));
+const conoco = us({
+  [C]: { 2018: 36417, 2019: 32567, 2020: 13662, 2025: 51824 }, Revenues: { 2018: 38727, 2019: 36670, 2020: 18784, 2025: 58944 },
+  IncomeLossFromEquityMethodInvestments: { 2018: 1074, 2019: 779, 2020: 432, 2025: 1335 }, OtherNonoperatingIncomeExpense: { 2018: 173, 2019: 1358, 2020: -13, 2025: -20 },
+  GainLossOnSaleOfPropertyPlantEquipment: { 2018: 1063, 2019: 1966, 2020: 549, 2025: 731 },
+}, 1163165);
+check("ConocoPhillips reads the statement's total, as ruled", contractIsPart(conoco));
+check("its 2018 and 2019 totals held other income, so sales stand there", JSON.stringify(otherIncomeYears(conoco)) === JSON.stringify({ "2018-12-31": 36417e6, "2019-12-31": 32567e6 }), otherIncomeYears(conoco));
 check("MPLX stays as ruled", !contractIsPart(us(herc, 1552000)));
-check("the ruled list is the same in both files", [...RULED.values()].sort().join() === [...IDENTITY_FROZEN].sort().join(), [...RULED.values()]);
+check("the ruled list is the same in both files", [...RULED.values(), ...RULED_TOTAL.values()].sort().join() === [...IDENTITY_FROZEN].sort().join(), [...RULED.values()]);
 
 // ---- foreign filers
 const GENERAL = ["Revenue", C, "RevenuesNetOfInterestExpense", "Revenues"];

@@ -35,7 +35,7 @@ import { rateRegulatedConceptCount, utilitiesLines } from "./utilitiesLines.mjs"
 import { freshFilingMerge } from "./filingFacts.mjs";
 import { equityByYear } from "./equityGate.mjs";
 import { recordTrail } from "./trailingRevenue.mjs";
-import { contractIsPart } from "./revenueRead.mjs";
+import { contractIsPart, otherIncomeYears } from "./revenueRead.mjs";
 // Desk lines are deterministic extractions: the same facts give the same lines every run, so an
 // absence is always a deliberate gate, never a transient tag miss — the field carry-over below
 // must never resurrect one from a prior file (Wells Fargo's withheld charge-offs came back from
@@ -708,7 +708,8 @@ const IDENTITY_RUNGS = [
 // caption their total "Total Revenues and Other Income", and equity earnings are not sales, so
 // their larger element is not a top line however cleanly the arithmetic closes on it. Companyfacts
 // carries no captions, so this list and its twin by CIK (RULED, scripts/revenueRead.mjs) are the only
-// places that ruling can live.
+// places that ruling can live. ConocoPhillips' sales line itself is settled there (RULED_TOTAL,
+// 2026-12-23); this arbitration still must not lift its older years to the line with other income.
 const IDENTITY_FROZEN = new Set(["DBRG", "HAS", "VICR", "RSG", "SLDP", "BF-B", "CRON", "COP", "MPLX"]);
 
 function applyIncomeStatementIdentity(facts, revAnnualBy, ticker, W) {
@@ -1705,6 +1706,11 @@ async function main() {
     const isBrokerCo = sicN === 6211;
     const revTags = revenueTagsFor(sic, facts);
     const revAnnualBy = annualByYear(facts, revTags, "USD", isReitCo || isInsurerCo || isLessorCo || isBrokerCo);
+    // A year whose tagged total adds other income to the sales keeps the sales (ConocoPhillips to 2019).
+    if (revTags === TOTAL_FIRST) for (const [end, val] of Object.entries(otherIncomeYears(facts))) {
+      const at = revAnnualBy[fyOfEnd(end)];
+      if (at?.end === end) at.val = val;
+    }
     // Most banks book no combined total-revenue tag at all — their top line is two components, net
     // interest income plus noninterest income. For any year the total tags miss, reconstruct the total
     // from those components (both required, so a half-tagged year never understates). This is what lets
