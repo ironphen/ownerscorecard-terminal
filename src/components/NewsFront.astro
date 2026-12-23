@@ -5,9 +5,10 @@ import NewsChart from "./NewsChart.astro";
 import fundamentals from "../data/fundamentals.json";
 import wire from "../data/wire.json";
 import upcoming from "../data/upcoming.json";
-import { edition, layout, headlineName, standingRecord, SECTION_NAME as SECTION, SOURCE_NAME as SOURCE } from "../lib/newsdesk.mjs";
+import { edition, layout, headlineName, scaleOf, standingRecord, SECTION_NAME as SECTION, SOURCE_NAME as SOURCE } from "../lib/newsdesk.mjs";
 import { chartFor } from "../lib/recordNews.mjs";
 import { weekAhead } from "../lib/weekAhead.mjs";
+import { fmtUSD } from "../lib/fundamentals.mjs";
 import { fmtMD } from "../lib/filingRhythm.mjs";
 
 const companies = fundamentals.companies || [];
@@ -40,6 +41,9 @@ const tally = [
 ].filter(Boolean).join(" · ");
 const long = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const short = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+// The two measures the order rests on, beside the story: the company's size, and the sum in the news.
+const sizeOf = (s) => (s.revenue > 0 ? `${fmtUSD(s.revenue)} revenue` : null);
+const SUM = { deals: "Price", capital: "Amount", flags: "Charge" };
 const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf(" ", m)).replace(/[,;:]$/, "") + "…");
 ---
 
@@ -53,18 +57,22 @@ const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf
 
     <div class="front">
       <article class:list={["lead", lead.headline.length > 90 && "long"]} data-accn={lead.accn}>
-        <p class="kick"><span class:list={["sec", lead.section]}>{SECTION[lead.section]}</span><a href={`/c/${lead.ticker}`}>{lead.ticker}</a><span class="fresh" hidden>New</span></p>
+        <p class="kick"><span class:list={["sec", lead.section]}>{SECTION[lead.section]}</span><a href={`/c/${lead.ticker}`}>{lead.ticker}</a>{sizeOf(lead) ? <span class="size">{sizeOf(lead)}</span> : null}<span class="fresh" hidden>New</span></p>
         <h3><a href={`/c/${lead.ticker}`}>{lead.headline}</a></h3>
         {lead.deck ? <p class="deck">{clip(lead.deck, 420)}</p> : null}
+        {scaleOf(lead) ? <p class="scale"><span>{SUM[lead.section] || "Amount"}</span> {scaleOf(lead)}</p> : null}
+        {lead.alike?.length ? <p class="scale"><span>Also disclosing incidents</span> {lead.alike.map((t, i) => <>{i ? ", " : ""}<a href={`/c/${t}`}>{t}</a></>)}</p> : null}
         {leadChart ? <NewsChart chart={leadChart} /> : null}
         <p class="meta">{short(lead.date)} · {lead.form} · {SOURCE[lead.source]}{lead.url ? <> · <a href={lead.url} target="_blank" rel="noopener">read it</a></> : null}</p>
       </article>
       <div class="tops">
         {top.map((s) => (
           <article data-accn={s.accn}>
-            <p class="kick"><span class:list={["sec", s.section]}>{SECTION[s.section]}</span><a href={`/c/${s.ticker}`}>{s.ticker}</a><span class="fresh" hidden>New</span></p>
+            <p class="kick"><span class:list={["sec", s.section]}>{SECTION[s.section]}</span><a href={`/c/${s.ticker}`}>{s.ticker}</a>{sizeOf(s) ? <span class="size">{sizeOf(s)}</span> : null}<span class="fresh" hidden>New</span></p>
             <h3><a href={`/c/${s.ticker}`}>{s.headline}</a></h3>
-            {s.chart ? <NewsChart chart={s.chart} small /> : s.deck ? <p class="deck">{clip(s.deck)}</p> : null}
+            {s.chart ? <NewsChart chart={s.chart} small /> : s.deck ? <p class="deck">{clip(s.deck, 200)}</p> : null}
+            {scaleOf(s) ? <p class="scale"><span>{SUM[s.section] || "Amount"}</span> {scaleOf(s)}</p> : null}
+            {s.alike?.length ? <p class="scale"><span>Also disclosing incidents</span> {s.alike.map((t, i) => <>{i ? ", " : ""}<a href={`/c/${t}`}>{t}</a></>)}</p> : null}
             <p class="meta">{short(s.date)} · {s.form} · {SOURCE[s.source]}{s.url ? <> · <a href={s.url} target="_blank" rel="noopener">read it</a></> : null}</p>
           </article>
         ))}
@@ -79,7 +87,8 @@ const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf
             {x.stories.map((s) => (
               <li data-accn={s.accn}>
                 <a class="hl" href={`/c/${s.ticker}`}>{clip(s.headline, 170)}</a>
-                <span class="meta">{s.ticker} · {short(s.date)}{s.url ? <> · <a href={s.url} target="_blank" rel="noopener" aria-label={`${s.name} ${s.form}`}>{s.form}</a></> : null}<span class="fresh" hidden>New</span></span>
+                {s.figure ? <span class="fig">{clip(s.figure, 120)}</span> : scaleOf(s) ? <span class="fig">{`${SUM[s.section] || "Amount"} ${scaleOf(s)}`}</span> : null}
+                <span class="meta">{s.ticker}{sizeOf(s) ? ` · ${sizeOf(s)}` : ""} · {short(s.date)}{s.url ? <> · <a href={s.url} target="_blank" rel="noopener" aria-label={`${s.name} ${s.form}`}>{s.form}</a></> : null}<span class="fresh" hidden>New</span></span>
               </li>
             ))}
           </ul>
@@ -146,6 +155,11 @@ const clip = (s, m = 230) => (!s || s.length <= m ? s : s.slice(0, s.lastIndexOf
   .kick { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .sec { color: var(--ink-dim); }
   .sec.flags { color: var(--bad); }
+  .size { font-weight: 400; }
+  .scale { font-size: 13.5px; color: var(--ink); margin: 8px 0 0; }
+  .scale span { color: var(--muted); margin-right: 5px; }
+  .scale a { color: var(--accent); }
+  .fig { display: block; font-size: 13px; line-height: 1.4; color: var(--ink-dim); margin: 3px 0 0; }
   .fresh { font-size: 11px; font-weight: 600; color: var(--accent); }
   .meta { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
   .meta a { color: var(--accent); }
