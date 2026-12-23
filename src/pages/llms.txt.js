@@ -30,6 +30,7 @@ export async function GET() {
     `- [Catalog](${SITE_URL}/catalog): search and browse every scorecard`,
     `- [The Filing Wire](${SITE_URL}/wire): the latest SEC filings as they arrive, with each filer's own figures`,
     `- [The Almanac](${SITE_URL}/almanac): a census of the whole catalog — base rates from primary filings, e.g. what fraction of companies earned 15% on capital over a decade, how many carry net cash, how many clear Graham's defensive tests; distributions and counts only, never a ranking`,
+    `- [The Screener](${SITE_URL}/screen): every covered company tested on figures read from its filings (growth, margins, returns on capital, cash, debt, dilution, customer concentration), with the companies each new report lets in or puts out of a screen; the figures for every company as JSON at ${SITE_URL}/screen.json`,
     `- [The OSC 500](${SITE_URL}/osc-500): the 500 largest companies filing with the SEC, chosen again every quarter since 2010 and added together: revenue, net income, cash flow, capital spending and buybacks by quarter; each quarter's members at ${SITE_URL}/osc-500/2026Q3.json (millions of dollars)`,
     `- [Compare](${SITE_URL}/compare): two to four businesses side by side, on the record and on what a price would have to assume`,
     `- [Principles](${SITE_URL}/concepts): every measure used, defined, with its arithmetic`,

@@ -1,0 +1,405 @@
+---
+// The screener: every company tested on its filed figures, and what each day's reports changed. The
+// figures are computed in src/lib/screen.mjs, the rules and the ready-made screens in screenRules.mjs.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { BOARD, ROWS, STALE, DAYS } from "../lib/screenData.mjs";
+import { METRICS, GROUPS, POOLS, toQuery } from "../lib/screenRules.mjs";
+
+const n = ROWS.length;
+const sectors = [...new Set(ROWS.map((r) => r.sector).filter(Boolean))].sort();
+const industriesOf = (s) => [...new Set(ROWS.filter((r) => r.sector === s).map((r) => r.industry))].sort();
+const description = `Screen ${n.toLocaleString()} companies on figures read from their filings: growth, margins, returns on capital, cash, debt, dilution and customer concentration. See which companies each day's reports let in or put out.`;
+const short = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+---
+
+<BaseLayout title="Screener, Owner Scorecard" description={description} wide>
+  <header class="hero">
+    <h1>Screener</h1>
+    <p>{n.toLocaleString()} companies, tested on what they filed. Every new report can let a company into a screen or put it out.</p>
+  </header>
+
+  <form id="ask" class="ask" autocomplete="off">
+    <input id="askText" type="text" aria-label="Type a screen" placeholder="Type a screen: roic over 15, revenue growth over 10, software, no debt" spellcheck="false" />
+    <button type="submit">Screen</button>
+  </form>
+  <p id="askNote" class="askNote" role="status" hidden></p>
+
+  <section id="mineBox" hidden>
+    <h2>Your screens</h2>
+    <ul id="mine" class="mine"></ul>
+  </section>
+
+  <section>
+    <h2>Ready-made</h2>
+    <div class="board" id="board">
+      {BOARD.map((b) => (
+        <a class="card" data-id={b.screen.id} href={`/screen?${toQuery(b.screen)}`}>
+          <span class="cName">{b.screen.name}</span><span class="cN">{b.count}</span>
+          <span class="cAbout">{b.screen.about}</span>
+          {b.in.length ? <span class="cNew"><b>{b.in.length} new</b> {b.in[0].r.name}, {short(b.in[0].c.filed)}</span> : <span class="cNew none">None new in {DAYS} days</span>}
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <section class="work" id="work">
+    <div class="bar">
+      <h2 id="title">Your screen</h2>
+      <span id="saveBox">
+        <input id="saveName" type="text" aria-label="Name this screen" maxlength="60" hidden />
+        <button type="button" id="save">Save</button>
+      </span>
+      <button type="button" id="link">Copy link</button>
+      <button type="button" id="csv">Download CSV</button>
+    </div>
+
+    <div class="scope">
+      <label>Market <select id="pool"><option value="">All</option>{POOLS.map(([k, name]) => <option value={k}>{name}</option>)}</select></label>
+      <label>Business <select id="field">
+        <option value="">Any</option>
+        {sectors.map((s) => <optgroup label={s}><option value={`s:${s}`}>All {s}</option>{industriesOf(s).map((i) => <option value={`i:${i}`}>{i}</option>)}</optgroup>)}
+      </select></label>
+      <label class="check"><input type="checkbox" id="clean" /> Leave out companies on the <a href="/flags">flag registers</a></label>
+    </div>
+
+    <div class="filters" id="filters"></div>
+    <label class="add">Add a figure <select id="add"><option value="">Choose…</option>
+      {GROUPS.map((g) => <optgroup label={g}>{METRICS.filter((m) => m.group === g).map((m) => <option value={m.key}>{m.label}</option>)}</optgroup>)}
+    </select></label>
+
+    <div class="tabs" role="group" aria-label="Which companies">
+      <button type="button" data-view="all" aria-pressed="true">Pass <b id="nAll">…</b></button>
+      <button type="button" data-view="in" aria-pressed="false">New <b id="nIn"></b></button>
+      <button type="button" data-view="out" aria-pressed="false">Dropped out <b id="nOut"></b></button>
+      <label class="span">Reports filed in the last <select id="span"><option value="1">day</option><option value="7">7 days</option><option value={DAYS} selected>{DAYS} days</option></select></label>
+    </div>
+    <div class="scroll"><table id="table"><thead id="head"></thead><tbody id="rows"><tr><td class="l">Loading the figures…</td></tr></tbody></table></div>
+    <button type="button" id="more" hidden></button>
+  </section>
+
+  <noscript><p>The screener needs JavaScript. The figures for every company are in <a href="/screen.json">one file</a>.</p></noscript>
+
+  <section class="method">
+    <h2>How it works</h2>
+    <ul>
+      <li>Figures are read from company filings and are the same ones the company pages use. The trailing year is used where quarters are filed. There are no prices, so nothing here says whether a stock is cheap.</li>
+      <li>A company is new to a screen when it failed on the figures before its latest report and passes on the figures after it. Every figure tested must have been known both times. Reports are read on weekdays; outside the United States the date is the day the report was read here.</li>
+      <li>A company with no figure for something you test does not pass. Banks, insurers and property trusts have no operating margin or return on invested capital here.</li>
+      <li>Owner earnings are operating cash less maintenance capital spending and stock pay. Where the cash flow statement does not show stock pay, as with foreign filers, they are before it.</li>
+      <li>Money is in US dollars. {STALE} companies with no report for the last eighteen months are left out, as are second share classes.</li>
+    </ul>
+  </section>
+</BaseLayout>
+
+<script>
+  import { METRICS, PRESETS, metricOf, passes, within, inScope, changed, run, order, show, say, typed, untyped, UNIT, toQuery, fromQuery, same, parse } from "../lib/screenRules.mjs";
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const day = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const clone = (p) => ({ ...p, f: p.f.map((x) => [...x]) });
+
+  let D = null, sc = null, view = "all", open = false, held = null;
+  const HREF = { US: "/c/", ADR: "/c/", JP: "/jp/", EU: "/eu/" };
+  const idOf = (r) => `${r.pool}:${r.ticker}`;
+  const read = (d) => ({
+    ...d,
+    rows: d.rows.map((a) => {
+      const v = {};
+      d.keys.forEach((k, i) => { v[k] = a[8 + i]; });
+      return { ticker: a[0], name: a[1], pool: a[2], sector: d.sectors[a[3]] || null, industry: d.industries[a[4]], flags: a[5], filed: a[6], moves: a[7], v };
+    }),
+  });
+
+  // ---- saved screens: kept on this device, each with the companies it held when last opened ----
+  const KEY = "osc-screens";
+  const saved = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+  const store = (l) => { try { localStorage.setItem(KEY, JSON.stringify(l)); return true; } catch { return false; } };
+  const mineOf = (s) => saved().find((x) => same(fromQuery(x.q), s));
+  function drawMine() {
+    const list = saved();
+    $("mineBox").hidden = !list.length;
+    $("mine").replaceChildren(...list.map((x) => {
+      const li = el("li"), s = fromQuery(x.q), now = run(D.rows, s), seen = new Set(x.seen), fresh = now.filter((r) => !seen.has(idOf(r)));
+      const a = el("a", "", x.name);
+      a.href = `/screen?${x.q}`;
+      a.addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); use(s); });
+      const gone = el("button", "drop", "×");
+      gone.type = "button"; gone.title = `Remove ${x.name}`; gone.setAttribute("aria-label", gone.title);
+      gone.addEventListener("click", () => { store(saved().filter((y) => y.q !== x.q)); drawMine(); drawSave(); });
+      li.append(a, el("span", "", `${now.length}`));
+      if (fresh.length) li.append(el("b", "", `${fresh.length} new since ${day(x.at)}`));
+      li.append(gone);
+      return li;
+    }));
+  }
+  function drawSave() {
+    const mine = mineOf(sc);
+    $("save").textContent = mine ? "Saved" : "Save";
+    $("save").disabled = !!mine || !sc.f.length;
+    $("saveName").hidden = true;
+  }
+  $("save").addEventListener("click", () => {
+    const box = $("saveName");
+    if (box.hidden) { box.hidden = false; box.value = titleOf(); box.focus(); box.select(); $("save").textContent = "Save as"; return; }
+    keep();
+  });
+  $("saveName").addEventListener("keydown", (e) => { if (e.key === "Enter") keep(); if (e.key === "Escape") drawSave(); });
+  function keep() {
+    const name = $("saveName").value.trim() || titleOf();
+    if (!store([...saved(), { name, q: toQuery(sc), seen: run(D.rows, sc).map(idOf), at: D.asOf }])) { $("save").textContent = "Could not save here"; return; }
+    drawMine(); drawSave(); draw();
+  }
+
+  // ---- the filters ----
+  const titleOf = () => mineOf(sc)?.name || PRESETS.find((p) => same(p, sc))?.name || "Your screen";
+  // Where the pool stands on a figure: 28 bars between its 2nd and 98th percentiles, the ends gathering
+  // what lies past them. Money is on a log scale.
+  const BINS = 28;
+  function spread(key) {
+    const u = metricOf.get(key).unit, log = u === "money", at = log ? (v) => Math.log10(Math.max(v, 1e6)) : (v) => v, back = log ? (x) => 10 ** x : (x) => x;
+    const all = D.rows.filter((r) => inScope(r, sc) && r.v[key] != null).map((r) => at(r.v[key])).sort((a, b) => a - b);
+    if (!all.length) return null;
+    let lo = all[Math.floor((all.length - 1) * 0.02)], hi = all[Math.floor((all.length - 1) * 0.98)];
+    let bins = BINS;
+    if (u === "years") { lo = -0.5; hi = 10.5; bins = 11; }
+    else if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
+    const count = Array(bins).fill(0);
+    for (const x of all) count[Math.max(0, Math.min(bins - 1, Math.floor(((x - lo) / (hi - lo)) * bins)))]++;
+    return { lo, hi, bins, count, top: Math.max(...count), at, back, years: u === "years", total: all.length };
+  }
+  const tidy = (key, v) => { const t = Number(typed(key, v)); const s = Math.abs(t) >= 100 ? Number(t.toPrecision(2)) : Math.abs(t) >= 10 ? Math.round(t) : Math.round(t * 10) / 10; return untyped(key, s); };
+  function filterCard(f) {
+    const [key] = f, m = metricOf.get(key), card = el("div", "filter"), top = el("div", "fTop");
+    const x = el("button", "drop", "×");
+    x.type = "button"; x.title = `Remove ${m.label}`; x.setAttribute("aria-label", x.title);
+    x.addEventListener("click", () => { sc.f = sc.f.filter((y) => y !== f); redraw(); });
+    top.append(el("span", "fName", m.label), x);
+    const s = spread(key), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 280 44"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "hist"); svg.setAttribute("aria-hidden", "true");
+    const bars = [];
+    const w = s ? 280 / s.bins : 0;
+    s?.count.forEach((c, i) => {
+      const h = c ? Math.max(1.5, Math.sqrt(c / s.top) * 42) : 0, r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      r.setAttribute("x", (i * w + 0.75).toFixed(2)); r.setAttribute("width", (w - 1.5).toFixed(2)); r.setAttribute("y", (44 - h).toFixed(2)); r.setAttribute("height", h.toFixed(2));
+      bars.push(r); svg.append(r);
+    });
+    const light = () => bars.forEach((r, i) => {
+      const mid = s.back(s.lo + ((i + 0.5) / s.bins) * (s.hi - s.lo));
+      r.setAttribute("class", (f[1] == null || mid >= f[1]) && (f[2] == null || mid <= f[2]) ? "on" : "");
+    });
+    light();
+    const inputs = el("div", "fIn"), boxes = [1, 2].map((i) => {
+      const b = el("input");
+      b.type = "text"; b.inputMode = "decimal"; b.value = typed(key, f[i]); b.placeholder = i === 1 ? "no min" : "no max";
+      b.setAttribute("aria-label", `${m.label}, ${i === 1 ? "at least" : "at most"} (${UNIT[m.unit]})`);
+      b.addEventListener("change", () => { f[i] = b.value.trim() ? untyped(key, b.value) : null; b.value = typed(key, f[i]); light(); draw(); });
+      return b;
+    });
+    inputs.append(el("span", "", "min"), boxes[0], el("span", "", "max"), boxes[1], el("span", "unit", UNIT[m.unit]));
+    // Drag across the bars: the nearer bound follows the pointer, or the only one set.
+    let which = 0;
+    const move = (e) => {
+      const r = svg.getBoundingClientRect(), p = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), raw = s.back(s.lo + p * (s.hi - s.lo));
+      const v = s.years ? Math.max(0, Math.min(10, Math.round(raw))) : tidy(key, raw);
+      if (!which) { const d = (i) => (f[i] == null ? Infinity : Math.abs(s.at(f[i]) - s.at(raw))); which = f[1] == null && f[2] == null ? 1 : d(1) <= d(2) ? 1 : 2; }
+      if (which === 1 && f[2] != null && v > f[2]) return;
+      if (which === 2 && f[1] != null && v < f[1]) return;
+      f[which] = v; boxes[which - 1].value = typed(key, v); light(); soon();
+    };
+    if (s) {
+      svg.addEventListener("pointerdown", (e) => { which = 0; svg.setPointerCapture(e.pointerId); move(e); });
+      svg.addEventListener("pointermove", (e) => { if (svg.hasPointerCapture(e.pointerId)) move(e); });
+    }
+    const note = el("p", "fNote");
+    note.append(el("span", "", m.help), el("span", "without"));
+    card.append(top, svg, inputs, note);
+    card.dataset.key = key;
+    return card;
+  }
+  let timer = 0;
+  const soon = () => { cancelAnimationFrame(timer); timer = requestAnimationFrame(draw); };
+
+  // ---- the companies ----
+  const since = () => new Date(Date.parse(D.asOf) - Number($("span").value) * 864e5).toISOString().slice(0, 10);
+  const columns = () => [...new Set(["rev", ...sc.f.map((x) => x[0]), ...(metricOf.has(sc.sort) ? [sc.sort] : [])])];
+  let shown = [];
+  function draw() {
+    const pass = run(D.rows, sc), from = since();
+    const moved = new Map(D.rows.map((r) => [r, changed(r, sc, from)]).filter((x) => x[1]));
+    const ins = [...moved].filter((x) => x[1].way === "in"), outs = [...moved].filter((x) => x[1].way === "out");
+    $("title").textContent = titleOf();
+    $("nAll").textContent = pass.length.toLocaleString(); $("nIn").textContent = ins.length; $("nOut").textContent = outs.length;
+    document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+    document.querySelectorAll("#board .card").forEach((c) => c.classList.toggle("on", same(PRESETS.find((p) => p.id === c.dataset.id), sc)));
+    // What each filter costs: how many would pass without it.
+    for (const c of document.querySelectorAll("#filters .filter")) {
+      const rest = sc.f.filter((x) => x[0] !== c.dataset.key);
+      c.querySelector(".without").textContent = sc.f.length > 1 ? `${run(D.rows, { ...sc, f: rest }).length.toLocaleString()} without it` : "";
+    }
+    const cols = columns(), byDate = (a, b) => (a[1].filed < b[1].filed ? 1 : a[1].filed > b[1].filed ? -1 : (b[0].v.rev ?? 0) - (a[0].v.rev ?? 0));
+    shown = view === "all" ? order(pass, sc.sort, sc.dir) : (view === "in" ? ins : outs).sort(byDate).map((x) => x[0]);
+    const limit = open ? shown.length : 50;
+    const hr = el("tr");
+    const th = (key, label, cls) => {
+      const h = el("th", cls);
+      if (view !== "all") { h.textContent = label; hr.append(h); return; }
+      const b = el("button", sc.sort === key ? "by" : "", `${label}${sc.sort === key ? (sc.dir < 0 ? " ↓" : " ↑") : ""}`);
+      b.type = "button";
+      b.addEventListener("click", () => { sc.dir = sc.sort === key ? -sc.dir : key === "name" ? 1 : -1; sc.sort = key; draw(); });
+      h.setAttribute("aria-sort", sc.sort === key ? (sc.dir < 0 ? "descending" : "ascending") : "none");
+      h.append(b); hr.append(h);
+    };
+    th("name", "Company", "l"); hr.append(el("th", "l wideOnly", "Business"));
+    if (view !== "all") th("", view === "in" ? "What let it in" : "What put it out", "l");
+    else for (const k of cols) th(k, metricOf.get(k).label, "");
+    th("filed", view === "all" ? "Period" : "Filed", "");
+    $("head").replaceChildren(hr);
+    $("rows").replaceChildren(...shown.slice(0, limit).map((r) => {
+      const tr = el("tr"), name = el("th", "l"), a = el("a", "", r.name), c = moved.get(r);
+      name.scope = "row"; a.href = HREF[r.pool] + encodeURIComponent(r.ticker);
+      name.append(a, el("span", "tk", r.ticker));
+      if (view === "all" && c?.way === "in") { const t = el("span", "tag", "New"); t.title = `${c.by.map(([k, x, y]) => `${metricOf.get(k).label} ${show(k, x)} to ${show(k, y)}`).join("; ")}, ${day(c.filed)}`; name.append(t); }
+      else if (view === "all" && held && !held.has(idOf(r))) name.append(el("span", "tag", "New to you"));
+      if (r.flags) { const g = el("span", "flag", "⚑"); g.title = `On ${r.flags} flag register${r.flags > 1 ? "s" : ""}`; g.setAttribute("aria-label", g.title); name.append(g); }
+      tr.append(name, el("td", "l wideOnly biz", r.industry));
+      if (view !== "all") {
+        const td = el("td", "l why");
+        c.by.forEach(([k, x, y]) => { const line = el("div"); line.append(`${metricOf.get(k).label} `, el("b", "", `${show(k, x)} → ${show(k, y)}`)); td.append(line); });
+        tr.append(td, el("td", "", day(c.filed)));
+      } else {
+        for (const k of cols) tr.append(el("td", k === sc.sort ? "by" : "", show(k, r.v[k])));
+        tr.append(el("td", "per", new Date(r.filed + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })));
+      }
+      return tr;
+    }));
+    if (!shown.length) {
+      const tr = el("tr"), td = el("td", "l none", view === "all" ? "No company passes every test. The count under each filter shows which one to loosen." : `No report filed in this time ${view === "in" ? "let a company in" : "put a company out"}.`);
+      td.colSpan = cols.length + 3; tr.append(td); $("rows").append(tr);
+    }
+    $("more").hidden = shown.length <= limit;
+    $("more").textContent = `Show all ${shown.length.toLocaleString()}`;
+    if (!$("saveName").hidden) $("save").textContent = "Save as"; else drawSave();
+    history.replaceState(null, "", `/screen?${toQuery(sc)}`);
+  }
+  function redraw() {
+    $("pool").value = sc.pool || "";
+    $("field").value = sc.industry ? `i:${sc.industry}` : sc.sector ? `s:${sc.sector}` : "";
+    $("clean").checked = !!sc.clean;
+    $("filters").replaceChildren(...sc.f.map(filterCard));
+    [...$("add").options].forEach((o) => { o.disabled = !!o.value && sc.f.some((x) => x[0] === o.value); });
+    draw();
+  }
+  // Take up a screen. One of the reader's own is marked as seen, after what is new in it is noted.
+  function use(s, { scroll = true } = {}) {
+    sc = clone(s); open = false; view = "all"; held = null;
+    const mine = mineOf(sc);
+    if (mine) {
+      held = new Set(mine.seen);
+      store(saved().map((x) => (x.q === mine.q ? { ...x, seen: run(D.rows, sc).map(idOf), at: D.asOf } : x)));
+    }
+    redraw();
+    if (scroll) $("work").scrollIntoView();
+  }
+
+  $("add").addEventListener("change", () => { const k = $("add").value; if (!k) return; sc.f.push([k, null, null]); $("add").value = ""; redraw(); $("filters").lastElementChild?.querySelector("input")?.focus({ preventScroll: true }); });
+  $("pool").addEventListener("change", () => { sc.pool = $("pool").value || undefined; redraw(); });
+  $("field").addEventListener("change", () => { const v = $("field").value; sc.sector = v.startsWith("s:") ? v.slice(2) : undefined; sc.industry = v.startsWith("i:") ? v.slice(2) : undefined; redraw(); });
+  $("clean").addEventListener("change", () => { sc.clean = $("clean").checked || undefined; redraw(); });
+  $("span").addEventListener("change", draw);
+  $("more").addEventListener("click", () => { open = true; draw(); });
+  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; open = false; draw(); }));
+  $("board").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (!c || !D || e.metaKey || e.ctrlKey) return; e.preventDefault(); use(PRESETS.find((p) => p.id === c.dataset.id)); });
+  const flash = (b, text) => { const t = b.dataset.t || (b.dataset.t = b.textContent); b.textContent = text; setTimeout(() => { b.textContent = t; }, 1600); };
+  $("link").addEventListener("click", async () => { try { await navigator.clipboard.writeText(location.href); flash($("link"), "Copied"); } catch { flash($("link"), "Copy it from the address bar"); } });
+  $("csv").addEventListener("click", () => {
+    const cols = columns(), q = (x) => { const t = String(x ?? ""); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const text = [["Ticker", "Company", "Market", "Business", ...cols.map((k) => metricOf.get(k).label), "Period end"], ...shown.map((r) => [r.ticker, r.name, r.pool, r.industry, ...cols.map((k) => r.v[k]), r.filed])].map((l) => l.map(q).join(",")).join("\n");
+    const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv" })); a.download = `${titleOf().toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $("ask").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!D) return;
+    const note = $("askNote"), got = parse($("askText").value, D);
+    note.hidden = !got.left.length;
+    note.textContent = got.left.length ? `Not understood: ${got.left.join(", ")}. Name a figure and a number, or a kind of business.` : "";
+    if (!got.f.length && !got.sector && !got.industry && !got.pool && !got.clean) return;
+    use({ f: got.f, pool: got.pool, sector: got.sector, industry: got.industry, clean: got.clean, sort: got.f[0]?.[0] || "rev", dir: got.f[0] && got.f[0][1] == null ? 1 : -1 }, { scroll: !got.left.length });
+  });
+
+  fetch("/screen.json").then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then((d) => {
+    D = read(d);
+    const asked = fromQuery(location.search), some = asked.f.length || asked.pool || asked.sector || asked.industry || asked.clean;
+    drawMine();
+    use(some ? asked : PRESETS[0], { scroll: !!some });
+  }).catch(() => { $("rows").replaceChildren(el("tr")); $("rows").firstChild.append(el("td", "l", "The figures did not load. Reload the page to try again.")); });
+</script>
+
+<style is:global>
+  .work .filter { border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; background: var(--surface); min-width: 0; }
+  .work .fTop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .work .fName { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .work .hist { display: block; width: 100%; height: 44px; margin: 8px 0; cursor: ew-resize; touch-action: pan-y; border-bottom: 1px solid var(--rule-strong); }
+  .work .hist rect { fill: var(--viz-muted); } .work .hist rect.on { fill: var(--accent); }
+  .work .fIn { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .work .fIn input { width: 0; flex: 1 1 0; min-width: 0; text-align: right; padding: 4px 7px; }
+  .work .fIn .unit { min-width: 24px; }
+  .work .fNote { display: flex; justify-content: space-between; gap: 10px; margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+  .work .without { white-space: nowrap; color: var(--ink-dim); }
+  .work .drop, .mine .drop { border: 0; background: none; padding: 0 4px; font-size: 16px; line-height: 1; color: var(--muted); cursor: pointer; } .work .drop:hover, .mine .drop:hover { color: var(--bad); }
+  .work input[type="text"], .work select, .ask input { font: inherit; font-size: 13.5px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 5px; }
+  .work select { padding: 5px 8px; max-width: 260px; background: var(--surface); }
+  #table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  #table th, #table td { padding: 8px 0 8px 18px; text-align: right; border-bottom: 1px solid var(--rule); font-weight: 400; white-space: nowrap; vertical-align: baseline; }
+  #table th:first-child, #table td:first-child { padding-left: 0; }
+  #table .l { text-align: left; }
+  #table thead th { font-size: 12px; color: var(--muted); border-bottom-color: var(--rule-strong); vertical-align: bottom; white-space: normal; min-width: 76px; line-height: 1.3; }
+  #table thead button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; } #table thead button:hover, #table thead .by { color: var(--ink); }
+  #table tbody th { white-space: normal; min-width: 170px; } #table tbody th a { color: var(--ink); font-weight: 500; }
+  #table tbody tr:hover { background: var(--surface-2); }
+  #table .tk { margin-left: 8px; font-size: 12px; color: var(--muted); }
+  #table .tag { margin-left: 8px; font-size: 11.5px; font-weight: 600; color: var(--accent); }
+  #table .flag { margin-left: 7px; font-size: 12px; color: var(--warn); }
+  #table .biz { color: var(--ink-dim); font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  #table .by { color: var(--ink); font-weight: 600; } #table .per { color: var(--muted); font-size: 13px; }
+  #table .why { white-space: normal; color: var(--ink-dim); font-size: 13.5px; } #table .why b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  #table .none { white-space: normal; color: var(--muted); padding: 18px 0; }
+  .mine { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .mine li { display: flex; align-items: baseline; gap: 9px; border: 1px solid var(--rule); border-radius: 6px; padding: 7px 6px 7px 12px; font-size: 14px; }
+  .mine li a { font-weight: 600; } .mine li span { color: var(--muted); } .mine li b { font-size: 12.5px; color: var(--accent); }
+  @media (max-width: 760px) { #table .wideOnly { display: none; } #table th, #table td { padding-left: 13px; } #table tbody th { min-width: 130px; } .work .fNote { font-size: 12.5px; } }
+</style>
+<style>
+  .hero { max-width: 760px; margin-bottom: 20px; }
+  .hero h1 { margin: 0 0 8px; }
+  .hero p { font-size: 17px; color: var(--ink-soft); margin: 0; }
+  .ask { display: flex; gap: 8px; max-width: 860px; }
+  .ask input { flex: 1 1 auto; min-width: 0; font-size: 16px; padding: 11px 14px; background: var(--surface); }
+  .askNote { margin: 8px 0 0; font-size: 13.5px; color: var(--warn); }
+  section { margin-top: 32px; min-width: 0; }
+  h2 { margin: 0; }
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; margin-top: 12px; }
+  .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; gap: 3px 10px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 6px; color: inherit; }
+  .card:hover { border-color: var(--rule-strong); text-decoration: none; background: var(--surface); }
+  .card.on { border-color: var(--accent); background: var(--accent-tint); }
+  .cName { font-weight: 600; font-size: 15px; color: var(--ink); } .cN { font-size: 14px; color: var(--ink-dim); }
+  .cAbout { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; color: var(--ink-dim); }
+  .cNew { grid-column: 1 / -1; margin-top: 5px; font-size: 12.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cNew b { color: var(--accent); font-weight: 600; } .cNew.none { color: var(--muted); }
+  .work { scroll-margin-top: 14px; border-top: 1px solid var(--rule-strong); padding-top: 18px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .bar h2 { margin-right: auto; }
+  #saveBox { display: inline-flex; gap: 6px; } #saveName { padding: 5px 9px; width: 210px; }
+  button { font: inherit; font-size: 13px; color: var(--ink-soft); background: none; border: 1px solid var(--rule-strong); border-radius: 5px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); } button:disabled { opacity: 0.55; cursor: default; border-color: var(--rule); }
+  .ask button { background: var(--solid); color: var(--solid-ink); border-color: var(--solid); font-size: 14px; padding: 0 20px; }
+  .scope { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 14px 0; font-size: 13px; color: var(--muted); }
+  .check { display: inline-flex; gap: 6px; align-items: center; }
+  .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+  .add { display: inline-block; margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+  .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 24px 0 10px; }
+  .tabs button { border-color: var(--rule); } .tabs button[aria-pressed="true"] { background: var(--solid); color: var(--solid-ink); border-color: var(--solid); }
+  .tabs b { font-weight: 600; margin-left: 3px; } .span { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  #more { margin-top: 14px; }
+  .method ul { margin: 10px 0 0; padding-left: 18px; max-width: 84ch; font-size: 14px; color: var(--ink-soft); } .method li { margin-bottom: 6px; }
+  /* On a phone the cards and the filters run sideways, so the companies are a short scroll away. */
+  @media (max-width: 640px) { .board, .filters { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(78%, 290px); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; } .board { grid-template-rows: repeat(3, auto); } .board > :global(*), .filters > :global(*) { scroll-snap-align: start; } .cAbout { font-size: 12.5px; } .card { padding: 9px 12px; } .span { margin-left: 0; width: 100%; } .ask input { font-size: 16px; padding: 10px 11px; } .ask button { padding: 0 14px; } }
+</style>

@@ -14,6 +14,9 @@
   Access-Control-Allow-Origin: *
 /compare/*.json
   Access-Control-Allow-Origin: *
+/screen.json
+  Cache-Control: public, max-age=600, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
 /wire-lite.json
   Access-Control-Allow-Origin: *
 /follow-context.json

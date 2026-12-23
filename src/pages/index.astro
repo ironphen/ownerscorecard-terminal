@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import NewsFront from "../components/NewsFront.astro";
 import OscSnapshot from "../components/OscSnapshot.astro";
+import ScreenBand from "../components/ScreenBand.astro";
 import FollowedNews from "../components/FollowedNews.astro";
 import fundamentals from "../data/fundamentals.json";
 import jpData from "../data/fundamentals.jp.json";
@@ -166,6 +167,7 @@ const DESCRIPTION =
     <OscSnapshot />
     <FollowedNews />
     <NewsFront />
+    <ScreenBand />
 
     {wireFeed.length ? (
       <section class="wire">
