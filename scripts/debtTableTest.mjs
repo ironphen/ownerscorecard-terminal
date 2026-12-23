@@ -54,6 +54,11 @@ check("a list short of the debt with nothing due this year has left something ou
   check("years named past the fifth are kept as what follows", r && r.thereafter === 300 && !r.fiveYearOnly && r.total === 690.6);
 }
 
+{
+  const r = debtTable([p("Maturities of long-term debt outstanding at December 31, 2025: $700 million in 2027, $300 million in 2028, $100 million in 2029 and $900 million in 2032.")], E, 2000e6);
+  check("the schedule starts the year after the balance sheet, though nothing is due in it", r && r.schedule[0].year === 2026 && amounts(r) === "0,700,300,100,0,900");
+}
+
 // The company's own tagged table.
 const read = (rows, debt, gross = null) => debtSchedule({ ladderRows: rows, debt, gross }, E);
 check("a full tagged table", read([10, 20, 30, 40, 50, 60], 212)?.total === 210 && read([10, 20, 30, 40, 50, 60], 212).schedule[0].year === 2026);

@@ -117,10 +117,13 @@ export const TIES = 0.1;
 export function debtTable(blocks, periodEnd, debt) {
   if (!(debt > 0) || !periodEnd) return null;
   const end = Number(periodEnd.slice(0, 4)), found = [];
+  // At a December year end the year itself is over: nothing on the schedule falls due in it.
+  const firsts = periodEnd.slice(5, 7) === "12" ? [end + 1] : [end + 1, end];
   blocks.forEach((b, i) => {
     if (b.k !== "t") {
-      for (const first of [end + 1, end]) {
-        const r = b.x && b.x.includes(String(first)) ? toldIn(b.x, first) : null;
+      // The first years may be left unsaid, with nothing due in them.
+      for (const first of firsts) {
+        const r = b.x && /20[2-4]\d/.test(b.x) ? toldIn(b.x, first) : null;
         if (!r) continue;
         const sum = r.years.reduce((a, x) => a + x, 0) + (r.later || 0), off = Math.abs(sum - debt) / debt;
         if (off <= TIES) found.push({ ...r, unit: 1, off, first, sum });
@@ -134,7 +137,7 @@ export function debtTable(blocks, periodEnd, debt) {
     for (let j = i - 1; j >= 0 && j >= i - 4 && near.length < 3; j--) { if (blocks[j].k === "t") break; near.unshift(blocks[j].x); }
     const last = near.at(-1) || "", said = `${near.slice(-2).join(" ")}`;
     // A January year end is fiscal 2025 to some and 2026 to others: the first year follows the table.
-    for (const first of [end + 1, end]) {
+    for (const first of firsts) {
       const runs = runsOf(b.rows, first), tied = [];
       for (const r of runs) {
         const about = `${last} ${r.label}`.replace(/(?:including|and)\s+(?:finance|capital)\s+leases?(?:\s+obligations?)?/gi, "");
