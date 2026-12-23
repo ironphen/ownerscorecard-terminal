@@ -35,6 +35,9 @@ eq("a surname alone is not enough", h(["5.02"], "On December 14, 2026, Mr. Johns
 eq("a price notice from the exchange", h(["3.01"], "On December 14, 2026, Acme Inc. received a notice from the Listing Qualifications Department of The Nasdaq Stock Market LLC that it no longer complies with the minimum bid price requirement."), "Acme receives a listing-rule notice");
 eq("a delisting the company asked for is not a notice", h(["3.01"], "On December 17, 2026, Acme, Inc. issued a press release announcing its intention to file a Form 25 to delist the Company’s common stock."), null);
 eq("an auditor replaced", h(["4.01"], "The Audit Committee dismissed BDO USA as the Company’s auditor. The Committee approved the engagement of KPMG LLP."), "Acme dismisses BDO as its auditor, hires KPMG");
+eq("an auditor that leaves by its own choice", h(["4.01"], "Ernst & Young LLP notified the Audit Committee that EY has decided not to stand for reappointment as the Company’s accounting firm."), "Ernst & Young declines to continue as auditor of Acme");
+eq("declining to stand is not being dismissed", h(["4.01"], "KPMG LLP declined to stand for re-election as the Company’s auditor."), "KPMG declines to continue as auditor of Acme");
+eq("an approval on the way is not a new deal", kindOf("Acme Announces Receipt of Regulatory Approvals to Acquire Other Bank").kind, "dealStep");
 eq("a second account of a breach is an update", readFact(["1.05"], "As previously disclosed, Acme identified unauthorized access to its systems.", "Acme").kind, "breachUpdate");
 
 // ---- what kind of story ----
@@ -75,6 +78,7 @@ eq("an unknown revenue counts as small", sizeWeight(null) < 0, true);
 eq("the price of a deal, from the sentence that states it", sumOf("deal", "Acme to Acquire Other Co", ["Acme agreed to acquire Other Co for $6.75 billion, or $6.23 billion net of tax benefits."]), 6.75e9);
 eq("a loan is not the price", sumOf("dealClosed", "Acme Completes Acquisition", ["The Credit Agreement provides for a $1.3 billion revolving credit facility.", "Acme borrowed $615 million under its term loan."]), null);
 eq("nor is a price per share", sumOf("deal", "Acme to Buy Other Co for $27.50 Per Share", ["Acme will pay $27.50 per share in cash, an equity value of approximately $1.5 billion."]), 1.5e9);
+eq("the value of the whole is not the price of a part", sumOf("deal", "Buyer Acquires 65% Interest in $3.4 Billion Hydroelectric Portfolio", []), null);
 eq("how far results moved, as stated", moveOf("Net sales were down 4 percent to $4.7 billion, including a 2-point headwind."), 4);
 eq("or as two figures", Math.round(moveOf("Net revenues of $633.1 million compared to $702.7 million in the first quarter")), 10);
 eq("a volume is not a sales figure", moveOf("Total revenue of $455.1 million, with avocado volume growth of 50% compared to last year"), null);
