@@ -34,6 +34,7 @@
 import { passesQualityFloor } from "../src/lib/fundamentals.mjs";
 import { financialKind } from "../src/lib/archetype.mjs";
 import { isStranded } from "./recordAge.mjs";
+import { FLOWS } from "./revenueRead.mjs";
 
 // The withhold line: a foreign filer's record two annual reports behind is not shown. That is the
 // pipeline's one definition of it, 30 whole months after the fiscal year end (scripts/recordAge.mjs
@@ -59,14 +60,23 @@ const up = (t) => String(t || "").toUpperCase();
 // debt, a share count) that came back null on a transient tag miss, when this run re-fetched the
 // SAME fiscal year — so a fresh record clearing the floor can't overwrite a good value with a
 // hole. FY-guarded, so one year's figure is never carried into another. Returns the count carried.
+//
+// A flow is carried only if the record on file holds it in its own row for that year. Until
+// 2026-12-23 the reader served an abandoned element's last value as current, and net income as
+// revenue where it found none: such a figure stands in no year's row, and carrying it would undo
+// the fix on every run.
+const yearRow = (c) => (c.history || []).find((h) => h.fy === c.fy)?.lines;
+const netIncomeAsRevenue = (c) => { const y = yearRow(c), r = (c.ttm?.lines || c.lines)?.revenue; return !!y && y.revenue == null && r != null && r === y.netIncome; };
 function carryFields(fresh, onFile) {
   if (!onFile?.lines || !fresh?.lines || fresh.fy == null || fresh.fy !== onFile.fy) return 0;
   // A bank's null revenue is deliberate — it reconstructs from net interest income + noninterest
   // income, so carrying the prior "revenue" back would restore the gross figure the fix removes.
   const bankRev = financialKind(fresh) === "bank";
+  const row = yearRow(onFile);
   let n = 0;
   for (const k of Object.keys(onFile.lines)) {
     if (bankRev && k === "revenue") continue;
+    if (row && FLOWS.has(k) && row[k] == null) continue;
     if (fresh.lines[k] == null && onFile.lines[k] != null) { fresh.lines[k] = onFile.lines[k]; n++; }
   }
   return n;
@@ -98,7 +108,7 @@ export function composeAdrPool({ prior = [], universe, asked, fresh = [], stale 
     if (!inUniverse.has(t) || freshBy.has(t)) continue;
     if (isStale.has(t)) continue;
     if (isBelow.has(t)) {
-      if (!passesQualityFloor(c) || adrTooStale(c, now)) continue;
+      if (!passesQualityFloor(c) || netIncomeAsRevenue(c) || adrTooStale(c, now)) continue;
       const rec = { ...c, unreadSince: sinceOf(c) };
       byTicker.set(t, rec); kept.push(rec);
       continue;

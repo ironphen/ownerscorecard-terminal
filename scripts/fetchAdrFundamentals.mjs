@@ -36,6 +36,7 @@ import { freshFilingMerge } from "./filingFacts.mjs";
 import { normalizeShareScale } from "../src/lib/shareScale.mjs";
 import { parseCoverShares } from "./fetchFundamentals.mjs";
 import { composeAdrPool, adrTooStale } from "./adrPool.mjs";
+import { foreignRevenueTags, FLOWS } from "./revenueRead.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "Owner Scorecard research (ryanreinsant@gmail.com)";
 const HEADERS = { "User-Agent": UA, "Accept-Encoding": "gzip, deflate" };
@@ -386,6 +387,19 @@ function ttmFlow(facts, tags, unit, guardStable = false) {
   const fy = all.filter((e) => e.dur >= 350 && e.dur <= 380).sort((a, b) => new Date(b.end) - new Date(a.end))[0];
   return fy ? { val: fy.val, asOf: fy.end, isFY: true } : null;
 }
+// The trailing figure for one line on the block's own date. ttmFlow stops at the first element that
+// holds anything, so an element the filer abandoned years ago answered with its last value and the
+// page showed it as current (AngloGold's net income: $233M beside a year of $3,174M). Here every
+// element is asked in turn, and one speaks only if it reaches the date.
+function flowAt(facts, tags, unit, asOf, guardStable = false) {
+  for (const tag of tags) {
+    for (const ns of NAMESPACES) {
+      const r = ttmFlow({ facts: { [ns]: facts?.facts?.[ns] } }, [tag], unit, guardStable);
+      if (r && days(r.asOf, asOf) <= 14) return r.val;
+    }
+  }
+  return null;
+}
 function latestObservation(facts, tags, unit, instant = false) {
   const units = rowsFor(facts, tags, unit);
   if (!units) return null;
@@ -462,9 +476,9 @@ function quarterFlowMap(facts, tags, unit) {
   }
   return out;
 }
-function quarterSeries(facts, n = 8) {
+function quarterSeries(facts, n = 8, revTags = CONCEPTS.revenue) {
   const ca = instantMap(facts, CONCEPTS.currentAssets), cl = instantMap(facts, CONCEPTS.currentLiabilities), cash = instantMap(facts, CONCEPTS.cashAndEquivalents);
-  const rev = quarterFlowMap(facts, CONCEPTS.revenue), ni = quarterFlowMap(facts, CONCEPTS.netIncome), oi = quarterFlowMap(facts, CONCEPTS.operatingIncome);
+  const rev = quarterFlowMap(facts, revTags), ni = quarterFlowMap(facts, CONCEPTS.netIncome), oi = quarterFlowMap(facts, CONCEPTS.operatingIncome);
   const ends = [...new Set([...Object.keys(ca), ...Object.keys(rev)])].sort();
   return ends.map((end) => ({ end, currentAssets: ca[end] ?? null, currentLiabilities: cl[end] ?? null, cash: cash[end] ?? null, revenue: rev[end] ?? null, netIncome: ni[end] ?? null, operatingIncome: oi[end] ?? null }))
     .filter((q) => q.currentAssets != null || q.revenue != null).slice(-n);
@@ -605,12 +619,14 @@ async function main() {
     const fkRev = financialKind({ market: "ADR", sic });
     // A lessor reads its combined total revenue, never the ASC 606 contract sliver (see ADR_LESSOR_REVENUE).
     const isLessor = isLessorSic(sic);
-    if (isLessor) ha.revenue = collectAnnual(facts, ADR_LESSOR_REVENUE, ccy);
-    const revConcepts = isLessor ? ADR_LESSOR_REVENUE : CONCEPTS.revenue;
+    // Everyone else is read by the elements their own figures vouch for (scripts/revenueRead.mjs).
+    const revConcepts = isLessor ? ADR_LESSOR_REVENUE : fkRev === "bank" ? CONCEPTS.revenue : foreignRevenueTags(facts, CONCEPTS.revenue, ccy);
+    ha.revenue = collectAnnual(facts, revConcepts, ccy);
     const bankNetRev = fkRev === "bank" ? collectAnnual(facts, ["RevenuesNetOfInterestExpense"], ccy) : null;
     const revenueAt = (fy) => (fkRev === "bank" ? (bankNetRev[fy] ?? null) : (ha.revenue[fy] ?? null));
 
-    const anchor = pickAnnual(facts, revConcepts, ccy) || pickAnnual(facts, CONCEPTS.netIncome, ccy);
+    const revAnchor = pickAnnual(facts, revConcepts, ccy);
+    const anchor = revAnchor || pickAnnual(facts, CONCEPTS.netIncome, ccy); // for fy / period / form
     const years = [...new Set([...Object.keys(ha.revenue), ...Object.keys(ha.netIncome)])].map(Number).sort((x, y) => x - y).slice(-10);
     const debtYear = (fy) => maxOf((hi.longTermDebt[fy] != null || hi.currentDebt[fy] != null) ? (hi.longTermDebt[fy] || 0) + (hi.currentDebt[fy] || 0) : null);
     const history = years.map((fy) => ({
@@ -656,7 +672,6 @@ async function main() {
       },
     }));
 
-    const tf = (tags) => ttmFlow(facts, tags, ccy)?.val ?? null;
     let ttmRev = fkRev === "bank" ? ttmFlow(facts, ["RevenuesNetOfInterestExpense"], ccy) : ttmFlow(facts, revConcepts, ccy);
     // Anti-freeze: rowsFor/ttmFlow stop at the FIRST revenue tag with data, so a filer that retagged its
     // top line mid-record (Franco-Nevada moved Revenue→RevenueFromContractsWithCustomers in 2018) has its
@@ -668,7 +683,9 @@ async function main() {
     // auditContinuity C3 and the US fetcher's guard).
     const staleVsAnchor = (r) => anchor?.end && (!r?.asOf || new Date(r.asOf).getTime() < new Date(anchor.end).getTime() - 14 * 86400000);
     if (fkRev !== "bank" && anchor?.fy != null && anchor.val != null) {
-      if (staleVsAnchor(ttmRev)) ttmRev = { val: anchor.val, asOf: anchor.end, isFY: true };
+      // With no revenue read in any year the anchor is NET INCOME, which marks the period and is never
+      // a top line: Novartis showed $13,984M of revenue, its profit. The line stays empty instead.
+      if (staleVsAnchor(ttmRev)) ttmRev = { val: revAnchor?.val ?? null, asOf: anchor.end, isFY: true };
     } else if (fkRev === "bank" && ttmRev && staleVsAnchor(ttmRev)) {
       // A bank's TTM stitches from the net-of-interest tag alone; where that tag stranded, the
       // stitch is a wrong number shown as current. There is no clean anchor to substitute (the
@@ -676,24 +693,28 @@ async function main() {
       console.warn(`  ! ${ticker}: bank TTM stitch ends ${ttmRev.asOf}, older than the FY end ${anchor?.end} — stranded tag; dropping the TTM block`);
       ttmRev = null;
     }
+    // Where the block is the fiscal year itself, its flows are that year's row; otherwise each is
+    // read on the block's own date (flowAt).
+    const ownYear = ttmRev?.isFY && anchor?.end && days(ttmRev.asOf, anchor.end) <= 14 ? history.find((h) => h.fy === anchor.fy)?.lines : null;
+    const flow = (k, guardStable = false) => (ttmRev ? ownYear?.[k] ?? flowAt(facts, CONCEPTS[k], ccy, ttmRev.asOf, guardStable) : null);
     const ttm = ttmRev ? {
       asOf: ttmRev.asOf, isFY: ttmRev.isFY,
       lines: {
         revenue: ttmRev.val,
-        operatingIncome: deriveOpInc(tf(CONCEPTS.operatingIncome), ttmRev.val, tf(CONCEPTS.netIncome), tf(CONCEPTS.incomeTaxExpense), tf(CONCEPTS.interestExpense)),
-        interestExpense: tf(CONCEPTS.interestExpense), netIncome: tf(CONCEPTS.netIncome), incomeTaxExpense: tf(CONCEPTS.incomeTaxExpense),
-        cashFromOps: tf(CONCEPTS.cashFromOps), capex: tf(CONCEPTS.capex), costOfRevenue: tf(CONCEPTS.costOfRevenue), depreciation: tf(CONCEPTS.depreciation),
+        operatingIncome: deriveOpInc(flow("operatingIncome"), ttmRev.val, flow("netIncome"), flow("incomeTaxExpense"), flow("interestExpense")),
+        interestExpense: flow("interestExpense"), netIncome: flow("netIncome"), incomeTaxExpense: flow("incomeTaxExpense"),
+        cashFromOps: flow("cashFromOps"), capex: flow("capex"), costOfRevenue: flow("costOfRevenue"), depreciation: flow("depreciation"),
         // Same trailing basis as netIncome, so paid-out/retained splits never mix vintages.
-        dividendsPaid: ttmFlow(facts, CONCEPTS.dividendsPaid, ccy, true)?.val ?? null, // guardStable: dividend straddle guard
+        dividendsPaid: flow("dividendsPaid", true), // guardStable: dividend straddle guard
         totalDebt: maxOf((inst(CONCEPTS.longTermDebt) != null || inst(CONCEPTS.currentDebt) != null) ? (inst(CONCEPTS.longTermDebt) || 0) + (inst(CONCEPTS.currentDebt) || 0) : null),
         currentAssets: inst(CONCEPTS.currentAssets), currentLiabilities: inst(CONCEPTS.currentLiabilities), currentDebt: inst(CONCEPTS.currentDebt),
         stockholdersEquity: inst(CONCEPTS.equity), cashAndEquivalents: inst(CONCEPTS.cashAndEquivalents), shortTermInvestments: inst(CONCEPTS.shortTermInvestments),
         receivables: inst(CONCEPTS.receivables), inventory: inst(CONCEPTS.inventory), accountsPayable: inst(CONCEPTS.accountsPayable),
         netPPE: inst(CONCEPTS.netPPE), operatingLeaseAsset: inst(CONCEPTS.operatingLeaseAsset),
         totalAssets: inst(CONCEPTS.totalAssets), goodwill: inst(CONCEPTS.goodwill), intangibleAssets: inst(CONCEPTS.intangibleAssets),
-        netInterestIncome: netInterest(tf(CONCEPTS.netInterestIncome), tf(CONCEPTS.interestIncomeGross), tf(CONCEPTS.bankInterestExpense)), noninterestIncome: tf(CONCEPTS.noninterestIncome), noninterestExpense: tf(CONCEPTS.noninterestExpense),
-        provisionForCreditLosses: tf(CONCEPTS.provisionForCreditLosses), deposits: inst(CONCEPTS.deposits),
-        premiumsEarned: tf(CONCEPTS.premiumsEarned), claimsIncurred: tf(CONCEPTS.claimsIncurred), investmentIncome: tf(CONCEPTS.investmentIncome), lossReserves: inst(CONCEPTS.lossReserves),
+        netInterestIncome: netInterest(flow("netInterestIncome"), flow("interestIncomeGross"), flow("bankInterestExpense")), noninterestIncome: flow("noninterestIncome"), noninterestExpense: flow("noninterestExpense"),
+        provisionForCreditLosses: flow("provisionForCreditLosses"), deposits: inst(CONCEPTS.deposits),
+        premiumsEarned: flow("premiumsEarned"), claimsIncurred: flow("claimsIncurred"), investmentIncome: flow("investmentIncome"), lossReserves: inst(CONCEPTS.lossReserves),
         sharesDiluted: pickInstant(facts, CONCEPTS.sharesOutstanding, "shares")?.val ?? latestObservation(facts, CONCEPTS.sharesDiluted, "shares", false)?.val ?? null,
       },
     } : null;
@@ -709,7 +730,7 @@ async function main() {
         stockholdersEquity: inst(CONCEPTS.equity), goodwill: inst(CONCEPTS.goodwill), intangibleAssets: inst(CONCEPTS.intangibleAssets),
         sharesOutstanding: pickInstant(facts, CONCEPTS.sharesOutstanding, "shares")?.val ?? null,
       },
-      series: quarterSeries(facts),
+      series: quarterSeries(facts, 8, fkRev === "bank" ? CONCEPTS.revenue : revConcepts),
     } : null;
 
     // The current-snapshot `lines` the page reads. The latest fiscal year's flows are right, but its
@@ -738,6 +759,10 @@ async function main() {
       lines: latestLines,
       history, ttm, quarterly,
     };
+    // Diagnostic: ADR_DEBUG also prints the finished record's flows, so a trial run shows what the
+    // page would say.
+    if (process.env.ADR_DEBUG && process.env.ADR_DEBUG.toUpperCase().split(",").map((s) => s.trim()).includes(ticker.toUpperCase()))
+      console.log(`ADR_RECORD|${ticker}|${JSON.stringify({ ccy, fy: rec.fy, end: rec.periodEnd, asOf: ttm?.asOf ?? null, isFY: ttm?.isFY ?? null, revTags: revConcepts.filter((t) => !CONCEPTS.revenue.includes(t)), revenue: Object.fromEntries(history.map((h) => [h.fy, h.lines.revenue])), lines: Object.fromEntries([...FLOWS].map((k) => [k, rec.lines[k] ?? null])) })}`);
     // Withhold a record two annual reports behind: foreign filers whose revenue tag changed strand at
     // an old year and then present old (often internally inconsistent) figures as the present — Total-
     // Energies showed a recent revenue mislabeled FY2017. The line is 30 months after the fiscal year
@@ -776,7 +801,7 @@ async function main() {
   console.log(`\n✅ Wrote ${pool.companies.length} ADR companies (${companies.length} fetched/updated, ${pool.carried} carried over, ${pool.withheld.length} withheld). Of those carried, ${pool.kept.length} had a read today that could not be shown and ${pool.unread.length} got nothing back from the SEC; each is marked unread.`);
 }
 
-export { rowsFor, detectCurrency, detectStandard, annualByYear, instantByYear, quarterSeries, latestObservation, CONCEPTS };
+export { flowAt, rowsFor, detectCurrency, detectStandard, annualByYear, instantByYear, quarterSeries, latestObservation, CONCEPTS };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err) => { console.error(`\n❌ ${err.message}\n`); process.exit(1); });
