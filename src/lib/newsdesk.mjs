@@ -375,7 +375,8 @@ export function scaleOf(s) {
 
 // Lead, second stories, then a column for each section. No section may fill the top of the page, and
 // when several companies disclose a breach in the same days it is one story, with the others named.
-export function layout(stories, { tops = 6, perSection = 5 } = {}) {
+// The newest day keeps a few of the top places, so that the page moves on a day of smaller news.
+export function layout(stories, { tops = 6, perSection = 5, today = 3 } = {}) {
   const real = stories.filter((s) => !s.brief);
   const top = [], count = {};
   for (const s of real) {
@@ -383,6 +384,15 @@ export function layout(stories, { tops = 6, perSection = 5 } = {}) {
     if ((count[s.section] || 0) >= 3 || (s.kind === "breach" && top.some((x) => x.kind === "breach"))) continue;
     count[s.section] = (count[s.section] || 0) + 1;
     top.push(s);
+  }
+  const isNew = (s) => s.age === 0;
+  const fresh = real.filter((s) => isNew(s) && !top.includes(s) && s.kind !== "filed" && !(s.kind === "breach" && top.some((x) => x.kind === "breach")));
+  for (let have = top.filter(isNew).length; have < today && fresh.length; have++) {
+    // The weakest older story gives up its place; the lead never does.
+    const out = top.findLastIndex((s, i) => i > 0 && !isNew(s));
+    if (out < 1) break;
+    top.splice(out, 1);
+    top.push(fresh.shift());
   }
   for (const s of top) if (s.kind === "breach") s.alike = real.filter((x) => x.kind === "breach" && x !== s).map((x) => x.ticker);
   const used = new Set(top);

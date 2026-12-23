@@ -87,6 +87,11 @@ eq("an impairment names its size", h(["2.06"], "Acme expects to recognize a non-
 const breaches = layout(["GIA", "MID", "SML"].map((ticker, i) => ({ ticker, kind: "breach", section: "flags", headline: ticker, rank: 9 - i })));
 eq("several breaches are one story with the others named", [breaches.lead.ticker, breaches.top.length, breaches.lead.alike], ["GIA", 0, ["MID", "SML"]]);
 
+const week = [...Array(9)].map((_, i) => ({ ticker: `O${i}`, kind: "deal", section: ["deals", "results", "people"][i % 3], headline: `Old ${i}`, age: 2 }));
+const now = [...Array(4)].map((_, i) => ({ ticker: `N${i}`, kind: "contract", section: "business", headline: `New ${i}`, age: 0 }));
+const mixed = layout([...week, ...now]);
+eq("the newest day keeps three of the top places, and the lead stands", [mixed.lead.ticker, mixed.top.map((s) => s.ticker)], ["O0", ["O1", "O2", "O3", "N0", "N1", "N2"]]);
+
 // ---- the filing index, and what is kept of an old day ----
 eq("the index names each document's type", parseIndex('<table><tr><td>1</td><td>8-K</td><td><a href="/ix?doc=/Archives/a.htm">a.htm</a></td><td>8-K</td><td>1</td></tr></table>'), [{ type: "8-K", href: "/Archives/a.htm" }]);
 
