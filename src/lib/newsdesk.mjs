@@ -42,6 +42,7 @@ const KINDS = [
   ["fda", "business", 46, /\bFDA\b.*\b(?:approv|clear|reject|complete response|grants?|accept)|\b(?:approv|clear)\w*\b.*\bFDA\b|complete response letter/i],
   ["acquired", "deals", 56, /\bto be acquired|agree(?:s|d)? to be (?:acquired|taken)|take-?private|go-?private/i],
   ["debtDeal", "capital", 40, /agreement to reduce debt|\b(?:reduc\w+|cut\w*) (?:its |total )?(?:funded )?debt by|debt restructuring|exchange agreement with (?:its )?creditors/i],
+  ["dealStep", "deals", 20, /\b(?:regulatory|shareholder|stockholder|required) approvals?\b(?!.*\b(?:complet|clos(?:e|es|ed)\b))|\banticipated (?:merger )?closing\b/i],
   ["dealClosed", "deals", 26, /\b(?:complet\w+|clos(?:e|es|ed|ing)|finaliz\w+)\b(?!.*\b(?:offering|notes|facility|placement|financing|lease)\b).*\b(?:acqui\w+|merger|sale|divestiture|transaction|purchase|combination)\b/i],
   ["deal", "deals", 46, /\bto (?:acquire|merge|combine|buy|sell|divest)\b|\b(?:agreement|offer|agree\w*) (?:to (?:acquire|sell|merge|purchase|buy|divest)|for (?:the )?(?:sale|acquisition))|merger agreement|agreement and plan of merger|\bacquires?\b|\bsells?\b|\bsale of\b|joint venture/i],
   ["layoffs", "flags", 42, /\blayoffs?|workforce reduction|reduc\w+ (?:in |of )?(?:its |the )?(?:workforce|headcount)|restructuring plan|additional restructuring|implements .*restructuring|plant closure|to close (?:its )?.*\b(?:plant|facility|stores)/i],
@@ -105,6 +106,9 @@ export function readFact(codes, sentence, co) {
     const out = new RegExp(`(?:dismiss\\w*|resign\\w*|declin\\w+ to stand)[^.]{0,120}?\\b(${AUDITORS})\\b|\\b(${AUDITORS})\\b[^.]{0,80}(?:dismiss|resign|declin)`).exec(s);
     const inn = new RegExp(`(?:appoint|engag|select|approv\\w+ the (?:appointment|engagement|selection))\\w*[^.]{0,140}?\\b(${AUDITORS})\\b`).exec(s);
     const drop = new RegExp(`\\b(${AUDITORS})\\b[^.]{0,60}not be (?:retained|reappointed|re-?engaged)`).exec(s);
+    // The auditor's own decision to leave is not the company dismissing it.
+    const quit = new RegExp(`\\b(${AUDITORS})\\b[^.]{0,80}(?:declin\\w+|decid\\w+ not|elect\\w+ not|will not|does not intend) to stand|\\b(${AUDITORS})\\b[^.]{0,80}will not stand`).exec(s);
+    if (quit) return { kind: "auditor", section: "flags", weight: 46, headline: `${quit[1] || quit[2]} declines to continue as auditor of ${co}` };
     if (drop) return { kind: "auditor", section: "flags", weight: 42, headline: `${co} will not retain ${drop[1]} as its auditor` };
     const a = out && (out[1] || out[2]), b = inn && inn[1] !== a ? inn[1] : null;
     const verb = out && /resign/.test(out[0]) && !/dismiss/.test(out[0]) ? "resigns as auditor of" : null;
@@ -171,7 +175,9 @@ export function sumOf(kind, headline, texts) {
   const before = SUM_BEFORE[kind];
   if (!before) return null;
   const head = sums(headline)[0];
-  if (head && !/^ ?per share/i.test(String(headline).slice(head.end))) return head.v;
+  // A share of something worth $3 billion did not cost $3 billion.
+  const partOf = head && /\b(?:interest|stake|share) in (?:an? |the |its )?$/i.test(String(headline).slice(0, head.at));
+  if (head && !partOf && !/^ ?per share/i.test(String(headline).slice(head.end))) return head.v;
   for (const t of texts) for (const x of sums(t)) {
     const lead = t.slice(Math.max(0, x.at - 170), x.at).split(/(?<=[a-z)]\.) (?=[A-Z])/).pop();
     if (before.test(lead) && !LOAN.test(lead.slice(-90)) && !/^ ?(?:per share|principal)/i.test(t.slice(x.end))) return x.v;
@@ -369,7 +375,8 @@ export function scaleOf(s) {
 
 // Lead, second stories, then a column for each section. No section may fill the top of the page, and
 // when several companies disclose a breach in the same days it is one story, with the others named.
-export function layout(stories, { tops = 6, perSection = 5 } = {}) {
+// The newest day keeps a few of the top places, so that the page moves on a day of smaller news.
+export function layout(stories, { tops = 6, perSection = 5, today = 3 } = {}) {
   const real = stories.filter((s) => !s.brief);
   const top = [], count = {};
   for (const s of real) {
@@ -377,6 +384,15 @@ export function layout(stories, { tops = 6, perSection = 5 } = {}) {
     if ((count[s.section] || 0) >= 3 || (s.kind === "breach" && top.some((x) => x.kind === "breach"))) continue;
     count[s.section] = (count[s.section] || 0) + 1;
     top.push(s);
+  }
+  const isNew = (s) => s.age === 0;
+  const fresh = real.filter((s) => isNew(s) && !top.includes(s) && s.kind !== "filed" && !(s.kind === "breach" && top.some((x) => x.kind === "breach")));
+  for (let have = top.filter(isNew).length; have < today && fresh.length; have++) {
+    // The weakest older story gives up its place; the lead never does.
+    const out = top.findLastIndex((s, i) => i > 0 && !isNew(s));
+    if (out < 1) break;
+    top.splice(out, 1);
+    top.push(fresh.shift());
   }
   for (const s of top) if (s.kind === "breach") s.alike = real.filter((x) => x.kind === "breach" && x !== s).map((x) => x.ticker);
   const used = new Set(top);
