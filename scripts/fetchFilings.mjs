@@ -25,8 +25,9 @@ import { pathToFileURL } from "node:url";
 import { fetch } from "undici";
 import zlib from "node:zlib";
 import { extractDebtMaturity } from "./debtMaturity.mjs";
+import { debtTable } from "./debtTable.mjs";
 import { blocksOf, factsOf } from "./filingBlocks.mjs";
-import { readAnnual, describeCompany } from "./filingRead.mjs";
+import { readAnnual, discussesYear, describeCompany } from "./filingRead.mjs";
 import { compactJson } from "../src/lib/dataFile.mjs";
 // Build 4 of the qualitative survey (2026-07-31): the reserve-development lane welds the one
 // MD&A / unpaid-losses-note sentence to the filed number via the shared weld law, and the
@@ -38,6 +39,7 @@ import { approvedLede, weakLede } from "../src/lib/business.mjs";
 // Build 11: the managed-care MLR cost-trend lane tiers the filer's sentence against the
 // desk's OWN computed medical loss ratio — the same guarded figure the scorecard shows.
 import { medicalLossRatio } from "../src/lib/managedCare.mjs";
+import { debtWallIsCurrent } from "../src/lib/debt.mjs";
 import { PRICE_EXPLAIN } from "../src/lib/durability.mjs";
 
 const UA = process.env.SEC_USER_AGENT || "Owner Scorecard research (ryanreinsant@gmail.com)";
@@ -1097,6 +1099,22 @@ function bizLeadText(business, form) {
   return m > 200 ? business.slice(m) : business;
 }
 
+// A form whose Item 7 only points to the annual report: that report, from the same folder. The exhibit
+// named 13 first, else the largest document beside the form, and only if it does discuss the year.
+async function attachedReport(cik, accnNoDash, url, html) {
+  if (discussesYear(html)) return null;
+  try {
+    const here = url.split("/").pop();
+    const docs = (await folderDocs(cik, accnNoDash)).filter((d) => d.name !== here && d.size > 150000);
+    const pick = docs.find((d) => /ex(?:hibit)?[-_.]?(?:99[-_.]?)?13(?!\d)/i.test(d.name)) || docs[0];
+    if (!pick) return null;
+    const at = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accnNoDash}/${pick.name}`;
+    const report = await fetchText(at);
+    if (process.env.BIZ_DEBUG === "blocks") dumpBlocks(`${Number(cik)}13`, at, report);
+    return discussesYear(report) ? { html: report, url: at } : null;
+  } catch { return null; }
+}
+
 const dumped = new Set();
 const DUMP_FACTS = /Concentration|LossContingenc|Litigation|RemainingPerformance|SubsequentEvent|EstimateOfPossibleLoss|PurchaseObligation/i;
 function dumpBlocks(cik, url, html) {
@@ -1253,7 +1271,24 @@ async function getFiling(cik, f, totalDebtMillions = null, devTarget = null, dep
     try { about = describeCompany(blocksOf(source), record.name, record.ticker); } catch { about = null; }
   }
   if (record && f.form === "10-K") {
-    try { annualRead = readAnnual(source, record, f.reportDate); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
+    let report = null;
+    try { report = await attachedReport(cik, accnNoDash, url, source); annualRead = readAnnual(source, record, f.reportDate, report); } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
+    // The debt note's own table, held to the balance sheet, before the one found in the running text.
+    try {
+      const debt = totalDebtMillions > 0 ? totalDebtMillions * 1e6 : null;
+      const table = debtTable(blocksOf(source), f.reportDate, debt) || (report && debtTable(blocksOf(report.html), f.reportDate, debt));
+      if (table) debtMaturity = table;
+    } catch (e) { console.warn(`  ! ${record.ticker}: debt table ${e.message}`); }
+  } else if (record && /^(?:20|40)-F$/.test(f.form)) {
+    // A 40-F is a wrapper: the discussion is the exhibit the Canadian route above settled on.
+    try {
+      const own = url.endsWith(`/${f.doc}`);
+      if (f.form === "20-F" || !own) {
+        const told = own ? source : await fetchText(url);
+        if (!own && process.env.BIZ_DEBUG === "blocks") dumpBlocks(cik, url, told);
+        annualRead = readAnnual(told, record, f.reportDate, null, f.form);
+      }
+    } catch (e) { console.warn(`  ! ${record.ticker}: annual read ${e.message}`); }
   }
   return { annualRead, about, url, business: { ...metrics(business), lead: leadSentences(bizLeadText(business, f.form)), head: business.slice(0, 800) }, mdna: { ...md, lead: leadSentences(mdna), candor: candorSignals(mdna, md.sents) }, risk: metrics(risk), reportDate: f.reportDate, debtMaturity, reserveRead, uninsuredRead, statedFloat, swRead, ogRead, reitRead, utilRead, rateRead, mcRead };
 }
@@ -3942,11 +3977,11 @@ async function main() {
     } catch (e) { console.warn(`  ! ${tk}: submissions ${e.message}`); continue; }
     if (!filings.length) { console.warn(`  ! ${tk}: no annual report found`); continue; }
 
-    // Balance-sheet long-term debt ($ millions), the reconciliation anchor for the maturity ladder.
-    // Prefer the trailing-twelve-months figure, then the latest annual — the SAME source the believability
-    // gate checks the extracted wall against, so the extractor's anchor can't diverge from the gate's and
-    // let through a wall the gate then rejects (which is how Axis Capital's mis-parse blocked a refresh).
-    const anchorDebt = c.ttm?.lines?.totalDebt ?? c.lines?.totalDebt;
+    // The balance-sheet debt ($ millions) a maturity schedule must come to: the debt at the filing's own
+    // year end. The latest quarter's is another balance sheet. General Mills owed $13.5B at its May 2026
+    // year end and $13.1B by November, and only last year's column of its note list came to the latter.
+    const anchorDebt = c.periodEnd && !debtWallIsCurrent({ asOf: filings[0].reportDate }, c)
+      ? c.ttm?.lines?.totalDebt ?? c.lines?.totalDebt : c.lines?.totalDebt ?? c.ttm?.lines?.totalDebt;
     const totalDebtMillions = anchorDebt != null ? anchorDebt / 1e6 : null;
     // The reserve-development weld target (Build 4): the filed prior-year development number
     // for the CURRENT filing's fiscal year, from the same history the record table reads.

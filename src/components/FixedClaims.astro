@@ -32,7 +32,7 @@ const title = debt && leases ? "Debt and leases, by year due" : debt ? "Debt, by
 
 const reads = [
   debt && {
-    label: debt.fiveYearOnly ? "Debt due over five years" : "Debt principal scheduled",
+    label: debt.fiveYearOnly ? "Debt due over five years" : debt.layout === "N" ? "Notes outstanding, by final maturity" : "Debt principal scheduled",
     value: $(debt.total),
     note: bsDebt == null ? "" : lineShort ? `the balance sheet's debt line reads ${$(bsDebt)}, short of this schedule`
       : debt.fiveYearOnly ? `the balance sheet carries ${$(bsDebt)} in all` : `the balance sheet carries ${$(bsDebt)}`,

@@ -6,7 +6,7 @@
 import segmentsData from "../data/segments.json";
 import language from "../data/language.json";
 import { fmtMoney } from "../lib/fundamentals.mjs";
-import { pickPrimaryBreakdown } from "../lib/segments.mjs";
+import { beforeEliminations, pickPrimaryBreakdown, shareBase } from "../lib/segments.mjs";
 
 const { company } = Astro.props;
 const $ = (v) => fmtMoney(v, company?.currency || "USD");
@@ -29,7 +29,8 @@ function prep(items, cap = 6) {
   if (sorted.length <= cap + 1) return sorted.map(tone);
   const head = sorted.slice(0, cap);
   const tail = sorted.slice(cap);
-  const other = { label: "Other", revenue: tail.reduce((a, b) => a + b.revenue, 0), operatingIncome: tail.every((t) => t.operatingIncome != null) ? tail.reduce((a, b) => a + (b.operatingIncome || 0), 0) : null };
+  const add = (key) => (tail.every((t) => t[key] != null) ? tail.reduce((a, b) => a + b[key], 0) : null);
+  const other = { label: "Other", revenue: add("revenue"), revenuePrior: add("revenuePrior"), operatingIncome: add("operatingIncome"), operatingIncomePrior: add("operatingIncomePrior") };
   return [...head, other].map(tone);
 }
 
@@ -50,55 +51,27 @@ const showGeo = S?.byGeography && primaryKind !== "geography" && !(primary && is
 const geo = showGeo ? prep(S.byGeography.items, 6) : null;
 
 const kindNoun = { segment: "segment", product: "line", geography: "region" };
-const kindPlural = { segment: "segments", product: "lines", geography: "regions" };
 
-// The operating-profit pool (positive segments only) for the profit bar's shares. A bar cannot
-// draw a negative width, so the shares are computed on the PROFITABLE segments' pool — and are
-// labeled as exactly that wherever a loss-maker exists, with the loss itself printed in dollars
-// in the legend and welded into the takeaway. Otherwise Meta reads "100% of segment operating
-// profit" with Reality Labs' $19B loss invisible — the one number this section exists to show.
+// The profit bar can only draw what is positive, so its shares are of the profitable segments and the
+// label says so; a loss stands in the table in dollars.
 const oiPool = primary && primary.hasOI ? primary.items.filter((i) => (i.operatingIncome ?? 0) > 0).reduce((a, b) => a + b.operatingIncome, 0) : 0;
 const hasProfitBar = primary && primary.hasOI && oiPool > 0;
-const lossItems = hasProfitBar ? primary.items.filter((i) => (i.operatingIncome ?? 0) < 0) : [];
-const profitPoolNoun = lossItems.length ? "of the profitable segments' operating profit" : "of segment operating profit";
-const lossClause = lossItems.length
-  ? " " + lossItems.map((i) => `${i.label} ran a ${$(Math.abs(i.operatingIncome))} operating loss`).join("; ") + "."
-  : "";
+const anyLoss = hasProfitBar && primary.items.some((i) => (i.operatingIncome ?? 0) < 0);
+// The company's own name for its segment profit, where it is not operating income.
+const measure = primaryRaw?.profitMeasure ? clean(primaryRaw.profitMeasure) : null;
+const profitName = measure && measure.length <= 60 ? measure : "Segment profit";
 
-// One computed sentence: the single most useful thing the split says.
-let takeaway = null;
-if (primary && total) {
-  const items = primary.items;
-  const topRev = items[0];
-  const topRevPct = pct(topRev.revenue / total);
-  if (hasProfitBar) {
-    const withOI = items.filter((i) => i.operatingIncome != null);
-    const topOI = [...withOI].sort((a, b) => (b.operatingIncome || 0) - (a.operatingIncome || 0))[0];
-    const topOIpct = pct((topOI.operatingIncome || 0) / oiPool);
-    if (topOI && topOI.label !== topRev.label) {
-      takeaway = `The largest slice of sales is ${topRev.label} at ${topRevPct}%, but the profit engine is ${topOI.label}: ${pct(topOI.revenue / total)}% of revenue and ${topOIpct}% ${profitPoolNoun}.${lossClause}`;
-    } else if (topOI) {
-      takeaway = `The biggest segment, ${topRev.label}, is also where the profit is made: ${topRevPct}% of revenue and ${topOIpct}% ${profitPoolNoun}.${lossClause}`;
-    }
-  }
-  if (!takeaway) {
-    if (primaryKind === "geography") {
-      // "% outside the United States" reads as home-vs-abroad only for a US filer. A foreign 20-F filer's
-      // home market isn't the US, so for the ADR/Japan pools fall through to the neutral largest-region line.
-      const foreign = company?.market === "ADR" || company?.market === "JP";
-      const us = !foreign && items.find((i) => /United States|Domestic/i.test(i.label));
-      if (us) takeaway = `${pct(1 - us.revenue / total)}% of revenue comes from outside the United States.`;
-    }
-    if (!takeaway) {
-      const second = items[1];
-      const secondPct = second ? pct(second.revenue / total) : 0;
-      if (topRevPct >= 60 && secondPct >= 8 && primaryKind !== "geography")
-        takeaway = `${topRev.label} is ${topRevPct}% of revenue, with ${second.label} the other meaningful ${kindNoun[primaryKind]} at ${secondPct}%.`;
-      else if (topRevPct >= 60) takeaway = `${topRev.label} is ${topRevPct}% of revenue, so this is largely a single-${kindNoun[primaryKind]} business.`;
-      else takeaway = `Revenue spreads across ${items.length} ${kindPlural[primaryKind]}, the largest ${topRev.label} at ${topRevPct}%.`;
-    }
-  }
-}
+const linked = beforeEliminations(primaryRaw);
+const base = primaryRaw ? shareBase(primaryRaw, total) : total;
+const share = (v) => (base ? (Math.abs(v / base) < 0.01 ? "<1%" : `${pct(v / base)}%`) : "—");
+const change = (now, then) => {
+  if (now == null || !(then > 0)) return "—";
+  const p = (100 * (now - then)) / then;
+  return Math.abs(p) >= 1000 ? "—" : `${p > 0 && Math.round(p) ? "+" : ""}${Math.round(p) || 0}%`;
+};
+const margin = (oi, rev) => (oi == null || !(rev > 0) || Math.abs(oi / rev) >= 2 ? "—" : `${((100 * oi) / rev).toFixed(1)}%`);
+const hasPrior = !!primary && primary.items.some((i) => i.revenuePrior > 0);
+const hasPriorMargin = hasProfitBar && primary.items.some((i) => i.operatingIncomePrior != null && i.revenuePrior > 0);
 
 const sectionTitle = { segment: "by reportable segment", product: "by product line", geography: "by geography" }[primaryKind];
 ---
@@ -107,23 +80,22 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
   <section class="mix">
     <div class="head">
       <h3 class="secTitle">Where the money comes from</h3>
-      {srcUrl ? <a class="src" href={srcUrl} target="_blank" rel="noopener">{company?.market === "ADR" ? "read the 20-F →" : company?.market === "JP" ? "on EDINET →" : "read the 10-K →"}</a> : null}
+      {srcUrl ? <a class="src" href={srcUrl} target="_blank" rel="noopener">{company?.market === "ADR" ? `read the ${String(company.form || "20-F").replace(/\/A$/, "")} →` : company?.market === "JP" ? "on EDINET →" : "read the 10-K →"}</a> : null}
     </div>
-    {takeaway ? <p class="take">{takeaway}</p> : null}
 
     <div class="block">
       <div class="blabel">Revenue <span class="dim">{sectionTitle}{S.fy ? `, FY${S.fy}` : ""}</span></div>
       <div class="bar" role="img" aria-label={`Revenue ${sectionTitle}`}>
         {primary.items.map((it) => (
-          <span class="seg" style={`width:${(it.revenue / total) * 100}%;background:${it.color}`} title={`${it.label} ${pct(it.revenue / total)}%`}></span>
+          <span class="seg" style={`width:${(it.revenue / base) * 100}%;background:${it.color}`} title={`${it.label} ${pct(it.revenue / base)}%`}></span>
         ))}
       </div>
     </div>
 
     {hasProfitBar ? (
       <div class="block">
-        <div class="blabel">Operating profit <span class="dim">{lossItems.length ? "profitable segments only" : "same segments"}</span></div>
-        <div class="bar" role="img" aria-label="Operating profit by segment">
+        <div class="blabel">{measure ? "Segment profit" : "Operating profit"}{" "}<span class="dim">{anyLoss ? "profitable segments only" : "same segments"}</span></div>
+        <div class="bar" role="img" aria-label="Profit by segment">
           {primary.items.map((it) => (
             <span class="seg" style={`width:${Math.max(0, it.operatingIncome || 0) / oiPool * 100}%;background:${it.color}`} title={`${it.label} ${pct(Math.max(0, it.operatingIncome || 0) / oiPool)}%`}></span>
           ))}
@@ -131,20 +103,34 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
       </div>
     ) : null}
 
-    <ul class="legend">
-      {primary.items.map((it) => (
-        <li>
-          <span class="sw" style={`background:${it.color}`}></span>
-          <span class="lb">{it.label}</span>
-          <span class="vals">
-            <b>{pct(it.revenue / total)}%</b> <span class="amt">{$(it.revenue)}</span>
-            {hasProfitBar && it.operatingIncome != null ? (
-              <span class="oi">{it.operatingIncome < 0 ? `loss of ${$(Math.abs(it.operatingIncome))}` : `${pct(Math.max(0, it.operatingIncome) / oiPool)}% of profit`}</span>
-            ) : null}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div class="scroll">
+      <table class="parts">
+        <thead>
+          <tr>
+            <th>{kindNoun[primaryKind].charAt(0).toUpperCase() + kindNoun[primaryKind].slice(1)}</th>
+            <th class="n">Revenue</th>
+            <th class="n">Share</th>
+            {hasPrior ? <th class="n">Change</th> : null}
+            {hasProfitBar ? <th class="n">{measure ? "Profit" : "Operating profit"}</th> : null}
+            {hasProfitBar ? <th class="n">Margin</th> : null}
+            {hasPriorMargin ? <th class="n">Year before</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {primary.items.map((it) => (
+            <tr>
+              <td class="name"><span class="sw" style={`background:${it.color}`}></span>{it.label}</td>
+              <td class="n">{$(it.revenue)}</td>
+              <td class="n">{share(it.revenue)}</td>
+              {hasPrior ? <td class="n">{change(it.revenue, it.revenuePrior)}</td> : null}
+              {hasProfitBar ? <td class="n">{it.operatingIncome == null ? "—" : $(it.operatingIncome)}</td> : null}
+              {hasProfitBar ? <td class="n"><b>{margin(it.operatingIncome, it.revenue)}</b></td> : null}
+              {hasPriorMargin ? <td class="n dim">{margin(it.operatingIncomePrior, it.revenuePrior)}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
 
     {geo ? (
       <div class="geostrip">
@@ -155,7 +141,7 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
       </div>
     ) : null}
 
-    <p class="foot">From the segment footnote of the company's own {company?.market === "ADR" ? "20-F" : company?.market === "JP" ? "annual securities report" : "10-K"}. Shares are of total revenue; the profit bar shows each segment's share {lossItems.length ? "of the profitable segments' operating profit (a loss-making segment carries its loss in dollars in the legend, not a share of the bar)," : "of segment operating profit,"} before unallocated corporate costs.</p>
+    <p class="foot">{linked ? `Segment revenue includes sales to other segments, so it adds to more than the ${$(total)} total; shares are of the sum.` : "Shares are of total revenue."}{hasProfitBar ? <> Profit is {measure ? <>the company's own measure, &ldquo;{profitName}&rdquo;</> : "operating income"}, before corporate costs it does not assign to a segment.</> : null}</p>
   </section>
 ) : null}
 
@@ -164,7 +150,6 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule-strong); padding-bottom: 6px; }
   .head h2 { margin: 0; }
   .src { font-size: 12px; color: var(--accent); flex: 0 0 auto; }
-  .take { font-family: var(--serif); font-size: 15.5px; line-height: 1.5; color: var(--ink-soft); margin: 12px 0 0; max-width: 70ch; }
 
   .block { margin: 14px 0 0; }
   .blabel { font-family: var(--sans); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
@@ -173,14 +158,14 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
   .seg { height: 100%; min-width: 1px; }
   .seg + .seg { box-shadow: inset 1px 0 0 var(--paper); }
 
-  .legend { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 7px; }
-  .legend li { display: flex; align-items: baseline; gap: 9px; font-size: 13.5px; }
-  .sw { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
-  .lb { flex: 1 1 auto; color: var(--ink); }
-  .vals { flex: 0 0 auto; display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
-  .vals b { color: var(--ink); }
-  .amt { color: var(--muted); font-size: 12.5px; }
-  .oi { color: var(--accent); font-size: 11.5px; letter-spacing: 0.02em; border-left: 1px solid var(--rule); padding-left: 8px; }
+  .scroll { overflow-x: auto; margin: 14px 0 0; }
+  .parts { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .parts th { font-family: var(--sans); font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: left; padding: 0 0 5px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  .parts td { padding: 6px 0; border-bottom: 1px solid var(--rule); color: var(--ink); }
+  .parts .n { text-align: right; padding-left: 16px; white-space: nowrap; }
+  .parts .dim { color: var(--muted); }
+  .parts .name { position: relative; padding-left: 19px; min-width: 92px; }
+  .sw { position: absolute; left: 0; top: 10px; width: 10px; height: 10px; border-radius: 2px; }
 
   .geostrip { margin: 16px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 13px; }
   .gtitle { font-family: var(--sans); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
@@ -189,8 +174,5 @@ const sectionTitle = { segment: "by reportable segment", product: "by product li
 
   .foot { font-family: var(--sans); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule-strong); margin-top: 16px; padding-top: 10px; max-width: 72ch; }
 
-  @media (max-width: 560px) {
-    .legend li { flex-wrap: wrap; gap: 4px 9px; }
-    .vals { gap: 6px; }
-  }
+  @media (max-width: 560px) { .parts .n { padding-left: 11px; } }
 </style>

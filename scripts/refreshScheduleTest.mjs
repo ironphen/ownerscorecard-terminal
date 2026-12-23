@@ -108,8 +108,8 @@ const WEEKLY = "0 7 * * 1", FIRST = "0 8 1 * *", SECOND = "0 8 2 * *";
 ok("the workflow has exactly these three crons", crons.join(" | ") === [WEEKLY, FIRST, SECOND].join(" | "), crons.join(" | "));
 
 const table = [
-  ["Monday (weekly): fundamentals, filing rhythms, dimensional targets and the ADR pool", cron(WEEKLY), want("fundamentals", "rhythms", "dimensional", "adr")],
-  ["the 1st: universe, fundamentals, rhythms, dimensional, filing language, the ADR pool and its ratios", cron(FIRST), want("universe", "fundamentals", "rhythms", "dimensional", "filings", "adr", "adrRatios")],
+  ["Monday (weekly): fundamentals, filing rhythms, dimensional targets, the ADR pool and the breakdowns that are behind", cron(WEEKLY), want("fundamentals", "rhythms", "dimensional", "adr", "segments")],
+  ["the 1st: universe, fundamentals, rhythms, dimensional, filing language, the ADR pool and its ratios, and the breakdowns that are behind", cron(FIRST), want("universe", "fundamentals", "rhythms", "dimensional", "filings", "adr", "adrRatios", "segments")],
   ["the 2nd: segments, ADR segments and drivers, and nothing that the 1st already fetched", cron(SECOND), want("segments", "adrSegments", "drivers")],
   ["by hand, nothing ticked: fundamentals, rhythms, dimensional, filing language, segments, drivers", dispatch(), want("fundamentals", "rhythms", "dimensional", "filings", "segments", "drivers")],
   ["by hand, fundamentals only", dispatch({ fundamentals_only: "true" }), want("fundamentals", "rhythms", "dimensional")],
@@ -149,10 +149,14 @@ ok("every trigger in the table judges and publishes what it fetched (quarantine,
   ok("only the filing language is taken, from that run's own kept data", /language\.json$/m.test(take.body) && !/fundamentals/.test(take.body) && /run-id: \$\{\{ github\.event\.inputs\.language_from \}\}/.test(get.body) && /pattern: data-refresh-\$\{\{ github\.event\.inputs\.language_from \}\}-\*/.test(get.body) && /path: \$\{\{ runner\.temp \}\}\/recovered/.test(get.body));
   ok("neither step may fail quietly: a recovery that cannot be honoured stops the run", !/continue-on-error/.test(take.body) && !/continue-on-error/.test(get.body));
 }
-ok("each leg runs on at least one cron, and no leg runs on both the 1st and the 2nd",
-  Object.keys(LEG).every((k) => [WEEKLY, FIRST, SECOND].some((c) => legsOn(cron(c)).split(" ").includes(k))) && !legsOn(cron(FIRST)).split(" ").some((k) => legsOn(cron(SECOND)).split(" ").includes(k)));
-const writesSegments = (ctx) => legsOn(ctx).split(" ").some((k) => k === "segments" || k === "adrSegments");
-ok("only the 2nd writes src/data/segments.json on a schedule (the file the Japan workflow shares)", !writesSegments(cron(WEEKLY)) && !writesSegments(cron(FIRST)) && writesSegments(cron(SECOND)));
+// The segment leg also runs on the 1st and on Mondays, but only over the breakdowns that are behind.
+const behindOnly = (ctx) => { const seg = steps.find((s) => legOf(s.label) === "segments"); return evaluate(seg.body.match(/SEG_BEHIND: (\$\{\{.*\}\})/)[1], ctx) === true; };
+ok("each leg runs on at least one cron, and no leg runs in full on both the 1st and the 2nd",
+  Object.keys(LEG).every((k) => [WEEKLY, FIRST, SECOND].some((c) => legsOn(cron(c)).split(" ").includes(k))) && !legsOn(cron(FIRST)).split(" ").some((k) => k !== "segments" && legsOn(cron(SECOND)).split(" ").includes(k)));
+ok("the whole segment pool is read on the 2nd and by hand; Mondays and the 1st read only what is behind",
+  behindOnly(cron(WEEKLY)) && behindOnly(cron(FIRST)) && !behindOnly(cron(SECOND)) && !behindOnly(dispatch({ segments_only: "true" })));
+ok("both workflows that write segments.json settle a clash on it before giving up a push",
+  [text, fs.readFileSync(new URL("../.github/workflows/fundamentals-jp.yml", import.meta.url), "utf8")].every((t) => /git pull --rebase origin "\$GITHUB_REF_NAME" \|\| node scripts\/settleSegments\.mjs \|\| \{ git rebase --abort; true; \}/.test(t)));
 
 // ---- the segment fetch cannot take the whole job with it ----
 {

@@ -170,7 +170,7 @@ function ladderOf(v) {
   const read = (tags) => {
     const xs = tags.map((t) => num(v[t]));
     const n = xs.filter((x) => x != null).length;
-    return n ? { sum: xs.reduce((a, x) => a + (x || 0), 0), steps: n, first: xs[0] } : null;
+    return n ? { sum: xs.reduce((a, x) => a + (x || 0), 0), steps: n, first: xs[0], rows: xs } : null;
   };
   const a = read(DEBT_LADDER), b = read(DEBT_LADDER_ROLLING);
   if (a && b) return b.steps > a.steps ? b : a;
@@ -239,6 +239,7 @@ function byWitness(total, portion, { gross = null, table = null } = {}) {
 //   gross  — the note's gross principal behind the wall, or null: a witness kept beside the figure.
 //   ladder — the maturity table's sum behind the wall, or null: the other witness.
 //   ladderSteps — how many of the table's six steps the filer tags.
+//   ladderRows — the six steps as tagged, null where untagged; present beside a ladder.
 //   holdsCurrent — what this date's own figures say of LongTermDebt and its current portion: true,
 //            false, or null where they say nothing (or the question does not arise).
 //   shortBeside — true where a witness placed short-term borrowings beside a tagged current portion.
@@ -440,7 +441,7 @@ export function debtAt(v, { liabilities = null, interestExpense = null, holdsCur
     if (single != null && (repeats(single, fullTable) || (!financial && !(implied != null && implied > DEBT_LONE_TAG_SHORTFALL * single)))) { debt = single; basis = "single"; }
   }
 
-  return { debt, basis, gross, ladder: ladderKept, ladderSteps: ladderKept != null ? ladderSteps : null, holdsCurrent: said, shortBeside };
+  return { debt, basis, gross, ladder: ladderKept, ladderSteps: ladderKept != null ? ladderSteps : null, ...(ladderKept != null ? { ladderRows: lad.rows } : {}), holdsCurrent: said, shortBeside };
 }
 
 // The wall for a balance date: total liabilities where the filer tags them, else total assets less
@@ -548,6 +549,34 @@ export function trailingDebt({ atDate = {}, atYearEnd = {}, year = null, liabili
   }
   if (year?.debt != null && year.basis === "gross" && q.basis !== "gross" && q.debt < year.debt) return standIn;
   return { ...q, standIn: false };
+}
+
+// ---- the maturity table, year by year ----
+// The company's own tagged table as the schedule the page draws. Of 1,433 tagged tables on
+// 2026-12-22, 925 tag all six steps and 235 all but the last; 791 of those 1,160 sum to within 2%
+// of the debt line and 1,000 to within 10%. A table stands where:
+//   • all five years are tagged, and it sums to no more than 1.3 times the debt; with the later
+//     years tagged too it must also reach half of it. Under that it is one borrower inside the
+//     group (Realty Income's mortgages) or a slip of units (GCI Liberty's $0.7M against $983M);
+//   • or steps are untagged, and what is tagged comes to the debt within 5%: the rest is nothing due.
+// Years are the twelve months after the balance date, named for the year each ends in.
+export const DEBT_TABLE_CEILING = 1.3;
+export const DEBT_TABLE_FLOOR = 0.5;
+export const DEBT_TABLE_TIES = 0.05;
+export function debtSchedule(reading, asOf) {
+  const rows = reading?.ladderRows, debt = num(reading?.debt);
+  if (!rows || !asOf || !(debt > 0)) return null;
+  const sum = rows.reduce((a, x) => a + (x || 0), 0);
+  if (!(sum > 0) || sum > DEBT_TABLE_CEILING * debt || rows.some((x) => x < 0)) return null;
+  const ties = [debt, num(reading.gross)].some((d) => d > 0 && Math.abs(sum - d) <= DEBT_TABLE_TIES * d);
+  const five = rows.slice(0, 5).every((x) => x != null);
+  if (!ties && (!five || (rows[5] != null && sum < DEBT_TABLE_FLOOR * debt))) return null;
+  const end = Number(asOf.slice(0, 4));
+  return {
+    schedule: rows.slice(0, 5).map((x, i) => ({ year: end + 1 + i, amount: x || 0 })),
+    thereafter: rows[5] ?? (ties ? 0 : null), fiveYearOnly: rows[5] == null && !ties,
+    total: sum, dueNextYear: rows[0] || 0, asOf,
+  };
 }
 
 // ---- the debt wall's date ----

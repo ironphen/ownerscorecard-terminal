@@ -19,7 +19,10 @@ export function leasesMaterial(company) {
 // months after that date, whatever the filer calls it (a January year end calls its next year 2027 in
 // the debt note; the lease table carries no year names at all). Otherwise each keeps its own.
 export function fixedClaims(company, wall) {
-  const debt = debtWallShown(wall, company) ? wall : null;
+  // The company's own tagged table first. The one read from the filing's words is the second choice:
+  // where the two differed (54 of 374), it had found a part of the debt or was a year off.
+  const own = company?.debtSchedule;
+  const debt = own && debtWallShown(own, company) ? own : debtWallShown(wall, company) ? wall : null;
   const leases = leasesMaterial(company);
   if (!debt && !leases) return null;
   const rung = (year, d, o, f) => ({ year, debt: d, op: o, fin: f, total: d + o + f });

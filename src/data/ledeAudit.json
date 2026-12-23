@@ -3,10 +3,10 @@
  "source": "The judgment audits' verdict ledger (withhold-until-verified, owner-ratified 2026-08-04): a lede renders ONLY when its exact text carries verdict approved here. Text changed by a re-extraction matches nothing and is withheld — the page opens on the computed phrase — until the next audit passes it. Regenerate by running the audit workflows; never hand-edit a lede string.",
  "companies": {
   "A": {
-   "lede": "Agilent Global Operations provides resources, expertise and operating systems to enable timely, compliant and high-quality delivery of products to support our respective businesses in a sustainable manner.",
+   "lede": "We provide active pharmaceutical ingredients for oligo-based therapeutics as well as solutions that include reagents, instruments, software and consumables, which enable customers in the clinical and life sciences research areas to interrogate samples at the cellular and molecular level.",
    "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "AAOI": {
@@ -226,11 +226,11 @@
    "auditedAt": "2026-12-22"
   },
   "ADBE": {
-   "lede": "We power the entire content workflow with Adobe's AI platform, which offers customers brand safety, compliance, intellectual property protection, and reliability.",
+   "lede": "Adobe's solutions are the foundation of digital experiences, starting with the first creative spark, to the creation and development of all content and media, to the personalized delivery across every channel.",
    "verdict": "refused",
-   "defect": "product-not-company",
-   "reason": "Verified: pitches 'Adobe's AI platform' and its brand-safety features — one platform presented as what Adobe is; a reader never learns Adobe is a diversified software company (Creative/Document/Experience). Product-not-company, uphold.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "ADC": {
    "lede": "Agree Realty is a fully integrated REIT primarily focused on the ownership, acquisition, development and management of retail properties net leased to industry leading tenants.",
@@ -406,7 +406,7 @@
    "auditedAt": "2026-08-04"
   },
   "AII": {
-   "lede": "We are a profitable and growing insurance group headquartered in Tampa, Florida.",
+   "lede": "The Company and its wholly-owned subsidiaries are engaged in the property and casualty insurance business.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -505,11 +505,9 @@
    "auditedAt": "2026-08-04"
   },
   "ALH": {
-   "lede": "Within this market, the commercial laundry systems industry generated nearly $7.4 billion in revenues during the same year.",
-   "verdict": "refused",
-   "defect": "market-not-company",
-   "reason": "Verified: 'Within this market, the commercial laundry systems industry generated nearly $7.4 billion...' — dangling 'this market'/'the same year', describes the industry, not the filer. Uphold.",
-   "auditedAt": "2026-08-04"
+   "lede": "Alliance Laundry Holdings Inc. through its subsidiaries designs and manufactures a full line of commercial and residential laundry equipment for sale in the U.S. and international markets.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "ALHC": {
    "lede": "For the 2025 plan year, Alignment offered Medicare Advantage plans in 45 markets across California, North Carolina, Nevada, Arizona and Texas.",
@@ -861,10 +859,8 @@
    "auditedAt": "2026-08-04"
   },
   "ARES": {
-   "lede": "The Company is a holding company that operates and controls all of the businesses and affairs of and conducts all of its material business activities through Ares Holdings L.P.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "We offer our investors a range of investment strategies and seek to deliver attractive performance to an investor base that includes over 2,850 direct institutional relationships and a significant retail investor base across our publicly-traded funds, sub-advised accounts and perpetual wealth vehicles.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "ARHS": {
@@ -1119,9 +1115,9 @@
    "auditedAt": "2026-08-04"
   },
   "AVGO": {
-   "lede": "We are a global technology leader that designs, develops and supplies a broad range of semiconductor and semiconductor-based solutions and infrastructure software solutions.",
+   "lede": "We are a global infrastructure technology leader that designs, develops and supplies a broad range of semiconductor and semiconductor-based solutions and infrastructure software solutions.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "AVNS": {
    "lede": "Avanos Medical, Inc. is a medical technology company focused on delivering clinically superior medical device solutions that help patients get back to the things that matter.",
@@ -1277,9 +1273,7 @@
   },
   "BANR": {
    "lede": "The Bank is a regional bank that offers a wide variety of commercial banking services and financial products to individuals, businesses and public sector entities in its primary market areas.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "BBAI": {
@@ -1550,11 +1544,9 @@
    "auditedAt": "2026-12-22"
   },
   "BKNG": {
-   "lede": "We refer to our company and our subsidiaries and brands collectively as \"Booking Holdings,\" the \"Company,\" \"we,\" \"our,\" or \"us.\" 1 Our Business Model We derive substantially all of our revenues from providing online travel reservation services, which facilitate online travel purchases by travelers from travel service providers.",
-   "verdict": "refused",
-   "defect": "glued-heading",
-   "reason": "Verified artifact: glued defined-terms tail ('\"our,\" or \"us.\"'), stray page number '1', and heading 'Our Business Model' fused into the sentence. The good tail cannot save the debris.",
-   "auditedAt": "2026-08-04"
+   "lede": "Booking Holdings Inc. seeks to make it easier for everyone to experience the world by providing consumers, travel service providers, and restaurants with leading travel and restaurant online reservation and related services.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "BKR": {
    "lede": "Baker Hughes Company is an energy technology company with a diversified portfolio of technologies and services that span the energy and industrial value chain.",
@@ -1990,8 +1982,10 @@
    "auditedAt": "2026-12-22"
   },
   "CARE": {
-   "lede": "The Company is the parent company of its wholly owned subsidiary, Carter Bank & Trust.",
-   "verdict": "approved",
+   "lede": "Carter Bankshares, Inc. is a bank holding company headquartered in Martinsville, Virginia with assets of $4.9 billion at December 31, 2025.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "CARG": {
@@ -2032,11 +2026,11 @@
    "auditedAt": "2026-12-22"
   },
   "CAT": {
-   "lede": "We build a better, more sustainable world, this strategy guides how we operate with our global team and engage with customers, dealers and suppliers.",
+   "lede": "We sell our products primarily under the brands \"Caterpillar,\" \"CAT,\" design versions of \"CAT\" and \"Caterpillar,\" \"EMD,\" \"FG Wilson,\" \"MWM,\" \"Perkins,\" \"Progress Rail,\" \"SEM\" and \"Solar Turbines.\"",
    "verdict": "refused",
-   "defect": "mission-not-fact",
-   "reason": "Verified: comma-spliced purpose statement ('We build a better, more sustainable world, this strategy guides how we operate'); never mentions machinery, engines, or any business. Mission plus broken grammar.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "CB": {
    "lede": "Chubb Limited is the Swiss-incorporated holding company of the Chubb Group of Companies.",
@@ -2124,11 +2118,11 @@
    "auditedAt": "2026-08-04"
   },
   "CCBG": {
-   "lede": "Capital City Bank CCB is a Florida-chartered full-service bank engaged in the commercial and retail banking business.",
+   "lede": "Capital City Bank Group, Inc. is a financial holding company headquartered in Tallahassee, Florida.",
    "verdict": "refused",
-   "defect": "glued-defined-term",
-   "reason": "Verified: 'Capital City Bank CCB is' — the parenthetical abbreviation glued onto the name after losing its parentheses. Artifact; also describes the bank subsidiary, not the Group.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "CCC": {
    "lede": "CCC is a leading Software-as-a-Service and AI platform provider for the multi-trillion-dollar insurance economy powering operations for insurers, repairers, automakers, part suppliers, and more.",
@@ -2151,11 +2145,9 @@
    "auditedAt": "2026-08-04"
   },
   "CCL": {
-   "lede": "Carnival plc operate a dual listed company whereby the businesses of Carnival Corporation and Carnival plc are combined through a number of contracts and through provisions in Carnival Corporation's Articles of Incorporation and By-Laws and Carnival plc's Articles of Association.",
-   "verdict": "refused",
-   "defect": "truncated-subject-grammar",
-   "reason": "Verified: on the Carnival Corp. page, subject is 'Carnival plc' with mismatched verb 'operate' — the dual-company subject was truncated. Wrong/garbled entity on a DLC structure sentence.",
-   "auditedAt": "2026-08-04"
+   "lede": "We are the largest global cruise company, and among the largest leisure travel companies, with a portfolio of world-class cruise lines – AIDA Cruises, Carnival Cruise Line, Costa Cruises, Cunard, Holland America Line, P&O Cruises, Princess Cruises, and Seabourn.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "CCNE": {
    "lede": "CNB Bank franchise operates nineteen full-service branch locations in Central and North Central Pennsylvania.",
@@ -2419,11 +2411,9 @@
    "auditedAt": "2026-08-04"
   },
   "CLX": {
-   "lede": "Clorox's purchase of P&G's interest in the Glad business will be at a fair market value as established by predetermined contractual valuation procedures as of the expiration date of the joint venture.",
-   "verdict": "refused",
-   "defect": "contract-valuation-detail",
-   "reason": "Verified: a Glad joint-venture contract clause about fair-market-value purchase mechanics — contractual/accounting detail, nothing like a company description.",
-   "auditedAt": "2026-08-04"
+   "lede": "Clorox markets some of the most trusted and recognized consumer brand names, including Clorox® cleaning and disinfecting products; Pine-Sol® cleaner; Liquid-Plumr® clog removers; Poett® home care products; Glad® bags and wraps; Fresh Step® cat litter; Kingsford® grilling products; Hidden Valley® dressings, dips, seasonings and sauces; Brita® water-filtration products; and Burt's Bees® natural personal care products.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "CMC": {
    "lede": "CMC provides early-stage construction solutions that support the foundational phases of modern infrastructure and building projects.",
@@ -2530,10 +2520,8 @@
    "auditedAt": "2026-08-04"
   },
   "COCO": {
-   "lede": "The Company is a public benefit corporation under Section 362 of the Delaware General Corporation Law.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "We are one of the largest brands globally in the coconut and other plant waters category, and a large supplier of Private Label coconut water.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "CODI": {
@@ -2619,11 +2607,9 @@
    "auditedAt": "2026-08-04"
   },
   "CORZZ": {
-   "lede": "Core Scientific Inc. Tranche 2 designs, builds and operates large-scale, purpose-built data centers that support high-density colocation services and digital asset mining for both our own account and to a lesser extent, third- party customers.",
-   "verdict": "refused",
-   "defect": "security-name-as-subject",
-   "reason": "Verified: same template graft — 'Tranche 2 designs, builds and operates'; the security, not the company, is the subject.",
-   "auditedAt": "2026-08-04"
+   "lede": "Core Scientific, Inc. provides digital infrastructure for high-density colocation services and digital asset mining.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "COSO": {
    "lede": "We are a full-service commercial bank focused on delivering personalized service in an efficient and reliable manner to the small-to medium-sized businesses and individuals in our markets.",
@@ -2707,10 +2693,10 @@
    "auditedAt": "2026-12-22"
   },
   "CRDO": {
-   "lede": "Credo Technology Group Holding Ltd directly owns Credo Technology Group Ltd., which owns, directly and indirectly, all of the shares of its subsidiaries in the United States (U.S.), Singapore, mainland China, Hong Kong, Taiwan and Canada.",
+   "lede": "We are engaged with all of the major hyperscalers, and our customer base includes over 20 blue chip clients, including a broad mix of original equipment manufacturers (OEMs), original design manufacturers (ODMs), optical module manufacturers and other leading enterprises.",
    "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "CRH": {
@@ -2779,9 +2765,9 @@
    "auditedAt": "2026-08-04"
   },
   "CSCO": {
-   "lede": "Cisco designs and sells a broad range of technologies that help to power, secure, and draw insights from the Internet.",
+   "lede": "Cisco designs and sells a broad range of technologies including hardware, software, and artificial intelligence (AI) powered digital infrastructure to power, help secure, and draw insights from the Internet.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "CSGP": {
    "lede": "CoStar Group is a leading provider of online real estate marketplaces, information, analytics, and 3D digital twin technology in the property markets.",
@@ -3004,9 +2990,7 @@
   },
   "CZFS": {
    "lede": "The Bank is a full-service bank engaged in a broad range of banking activities and services for individual, business, governmental and institutional customers.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "CZNC": {
@@ -3174,9 +3158,9 @@
    "auditedAt": "2026-08-04"
   },
   "DHI": {
-   "lede": "We construct and sell homes through our operating divisions in 126 markets across 36 states.",
+   "lede": "D.R. Horton, Inc. is the largest homebuilding company in the United States as measured by number of homes closed.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "DHR": {
    "lede": "Danaher is a global science and technology innovator committed to accelerating the power of science and technology to improve human health.",
@@ -3184,7 +3168,7 @@
    "auditedAt": "2026-08-04"
   },
   "DINO": {
-   "lede": "We are an independent energy company that produces and markets high-value light products such as gasoline, diesel fuel, jet fuel, renewable diesel and lubricants and specialty products.",
+   "lede": "We are an independent energy company that produces and markets high-value light products such as gasoline, diesel fuel, jet fuel, renewable diesel and other specialty products.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -3238,10 +3222,10 @@
    "auditedAt": "2026-08-04"
   },
   "DMLP": {
-   "lede": "Dorchester Minerals, L.P. is a publicly traded Delaware limited partnership that commenced operations on January 31, 2003, upon the combination of Dorchester Hugoton, Ltd., Republic Royalty Company, L.P. and Spinnaker Royalty Company, L.P. Dorchester Hugoton was a publicly traded Texas limited partnership, and Republic and Spinnaker were private Texas limited partnerships.",
+   "lede": "We are currently focused on the acquisition, ownership, and administration of Royalty Properties and NPI.",
    "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "DNA": {
@@ -3306,13 +3290,6 @@
    "verdict": "approved",
    "auditedAt": "2026-08-04"
   },
-  "DRI": {
-   "lede": "Darden is a Florida corporation, incorporated in March 1995, and is the parent company of GMRI, Inc., also a Florida corporation.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
-   "auditedAt": "2026-12-22"
-  },
   "DRVN": {
    "lede": "Driven Brands is the largest automotive services company in North America with a growing and highly-franchised base of over 4,200 locations across 49 U.S. states and Canada.",
    "verdict": "approved",
@@ -3374,10 +3351,10 @@
    "auditedAt": "2026-08-04"
   },
   "DUKB": {
-   "lede": "Duke Energy Carolinas is a regulated public utility primarily engaged in the generation, transmission, distribution and sale of electricity in portions of North Carolina and South Carolina.",
+   "lede": "Duke Energy operates in the U.S. primarily through its direct and indirect subsidiaries.",
    "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "DUOL": {
@@ -3637,10 +3614,8 @@
    "auditedAt": "2026-08-04"
   },
   "EQBK": {
-   "lede": "Equity Bank is a Kansas state-chartered bank and member of the Federal Reserve (state Fed member bank jointly supervised by both the Federal Reserve Bank of Kansas City and the Office of the Kansas State Bank Commissioner).",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "lede": "The Company is primarily engaged in providing a full range of banking, mortgage banking and financial services to individual and corporate customers generally in Arkansas, Kansas, Missouri and Oklahoma.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "EQH": {
@@ -3659,10 +3634,8 @@
    "auditedAt": "2026-08-04"
   },
   "EQR": {
-   "lede": "EQR is a Maryland real estate investment trust formed in March 1993 and ERPOP is an Illinois limited partnership formed in May 1993.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "The Company is one of the largest U.S. publicly-traded owners and operators of high quality rental apartment properties, with a primary concentration in the major coastal markets of Boston, New York, Washington, D.C., Southern California (including Los Angeles, Orange County and San Diego), San Francisco and Seattle, diversified by a targeted presence in Denver, Atlanta, Dallas/Ft.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "EQT": {
@@ -3720,11 +3693,11 @@
    "auditedAt": "2026-08-04"
   },
   "ET": {
-   "lede": "Our vast interstate natural gas network spans the United States from Florida to California and Texas to Michigan, offering a comprehensive array of pipeline and storage services.",
+   "lede": "Energy Transfer will distribute all of its \"Available Cash\" to its Unitholders and its General Partner within 50 days following the end of each fiscal quarter.",
    "verdict": "refused",
-   "defect": "segment, not the company",
-   "reason": "UPHOLD. Describes only the interstate natural gas network; Energy Transfer spans intrastate gas, NGLs, crude, refined products, plus SUN/USAC. Segment presented as the whole.",
-   "auditedAt": "2026-08-05"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "ETD": {
    "lede": "Ethan Allen is a leading interior design company, manufacturer and retailer in the home furnishings marketplace.",
@@ -3732,11 +3705,11 @@
    "auditedAt": "2026-08-04"
   },
   "ETN": {
-   "lede": "Eaton's presence in the growing market for modular solutions for multi-tenant and hyperscale data center customers.",
+   "lede": "Eaton Corporation plc (Eaton or the Company) is an intelligent power management company dedicated to protecting the environment and improving the quality of life for people everywhere.",
    "verdict": "refused",
-   "defect": "verbless-fragment",
-   "reason": "Verified: 'Eaton's presence in the growing market for modular solutions...' has no verb — heading/clause fragment.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "ETON": {
    "lede": "Eton is an innovative pharmaceutical company focused on developing and commercializing treatments for rare diseases.",
@@ -3972,9 +3945,7 @@
   },
   "FGBIP": {
    "lede": "First Guaranty Bank is a Louisiana-chartered commercial bank that offers a wide range of financial services and focuses on building client relationships and providing exceptional customer service.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "FGN": {
@@ -4090,10 +4061,8 @@
    "auditedAt": "2026-12-22"
   },
   "FLXS": {
-   "lede": "The Company operates in one reportable segment, furniture products.",
-   "verdict": "refused",
-   "defect": "opaque-segment-enumeration",
-   "reason": "Segment-reporting language that does not say what the business is.",
+   "lede": "We offer a wide assortment of product solutions for different areas within the home including stationary and motion sofas, loveseats, chairs, and sectionals, as well as bedroom furniture, dining tables and chairs, occasional and entertainment tables, and kitchen storage.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "FMAO": {
@@ -4359,7 +4328,7 @@
    "auditedAt": "2026-08-04"
   },
   "GCBC": {
-   "lede": "Greene County Bancorp, Inc. is the holding company for the Bank of Greene County, a community-based bank offering a variety of financial services to meet the needs of the communities it serves.",
+   "lede": "The Bank is primarily engaged in the business of attracting deposits from the general public in the Bank's market area, and investing such deposits, together with other sources of funds, in loans and investment securities.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -4391,11 +4360,9 @@
    "auditedAt": "2026-12-22"
   },
   "GDRX": {
-   "lede": "GoodRx is a key integration partner for pharma manufacturers offering discounted cash prices on TrumpRx at launch.",
-   "verdict": "refused",
-   "defect": "news-event",
-   "reason": "Verified: 'GoodRx is a key integration partner for pharma manufacturers offering discounted cash prices on TrumpRx at launch' is a single partnership/launch item, not what GoodRx is; as an identity opener it both misleads and embarrasses.",
-   "auditedAt": "2026-08-04"
+   "lede": "GoodRx Holdings, Inc. and its subsidiaries offer information and tools to help consumers compare prices and save on their prescription drug purchases.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "GDYN": {
    "lede": "Grid Dynamics Holdings Inc. is an Enterprise Artificial Intelligence transformation partner for the Fortune 1000.",
@@ -4584,11 +4551,11 @@
    "auditedAt": "2026-08-04"
   },
   "GOLD": {
-   "lede": "This acquisition expanded the Company's operations into the collectible coin and currency market and was followed by two complementary acquisitions.",
+   "lede": "DESCRIPTION OF BUSINESS Overview Gold.com, Inc. also referred to as \"we\", \"us\" is a fully integrated precious metals company that offers an array of gold, silver, platinum, palladium, and copper bullion, numismatic coins, and related products to wholesale and retail customers via a portfolio of channels.",
    "verdict": "refused",
-   "defect": "dangling-anaphora",
-   "reason": "Verified: 'This acquisition expanded the Company's operations...' opens on an unresolved referent and narrates a transaction sequence rather than stating what the company is. Dangling anaphora plus event narrative.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "GOLF": {
    "lede": "We are the global leader in the design, development, manufacture and distribution of performance driven golf products, and these products are widely recognized for their quality excellence.",
@@ -4861,9 +4828,9 @@
    "auditedAt": "2026-08-04"
   },
   "HESM": {
-   "lede": "We are a fee-based, growth-oriented, limited partnership that owns, operates, develops and acquires a diverse set of midstream assets and provides fee-based services to our Sponsor, its subsidiaries, and third-party customers.",
+   "lede": "We are a fee-based, growth-oriented, limited partnership that owns, operates, develops and acquires a diverse set of midstream assets and provides fee-based services to Chevron, its subsidiaries, and third-party customers.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "HGTY": {
    "lede": "We are a market leader in providing insurance for collector cars and enthusiast vehicles, helping the automotive enthusiast community protect and enjoy their special cars for more than 40 years.",
@@ -4993,11 +4960,11 @@
    "auditedAt": "2026-12-22"
   },
   "HPQ": {
-   "lede": "Our security solutions provide layered resiliency using enhanced features such as containment and isolation technology as well as the use of AI deep-learning to identify and remove malware threats.",
+   "lede": "HP is a global technology leader redefining the Future of Work.",
    "verdict": "refused",
-   "defect": "product-line-not-company",
-   "reason": "Verified: 'Our security solutions provide layered resiliency...' describes one product feature set, presenting the PC and printer maker as a security company. Product-line-not-company, misleading.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "HQY": {
    "lede": "We are a leader and an innovator in providing technology-enabled services that empower consumers to make healthcare saving, spending, and investing decisions.",
@@ -5474,11 +5441,9 @@
    "auditedAt": "2026-08-04"
   },
   "ISRG": {
-   "lede": "We do so by providing a comprehensive ecosystem that includes robotic-assisted systems, instruments and accessories, customer learning, and customer support services all connected by a digital portfolio that enables actionable insights across the care continuum.",
-   "verdict": "refused",
-   "defect": "mid-sentence-start",
-   "reason": "Verified: opens 'We do so by providing...' — anaphoric 'do so' whose antecedent sentence is missing. Mid-passage start.",
-   "auditedAt": "2026-08-04"
+   "lede": "Intuitive develops, manufactures, and markets da Vinci surgical systems and the Ion endoluminal system.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "ITGR": {
    "lede": "Integer Holdings Corporation, headquartered in Plano, Texas, is one of the world's largest medical device contract development and manufacturing organizations, serving the Cardio and Vascular, Neuromodulation, and Cardiac Rhythm Management markets.",
@@ -5593,11 +5558,11 @@
    "auditedAt": "2026-12-22"
   },
   "JNJ": {
-   "lede": "Johnson have approximately 138,200 employees worldwide engaged in the research and development, manufacture and sale of a broad range of products in the healthcare field.",
+   "lede": "Johnson & Johnson is a holding company, with operating companies conducting business in virtually all countries of the world.",
    "verdict": "refused",
-   "defect": "truncated-name",
-   "reason": "Verified: 'Johnson have approximately 138,200 employees...' — name truncated to 'Johnson' with broken subject-verb agreement. Artifact.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "JOBY": {
    "lede": "Joby Aviation, Inc. is a vertically integrated air mobility company that is building a clean, quiet, fully electric vertical take-off and landing aircraft to be used to deliver air transportation as a service.",
@@ -5792,11 +5757,9 @@
    "auditedAt": "2026-08-04"
   },
   "KR": {
-   "lede": "We earn income predominately by selling products at price levels that produce revenues in excess of the costs we incur to make these products available to our customers.",
-   "verdict": "refused",
-   "defect": "accounting-policy",
-   "reason": "Verified: 'We earn income predominately by selling products at price levels that produce revenues in excess of the costs...' is a generic profit-mechanics tautology true of all commerce; Kroger the grocer is never described. Embarrassing MD&A altitude.",
-   "auditedAt": "2026-08-04"
+   "lede": "The Company is a food and drug retailer that operates 2,697 supermarkets, 2,250 pharmacies and 1,731 fuel centers in 35 states and the District of Columbia while also operating online through a digital ecosystem to offer customers an omnichannel shopping experience.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "KRC": {
    "lede": "Kilroy Realty Corporation is a self-administered real estate investment trust active in premier office, life science, and mixed-use property types in the United States.",
@@ -5983,11 +5946,9 @@
    "auditedAt": "2026-08-04"
   },
   "LEN": {
-   "lede": "We are focused on increasing efficiencies in our building process and reducing selling, general and administrative expenses by using technology and innovative strategies to reduce customer acquisition costs.",
-   "verdict": "refused",
-   "defect": "strategy-not-description",
-   "reason": "Verified: cost-efficiency/SG&A-reduction strategy sentence; homebuilding is never stated as the business. Strategy-not-description.",
-   "auditedAt": "2026-08-04"
+   "lede": "We are one of the largest homebuilders in the United States by deliveries, revenues and net earnings, an originator of residential and commercial mortgage loans, a provider of title insurance and closing services and a developer of multifamily rental properties.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "LESL": {
    "lede": "Leslie's, Inc. is a leading direct-to-consumer pool and spa care brand.",
@@ -6074,10 +6035,8 @@
    "auditedAt": "2026-12-22"
   },
   "LILAP": {
-   "lede": "Liberty Latin America Ltd. is a registered company in Bermuda that primarily includes: (i) C&W; (ii) Liberty Communications PR; and (iii) LBT CT Communications, S.A. (a less than wholly-owned entity) and its subsidiaries, which include Liberty Telecomunicaciones.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "We are an international provider of fixed, mobile and subsea telecommunications services.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "LIN": {
@@ -6261,10 +6220,8 @@
    "auditedAt": "2026-12-22"
   },
   "LTH": {
-   "lede": "Life Time Group Holdings, Inc. is a holding company incorporated in the state of Delaware.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "We are primarily dedicated to providing premium health, fitness and wellness experiences at our athletic country club destinations and via our comprehensive digital platform and portfolio of iconic athletic events – all with the objective of inspiring healthier, happier lives.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "LUCK": {
@@ -6327,11 +6284,9 @@
    "auditedAt": "2026-08-04"
   },
   "LYB": {
-   "lede": "Our ambition to produce and market 800 thousand metric tons of recycled and renewable-based polymers annually by 2030 will require the successful completion of our MoReTec -1 plant, expansion of our recycling footprint through inorganic growth, increased demand for circular products and supportive regulatory frameworks.",
-   "verdict": "refused",
-   "defect": "aspiration-not-fact",
-   "reason": "Verified: forward ambition ('Our ambition to produce... by 2030 will require...') framing a giant chemicals company as a recycling project. Aspiration-not-fact.",
-   "auditedAt": "2026-08-04"
+   "lede": "LyondellBasell N.V. is a worldwide manufacturer of chemicals and polymers, a significant producer of gasoline blending components and a developer and licensor of technologies for the production of polymers.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "LYFT": {
    "lede": "Lyft Inc. operates as a global mobility platform offering a mix of rideshare, taxis, private hire vehicles, executive chauffeur services, car sharing, bikes and scooters.",
@@ -6501,11 +6456,11 @@
    "auditedAt": "2026-08-04"
   },
   "MCK": {
-   "lede": "We consider historical credit losses, the current economic environment, customer credit ratings, collections on past due amounts, legal disputes, and bankruptcies, as well as reasonable and supportable forecasts to develop our allowance for credit losses.",
+   "lede": "McKesson Corporation together with its subsidiaries is a diversified healthcare services leader dedicated to advancing health outcomes for patients everywhere.",
    "verdict": "refused",
-   "defect": "accounting-policy",
-   "reason": "Verified: pure allowance-for-credit-losses accounting-policy prose (historical losses, forecasts, bankruptcies); says nothing about McKesson's drug distribution business. Explicit policy-sentence category.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "MCO": {
    "lede": "Moody's Investors Service Overview MIS is a leading global provider of credit ratings, research, and risk analysis.",
@@ -6592,11 +6547,9 @@
    "auditedAt": "2026-08-04"
   },
   "META": {
-   "lede": "We are innovating in artificial intelligence technologies to build transformative experiences and capabilities across our Family of Apps and new platforms, and to advance our vision to deliver personal superintelligence for everyone.",
-   "verdict": "refused",
-   "defect": "aspiration-not-fact",
-   "reason": "Verified: grammatical spine is purposive vision ('innovating... to build transformative experiences... to advance our vision to deliver personal superintelligence'); never states what Meta is or its actual apps/advertising business. Aspiration/strategy, explicit flag category.",
-   "auditedAt": "2026-08-04"
+   "lede": "We build technology that helps people connect and share, find and build communities, and grow businesses.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "METC": {
    "lede": "We are a dual platform critical mineral company that is both an operator and developer of high-quality, low-cost metallurgical coal in southern West Virginia and southwestern Virginia, and a developing producer of coal, rare earth elements and critical minerals in Wyoming.",
@@ -6830,11 +6783,9 @@
    "auditedAt": "2026-12-22"
   },
   "MRK": {
-   "lede": "Merck & Company Inc. Common Stock (new) is a global health care company that delivers innovative health solutions through its prescription medicines, including biologic therapies, vaccines and animal health products.",
-   "verdict": "refused",
-   "defect": "security-name-as-subject",
-   "reason": "Verified: 'Merck & Company Inc. Common Stock (new) is a global health care company' makes the listed security the subject — a stock is not a health care company. Garbled entity naming, embarrassing on its face.",
-   "auditedAt": "2026-08-04"
+   "lede": "Merck & Co., Inc. (Merck or the Company) is a global health care company that delivers innovative health solutions through its prescription medicines, including biologic therapies, vaccines and animal health products.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "MRNA": {
    "lede": "Moderna is a pioneer and leader in the field of mRNA medicine.",
@@ -6896,10 +6847,8 @@
    "auditedAt": "2026-08-04"
   },
   "MSGS": {
-   "lede": "The Company operates and reports financial information in one segment.",
-   "verdict": "refused",
-   "defect": "opaque-segment-enumeration",
-   "reason": "Segment-reporting language that does not say what the business is.",
+   "lede": "The Company owns and operates a portfolio of assets featuring some of the most recognized teams in all of sports, including the Knicks of the NBA and the Rangers of the NHL.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "MSI": {
@@ -6923,11 +6872,9 @@
    "auditedAt": "2026-08-04"
   },
   "MTCH": {
-   "lede": "We are Match Group, Inc., through its portfolio companies, is a leading provider of digital technologies designed to help people make meaningful connections.",
-   "verdict": "refused",
-   "defect": "broken-grammar",
-   "reason": "Verified: 'We are Match Group, Inc., through its portfolio companies, is a leading provider' fuses two sentence templates with a doubled verb and person shift. Broken grammar artifact.",
-   "auditedAt": "2026-08-04"
+   "lede": "Match Group, Inc., through its portfolio companies, is a leading provider of digital technologies designed to help people make meaningful connections.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "MTD": {
    "lede": "We are a leading global supplier of precision instruments and services.",
@@ -6982,9 +6929,9 @@
    "auditedAt": "2026-08-04"
   },
   "MU": {
-   "lede": "Micron delivers a rich portfolio of high-performance DRAM, NAND, and NOR memory and storage products through our Micron and Crucial brands.",
+   "lede": "We are a global leader in semiconductor memory and storage, powering AI and compute-intensive applications from cloud to edge.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "MUR": {
    "lede": "Murphy Oil Corporation is a global oil and natural gas exploration and production company, with both onshore and offshore operations and properties.",
@@ -7012,10 +6959,8 @@
    "auditedAt": "2026-08-04"
   },
   "MYE": {
-   "lede": "The Company operates fourteen manufacturing facilities and four distribution centers located in the U.S. and Canada and three distribution branches located in Central America.",
-   "verdict": "refused",
-   "defect": "market-not-company",
-   "reason": "Lists markets, places or channels and leaves out what the company makes or does.",
+   "lede": "The Company designs, manufactures, and markets a variety of plastic, metal and rubber products, including a broad selection of plastic reusable containers, pallets, small parts bins, bulk shipping containers, storage and organization products, OEM parts, custom plastic products, composite ground protection matting, consumer fuel containers and tanks for water, fuel and waste handling.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "MYGN": {
@@ -7119,11 +7064,9 @@
    "auditedAt": "2026-08-04"
   },
   "NEM": {
-   "lede": "Newmont is also engaged in the production of copper, silver, lead, and zinc.",
-   "verdict": "refused",
-   "defect": "continuation-fragment",
-   "reason": "Verified: 'Newmont is also engaged in the production of copper, silver, lead, and zinc' — an 'also' fragment omitting gold, the principal business of the world's largest gold miner. Actively misleading.",
-   "auditedAt": "2026-08-04"
+   "lede": "Newmont Corporation and its affiliates and subsidiaries predominantly operate in the mining industry, focused on the production of and exploration for gold properties, some of which may contain copper, silver, zinc, lead or other metals.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "NEO": {
    "lede": "NeoGenomics provides a wide range of oncology diagnostic testing and consultative services including technical laboratory services and professional interpretation of laboratory test results by licensed physicians or molecular experts who specialize in pathology and oncology.",
@@ -7238,18 +7181,14 @@
    "auditedAt": "2026-08-04"
   },
   "NJR": {
-   "lede": "New Jersey Natural Gas Company provides regulated natural gas utility service to residential and commercial customers throughout Burlington, Middlesex, Monmouth, Morris, Ocean and Sussex counties in New Jersey and participates in the off-system sales and capacity release markets.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "Verified: describes New Jersey Natural Gas Company, the utility subsidiary, while the filer is diversified holdco New Jersey Resources (clean energy, storage, energy services). Wrong entity vs registered name.",
-   "auditedAt": "2026-08-04"
+   "lede": "New Jersey Resources Corporation is a New Jersey corporation and a diversified energy services holding company whose principal business is the distribution of natural gas through a regulated utility, investing in and operating clean energy projects and natural gas storage and transportation assets, and providing other retail and wholesale energy services to customers.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "NKE": {
-   "lede": "NIKE is a consumer products company, the relative popularity and availability of various sports and fitness activities, as well as changing design trends and consumer preferences, affect the demand for our products.",
-   "verdict": "refused",
-   "defect": "broken-grammar",
-   "reason": "Verified: comma splice fuses 'NIKE is a consumer products company' with a demand-factors sentence ('the relative popularity... affect the demand'), producing a run-on drifting into risk-factor prose. Broken grammar.",
-   "auditedAt": "2026-08-04"
+   "lede": "NIKE, Inc. is a worldwide leader in the design, development and worldwide marketing and selling of athletic footwear, apparel, equipment, accessories and services.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "NKTR": {
    "lede": "Nektar Therapeutics is a clinical stage, research-based drug discovery biopharmaceutical company focused on discovering and developing innovative medicines in the field of immunotherapy.",
@@ -7257,10 +7196,8 @@
    "auditedAt": "2026-08-04"
   },
   "NLY": {
-   "lede": "Annaly is an internally-managed company that has elected to be taxed as a Real Estate Investment Trust as defined under the Internal Revenue Code of 1986, as amended, and regulations promulgated thereunder.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "The Company is a leading diversified capital manager with investment strategies across residential mortgage finance.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "NMAX": {
@@ -7579,10 +7516,8 @@
    "auditedAt": "2026-08-04"
   },
   "OCFC": {
-   "lede": "The Bank is primarily subject to regulation and supervision by the OCC, as well as the CFPB due to the Bank exceeding $10 billion in assets.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "lede": "The Bank provides a range of regional community banking services to retail and commercial customers through a network of branches and offices throughout New Jersey and in the major metropolitan areas from Massachusetts through Virginia.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "ODC": {
@@ -7877,10 +7812,8 @@
    "auditedAt": "2026-08-04"
   },
   "PACS": {
-   "lede": "PACS Group is a holding company which consolidates various operating and other subsidiaries.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "PACS Group's applicable operating subsidiaries operate various skilled nursing facilities (SNF) and assisted living facilities (ALF).",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "PAG": {
@@ -7969,11 +7902,11 @@
    "auditedAt": "2026-08-04"
   },
   "PCAR": {
-   "lede": "PACCAR competes in the North American Class 8 market, primarily with Kenworth and Peterbilt conventional models.",
+   "lede": "PACCAR's finance and leasing activities are principally related to PACCAR products and associated equipment.",
    "verdict": "refused",
-   "defect": "competition-not-company",
-   "reason": "Verified: 'PACCAR competes in the North American Class 8 market, primarily with Kenworth and Peterbilt conventional models.' — reads as naming Kenworth/Peterbilt as rivals when they are PACCAR's own brands, and never states PACCAR manufactures trucks. Competition commentary that actively misleads.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "PCB": {
    "lede": "The Bank offers a broad range of loans, deposits, and other products and services predominantly to small and middle market businesses and individuals.",
@@ -8061,10 +7994,8 @@
    "auditedAt": "2026-08-04"
   },
   "PENG": {
-   "lede": "Penguin Solutions is the AI Factory Platform Company.",
-   "verdict": "refused",
-   "defect": "mission-not-fact",
-   "reason": "Slogan or mission language: a reader does not learn what is sold.",
+   "lede": "We design, build, deploy, and manage next-generation data centers for enterprises, sovereign AI initiatives, and neocloud providers.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "PEP": {
@@ -8111,9 +8042,7 @@
   },
   "PGC": {
    "lede": "The Bank is a commercial bank that provides private banking services to businesses, non-profits and consumers.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "PGEN": {
@@ -8582,9 +8511,11 @@
    "auditedAt": "2026-08-04"
   },
   "QCOM": {
-   "lede": "We are a global technology leader, helping to bring intelligent computing everywhere through the development and commercialization of foundational technologies, including on-device artificial intelligence, high-performance and low-power computing and advanced wireless connectivity.",
-   "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "lede": "We are a global technology leader, helping to bring intelligent computing everywhere through the development and commercialization of foundational technologies, including advanced artificial intelligence (AI), high-performance and low-power computing and leading connectivity.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "QCRH": {
    "lede": "QCR Holdings, Inc. is a bank holding company that has elected to operate as a financial holding company under the BHCA.",
@@ -8701,10 +8632,8 @@
    "auditedAt": "2026-08-04"
   },
   "RDN": {
-   "lede": "Radian Group serves as the holding company for our operating subsidiaries through which we offer our products and services and does not have any operations of its own.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "We provide credit-related insurance coverage, principally through private mortgage insurance on residential first-lien mortgage loans to mortgage lending institutions and mortgage credit investors.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "RDNT": {
@@ -9132,10 +9061,8 @@
    "auditedAt": "2026-08-04"
   },
   "RYZ": {
-   "lede": "Ryerson Holding Corporation, a Delaware corporation, is the parent company of Joseph T. Ryerson & Son, Inc., a Delaware corporation.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "We are a metals service center providing value-added processing and distribution of industrial metals with operations in the U.S., Canada, Mexico, and China.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "RZC": {
@@ -9239,9 +9166,9 @@
    "auditedAt": "2026-08-04"
   },
   "SBUX": {
-   "lede": "Starbucks is the premier roaster, marketer, and retailer of specialty coffee in the world, operating in 89 markets.",
+   "lede": "Starbucks is the premier roaster, marketer, and retailer of specialty coffee in the world, operating in 91 markets.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "SCCO": {
    "lede": "Southern Copper Corporation is one of the largest integrated copper producers in the world.",
@@ -9398,10 +9325,8 @@
    "auditedAt": "2026-08-04"
   },
   "SHAK": {
-   "lede": "Shake Shack Inc. is the sole managing member of SSE Holdings and, as sole managing member, the Company operates and controls all of the business and affairs of SSE Holdings.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "The Company operates and licenses Shake Shack restaurants, which serve burgers, chicken, hot dogs, crinkle cut fries, shakes, frozen custard, beer, wine and more.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "SHAZ": {
@@ -9460,10 +9385,8 @@
    "auditedAt": "2026-08-04"
   },
   "SIG": {
-   "lede": "Signet aims to lead innovation and market share in the jewelry category, expanding its market presence and achieving profitable growth by fostering brand loyalty through emotional and engaging customer connections while fully leveraging the benefits of our scale.",
-   "verdict": "refused",
-   "defect": "strategy-not-description",
-   "reason": "States strategy or aims, not the business.",
+   "lede": "Signet is a specialty jewelry retailer incorporated in Bermuda.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "SIGI": {
@@ -10098,11 +10021,9 @@
    "auditedAt": "2026-08-04"
   },
   "TDAY": {
-   "lede": "For both the USA TODAY Media and Newsquest segments, we seek to strengthen the connection with our audience 5 by providing relevant content and expanded offerings that resonate with our readers.",
-   "verdict": "refused",
-   "defect": "stray-artifact",
-   "reason": "Verified: stray footnote digit mid-sentence ('our audience 5 by providing') inside a 'we seek to' aspiration line — artifact plus strategy-not-fact.",
-   "auditedAt": "2026-08-04"
+   "lede": "USA TODAY Co. is a diversified media company with expansive reach at the national and local level dedicated to empowering and enriching communities.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "TDC": {
    "lede": "Teradata is uniquely suited to provide this with our autonomous AI and knowledge platform as well as our data and analytics capabilities.",
@@ -10466,11 +10387,11 @@
    "auditedAt": "2026-08-04"
   },
   "TSLA": {
-   "lede": "We are focused on bringing artificial intelligence into the real world, through products and services like Full Self-Driving and Robotaxi, as well as working to develop and commercialize AI robots.",
+   "lede": "We are focused on bringing artificial intelligence into the real world, through products and services like Full Self-Driving (Supervised) and Robotaxi, as well as working to develop and commercialize AI robots (including Optimus).",
    "verdict": "refused",
-   "defect": "strategy-not-fact",
-   "reason": "Verified: 'We are focused on bringing artificial intelligence into the real world... working to develop and commercialize AI robots' — focus/forward-plan framing that omits the electric-vehicle and energy business generating essentially all revenue. Strategy-not-fact stands.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "TSN": {
    "lede": "Tyson Foods, Inc. is a world-class food company and recognized leader in protein.",
@@ -10560,11 +10481,9 @@
    "auditedAt": "2026-08-04"
   },
   "TXN": {
-   "lede": "Texas, we have design, manufacturing or sales operations in more than 30 countries.",
-   "verdict": "refused",
-   "defect": "mid-sentence-start",
-   "reason": "Verified: opens 'Texas, we have design, manufacturing or sales operations...' — clipped mid-sentence start (lost 'Headquartered in Dallas,'). Artifact stands.",
-   "auditedAt": "2026-08-04"
+   "lede": "We design and manufacture semiconductors that we sell to electronics designers and manufacturers all over the world.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "TXNM": {
    "lede": "TXNM is an investor-owned holding company with two regulated utilities providing electricity and electric services in New Mexico and Texas.",
@@ -10657,7 +10576,7 @@
    "auditedAt": "2026-08-04"
   },
   "UGI": {
-   "lede": "UGI is a holding company that, through subsidiaries and affiliates, distributes, stores, transports and markets energy products and related services in the U.S. and Europe.",
+   "lede": "UGI Corporation is a holding company that, through subsidiaries and affiliates, distributes, stores, transports and markets energy products and related services.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -10769,11 +10688,11 @@
    "auditedAt": "2026-08-04"
   },
   "UPS": {
-   "lede": "We are continuing to execute our Customer First, People Led, Innovation Driven strategy, which focuses on growing in the parts of our market that value our end-to-end solutions, including healthcare, business-to-business, small- and medium-sized businesses, and international.",
+   "lede": "We are focused on providing differentiated value through our capabilities and service.",
    "verdict": "refused",
-   "defect": "strategy-not-fact",
-   "reason": "Verified: 'We are continuing to execute our Customer First, People Led, Innovation Driven strategy...' — strategy-execution statement, never states UPS is a package delivery company. Strategy-not-fact stands.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "UPST": {
    "lede": "Upstart is the leading artificial intelligence lending marketplace.",
@@ -11182,10 +11101,10 @@
    "auditedAt": "2026-08-04"
   },
   "W": {
-   "lede": "Wayfair is the destination for all things home.",
+   "lede": "We are focused on bringing our customers an experience that is at the forefront of shopping for the home online.",
    "verdict": "refused",
-   "defect": "mission-not-fact",
-   "reason": "Slogan or mission language: a reader does not learn what is sold.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "WAB": {
@@ -11284,7 +11203,7 @@
    "auditedAt": "2026-12-22"
   },
   "WES": {
-   "lede": "The Partnership is engaged in the business of gathering, compressing, treating, processing, and transporting natural gas; gathering, stabilizing, and transporting condensate, natural-gas liquids, and crude oil; and gathering, transporting, recycling, treating, supplying, and disposing of produced water.",
+   "lede": "We are engaged in the business of gathering, compressing, treating, processing, and transporting natural gas; gathering, stabilizing, and transporting condensate, NGLs, and crude oil; and gathering, transporting, recycling, treating, supplying, and disposing of produced water.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -11433,10 +11352,8 @@
    "auditedAt": "2026-08-04"
   },
   "WOR": {
-   "lede": "Worthington Steel is an independent public company.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "lede": "We are a market-leading designer and manufacturer of innovative products and services, including manufactured metal products, organized around attractive end markets under two separate and distinct operating segments: Building Products and Consumer Products.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "WRBY": {
@@ -11468,9 +11385,7 @@
   },
   "WSBF": {
    "lede": "WaterStone Bank SSB is principally engaged in the business of attracting deposits from the general public and using such deposits to originate real estate, business and consumer loans.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "WSC": {
@@ -11509,10 +11424,8 @@
    "auditedAt": "2026-08-05"
   },
   "WTBA": {
-   "lede": "West Bank is a state chartered bank and has its main office in West Des Moines, Iowa, with five additional offices located in the Des Moines, Iowa, metropolitan area, one office located in Coralville, Iowa, and four offices located in Minnesota, in the cities of Rochester, Owatonna, Mankato and St. Cloud.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "lede": "West Bancorporation, Inc. operates in the commercial banking industry through its wholly-owned subsidiary, West Bank.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "WTFC": {
@@ -12243,11 +12156,11 @@
    "auditedAt": "2026-08-04"
   },
   "BRLS": {
-   "lede": "The Borealis Foods Strategic Difference Unique Approach to the Product We developed and launched the first plant-based instant ramen meals providing 20 grams of complete protein per serving.",
+   "lede": "Borealis Foods is a pioneering, integrated food science and manufacturing company that is redefining affordable nutrition.",
    "verdict": "refused",
-   "defect": "glued-heading",
-   "reason": "Confirmed stacked glued headings ('The Borealis Foods Strategic Difference Unique Approach to the Product') welded to prose.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "BTDR": {
    "lede": "We handle complex processes involved in computing, such as equipment design, procurement and manufacturing, transport logistics, datacenter design and construction, equipment management, and daily operations.",
@@ -12356,10 +12269,10 @@
    "auditedAt": "2026-08-04"
   },
   "CPHI": {
-   "lede": "China Pharma Holdings Inc. is a Nevada holding company.",
+   "lede": "China Pharma Holdings, Inc., a Nevada corporation, owns 100% of Onny Investment Limited, a British Virgin Islands corporation, which owns 100% of Hainan Helpson Medical & Biotechnology Co., Ltd, a company organized under the laws of the People's Republic of China.",
    "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "CRGO": {
@@ -13530,11 +13443,11 @@
    "auditedAt": "2026-08-04"
   },
   "SONY": {
-   "lede": "Sony Pictures Networks India, which operates television networks in India, and Game Show Network, LLC, which operates a U.S.-based network delivered on cable, satellite and other distribution platforms.",
+   "lede": "We are a public accounting firm registered with the Public Company Accounting Oversight Board and are required to be independent with respect to the Company in accordance with the U.S. federal securities laws and the applicable rules and regulations of the Securities and Exchange Commission and the PCAOB.",
    "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "Verified: verbless fragment listing Sony Pictures Networks India and Game Show Network; no main clause, not about Sony Group.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "SOPH": {
    "lede": "We collaborate not only to provide valuable technologies to hospitals and laboratories around the world directly or through collaborators, but also to increase our channels and to offer a variety of application and product choices to our large customer base.",
@@ -13601,10 +13514,8 @@
    "auditedAt": "2026-08-04"
   },
   "SW": {
-   "lede": "Smurfit Westrock plc is a company limited by shares that is incorporated in Ireland.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "We are a multinational provider of sustainable fiber-based paper and packaging solutions.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "TATT": {
@@ -13930,11 +13841,11 @@
    "auditedAt": "2026-08-04"
   },
   "ARR": {
-   "lede": "ARMOUR Residential REIT Inc. market and Interest Rate Trends and the Effect on our Securities Portfolio 2025 Trends In 2025, the U.S. administration introduced tariffs on imports from a broad set of countries in the first half of the year, including Canada, Mexico, European Union member states, Japan and China.",
+   "lede": "ARMOUR brings private capital into the mortgage markets to support home ownership for a broad and diverse spectrum of Americans.",
    "verdict": "refused",
-   "defect": "glued-heading",
-   "reason": "Verified: company name welded to a section heading ('market and Interest Rate Trends... 2025 Trends') followed by tariff macro news; artifact describing the environment, not the REIT.",
-   "auditedAt": "2026-08-04"
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
   },
   "CIM": {
    "lede": "Through our mortgage lending, investment management, and advisory services platforms, we operate as a fully integrated mortgage business that originates, manages, and invests in a diversified range of mortgage assets.",
@@ -13969,9 +13880,9 @@
    "auditedAt": "2026-12-22"
   },
   "AMAT": {
-   "lede": "Applied Materials, Inc. is the leader in the materials engineering solutions used to produce virtually every semiconductor in the world.",
+   "lede": "Applied Materials, Inc. is the leader in the materials engineering solutions that are at the foundation of virtually every new semiconductor in the world.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "AMBA": {
    "lede": "Ambarella is a leading developer of low-power system-on-a-chip, or SoC, semiconductors and software for edge and physical artificial intelligence applications and intelligent automation.",
@@ -14096,9 +14007,9 @@
    "auditedAt": "2026-08-04"
   },
   "EMR": {
-   "lede": "Emerson Electric Company is a global technology and software company that provides innovative solutions for customers in a wide range of end markets around the world.",
+   "lede": "Emerson Electric Co. is a global automation company that provides innovative solutions for customers in a wide range of end markets around the world.",
    "verdict": "approved",
-   "auditedAt": "2026-08-04"
+   "auditedAt": "2026-12-22"
   },
   "ERII": {
    "lede": "Energy Recovery Inc. designs and manufactures world-class energy-saving technology for critical infrastructure that communities rely on every day, driving a more resilient and sustainable future.",
@@ -14264,11 +14175,9 @@
    "auditedAt": "2026-08-04"
   },
   "MBI": {
-   "lede": "MBIA Services Corporation, also owned by MBIA Inc., is a service company that provides support services such as surveillance, risk management, legal, accounting, treasury and information technology, among others, to our businesses on a fee-for-service basis.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "Verified: lede describes MBIA Services Corporation, a fee-for-service support subsidiary, not MBIA Inc. Wrong-entity stands.",
-   "auditedAt": "2026-08-04"
+   "lede": "MBIA's primary business has been to provide financial guarantee insurance to the United States' public finance markets through our indirect, wholly-owned subsidiary, National, whose financial guarantee insurance policies provide investors with unconditional and irrevocable guarantees of the payment of the principal, interest or other amounts owing on insured obligations when due.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "MMED": {
    "lede": "We are a scaled global medical technology company that develops, manufactures, and markets a comprehensive suite of solutions for the management of diabetes.",
@@ -15137,11 +15046,9 @@
    "auditedAt": "2026-12-22"
   },
   "CSTM": {
-   "lede": "Constellium SE is the parent company of the Group.",
-   "verdict": "refused",
-   "defect": "holdco-boilerplate",
-   "reason": "Verified: 'Constellium SE is the parent company of the Group' is legal-structure boilerplate with a dangling 'the Group' and no business content. Flag stands.",
-   "auditedAt": "2026-08-04"
+   "lede": "We are a global leader in the development, manufacture and sale of a broad range of high value-added specialty rolled and extruded aluminum products to the aerospace, space, defense, packaging, automotive, commercial transportation and general industrial end-markets.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
   },
   "CSWI": {
    "lede": "CSW is a diversified industrial growth company with a strategic focus on providing niche, value-added products in the end markets we serve.",
@@ -15844,10 +15751,10 @@
    "auditedAt": "2026-12-22"
   },
   "CNOBP": {
-   "lede": "The Bank is a member of the Federal Home Loan Bank of New York.",
+   "lede": "The Company invests in Bank Owned Life Insurance to help offset the cost of employee benefits.",
    "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "CNS": {
@@ -15893,7 +15800,7 @@
    "auditedAt": "2026-12-22"
   },
   "CTRA": {
-   "lede": "Coterra Energy Inc. and its subsidiaries are engaged in the development, exploration and production of oil, natural gas and NGLs exclusively within the continental U.S. The Company's exploration and development activities are concentrated in areas with known hydrocarbon resources, which are conducive to multi-well, repeatable drilling programs.",
+   "lede": "Coterra Energy Inc. is an independent oil and gas company engaged in the development, exploration and production of oil, natural gas and NGLs.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -15928,10 +15835,8 @@
    "auditedAt": "2026-12-22"
   },
   "DKL": {
-   "lede": "The Partnership is a Delaware limited partnership formed in April 2012 by Delek US Holdings, Inc. and its subsidiary Delek Logistics GP, LLC, our general partner (our \"general partner\").",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "We are a full-suite provider offering integrated crude, gas and water services to the Partnership's customers in the Permian basin.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "DMC": {
@@ -15996,10 +15901,8 @@
    "auditedAt": "2026-12-22"
   },
   "EU": {
-   "lede": "We are an exploration stage company with a history of negative operating cash flows and we may never develop or be unable to maintain positive cash flow from our mining activities.",
-   "verdict": "refused",
-   "defect": "risk-factor-boilerplate",
-   "reason": "Risk-factor language, not a description.",
+   "lede": "The Company is focused on the extraction of domestic uranium in the United States.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "EW": {
@@ -16014,9 +15917,7 @@
   },
   "FBIZ": {
    "lede": "The Bank provides a full range of financial services to businesses, business owners, executives, professionals, and high net worth individuals.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "FBK": {
@@ -16106,10 +16007,8 @@
    "auditedAt": "2026-12-22"
   },
   "FSUN": {
-   "lede": "We generate interest income from interest and dividends on interest-earning assets, which are principally comprised of loans and investment securities.",
-   "verdict": "refused",
-   "defect": "revenue-model-not-description",
-   "reason": "Says how revenue is earned or priced, not what the company does.",
+   "lede": "The Bank primarily operates throughout Texas, Kansas, Colorado, New Mexico, Arizona and California providing a full range of commercial and consumer banking and financial services to small and medium-sized companies.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "GEGGL": {
@@ -16155,10 +16054,8 @@
    "auditedAt": "2026-12-22"
   },
   "HPK": {
-   "lede": "HighPeak Energy, Inc. is a Delaware corporation, formed in October 2019.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "The Company is an independent crude oil and natural gas exploration and production company that explores for, develops and produces crude oil, NGL and natural gas in the Permian Basin in West Texas, more specifically, the Midland Basin primarily in Howard and Borden Counties.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "HRTG": {
@@ -16196,10 +16093,10 @@
    "auditedAt": "2026-12-22"
   },
   "IT": {
-   "lede": "Gartner delivers its products and services globally through three reportable segments – Insights, Conferences and Consulting, as described below.",
+   "lede": "Gartner insights are the fundamental building block for all Gartner products and services.",
    "verdict": "refused",
-   "defect": "dangling-reference",
-   "reason": "Leans on words whose referent is in a sentence the reader does not see.",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
    "auditedAt": "2026-12-22"
   },
   "JBHT": {
@@ -16278,7 +16175,7 @@
    "auditedAt": "2026-12-22"
   },
   "MGY": {
-   "lede": "Magnolia Oil & Gas Corporation (either individually or together with its consolidated subsidiaries, as the context requires, the \"Company\" or \"Magnolia\") is an independent oil and natural gas company engaged in the acquisition, development, exploration, and production of oil, natural gas, and natural gas liquid reserves.",
+   "lede": "Magnolia Oil & Gas Corporation (either individually or together with its consolidated subsidiaries, as the context requires, \"the Company\" or \"Magnolia\") is an independent oil and natural gas company engaged in the acquisition, development, exploration, and production of oil, natural gas, and natural gas liquid reserves.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -16344,10 +16241,8 @@
    "auditedAt": "2026-12-22"
   },
   "NRP": {
-   "lede": "The Partnership owns its subsidiaries through one wholly owned operating company, NRP (Operating) LLC.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "We own, manage and lease a diversified portfolio of mineral properties in the United States, including interests in coal and other natural resources and own a non-controlling 49% interest in Sisecam Wyoming LLC, a trona ore mining and soda ash production business.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "NSA": {
@@ -16435,7 +16330,7 @@
    "auditedAt": "2026-12-22"
   },
   "PR": {
-   "lede": "Permian Resources Corporation is an independent oil and natural gas company focused on the acquisition, optimization and development of crude oil and associated liquids-rich natural gas reserves.",
+   "lede": "Permian Resources Corporation is an independent oil and natural gas company focused on driving returns to our stockholders through the acquisition, optimization and development of high-return crude oil and associated liquids-rich natural gas reserves.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -16455,10 +16350,8 @@
    "auditedAt": "2026-12-22"
   },
   "PXED": {
-   "lede": "Phoenix Education Partners, Inc. is a Delaware corporation.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "We, through our subsidiary, principally operate The University of Phoenix, Inc., which offers undergraduate, graduate, certificate and non-degree educational programs and services principally online to working adults in the United States.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "QNST": {
@@ -16477,7 +16370,7 @@
    "auditedAt": "2026-12-22"
   },
   "REPX": {
-   "lede": "The Company is a growth-oriented, independent oil and natural gas company focused on the acquisition, exploration, development and production of oil, natural gas and NGLs in Texas and New Mexico.",
+   "lede": "Riley Permian is a growth-oriented, independent oil and natural gas company focused on horizontal drilling of conventional oil-saturated and liquids-rich formations in the Permian Basin that produce long-term cash flows.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -16504,7 +16397,7 @@
    "auditedAt": "2026-12-22"
   },
   "RRC": {
-   "lede": "Range Resources Corporation is a Fort Worth, Texas-based independent natural gas, natural gas liquids and oil company engaged in the exploration, development and acquisition of natural gas, NGLs and oil properties in the Appalachian region of the United States.",
+   "lede": "Range Resources Corporation, a Delaware corporation, is a Fort Worth, Texas-based independent producer of natural gas, NGLs and oil (predominately condensate but referred to herein as \"oil\"), engaged in the exploration, development and acquisition of natural gas, NGLs and oil properties in the Appalachian region of the United States.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
@@ -16657,10 +16550,8 @@
    "auditedAt": "2026-12-22"
   },
   "URG": {
-   "lede": "The Company is an exploration stage issuer, as defined by the U.S. Securities Exchange Commission.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "We are engaged in uranium recovery and processing operations, and the exploration for and development of uranium mineral properties.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "UTZ": {
@@ -16669,10 +16560,8 @@
    "auditedAt": "2026-12-22"
   },
   "UUUU": {
-   "lede": "Energy Fuels Inc. is an Ontario corporation with its corporate offices located in Lakewood, Colorado (a city in the Denver metropolitan area).",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "Energy Fuels Inc. and its subsidiary companies produce several of the critical minerals essential to United States energy security and other advanced technologies, including uranium, vanadium, Rare Earth Elements and heavy mineral sands, in an effort to strengthen domestic supply chains and reduce reliance on foreign-controlled sources.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "UVE": {
@@ -16681,10 +16570,8 @@
    "auditedAt": "2026-12-22"
   },
   "VEL": {
-   "lede": "The Company, through its wholly owned subsidiaries, is the sole beneficial owner of the Velocity Commercial Capital Loan Trusts, from the 2017-2 Trust through and including the 2025-5 Trust, all of which are New York common law trusts, with the exception of the 2025-RTL1 Trust and 2025-MC1 Trust, which are Delaware statutory trusts.",
-   "verdict": "refused",
-   "defect": "structure-not-business",
-   "reason": "Describes the holding structure and names no line of business a reader could recognise.",
+   "lede": "We are a vertically integrated real estate finance company founded in 2004.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "VFC": {
@@ -16705,22 +16592,18 @@
    "auditedAt": "2026-12-22"
   },
   "VNOM": {
-   "lede": "Viper Energy, Inc. is a publicly traded Delaware corporation.",
-   "verdict": "refused",
-   "defect": "formation-not-business",
-   "reason": "States how or where the company was formed or is classified, never what it does.",
+   "lede": "Viper and its consolidated subsidiaries are focused on owning and acquiring mineral interests and royalty interests in oil and natural gas properties primarily in the Permian Basin.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "VTS": {
-   "lede": "The Company is focused on returning capital to stockholders through owning and acquiring operated and non-operated working interest and royalty interest ownership primarily in the core of the Bakken and Three Forks formations in the Williston Basin of North Dakota and Montana.",
+   "lede": "We are an independent energy company focused on returning capital to stockholders through owning interests, predominantly as a non-operator, in oil and natural gas wells.",
    "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "WBS": {
    "lede": "The Bank is a commercial bank with a national bank charter focused on providing financial products and services to businesses, individuals, and families.",
-   "verdict": "refused",
-   "defect": "subsidiary-not-company",
-   "reason": "The sentence is about a subsidiary or another entity, not the filer.",
+   "verdict": "approved",
    "auditedAt": "2026-12-22"
   },
   "WPC": {
@@ -16750,6 +16633,352 @@
   "TRX": {
    "lede": "TRX Gold is a high margin and growing gold company advancing the Buckreef Gold Project in Tanzania.",
    "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "AAL": {
+   "lede": "American Airlines Group Inc. (AAG), a Delaware corporation, is a holding company and its principal, wholly-owned subsidiaries are American Airlines, Inc. (American), Envoy Aviation Group Inc., PSA Airlines, Inc. (PSA) and Piedmont Airlines, Inc. (Piedmont).",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "AIG": {
+   "lede": "American International Group, Inc. is a leading global insurance organization.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "ALL": {
+   "lede": "Allstate is engaged, principally in the United States, in the property and casualty insurance business.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "AMGN": {
+   "lede": "Amgen Inc. (including its consolidated subsidiaries, referred to as \"Amgen,\" \"the Company,\" \"we,\" \"our\" or \"us\") is a global biotechnology pioneer that discovers, develops, manufactures and delivers innovative human therapeutics.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "ASTS": {
+   "lede": "We intend to work with MNOs to offer the SpaceMobile Service to the MNOs' end-user customers.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "BAC": {
+   "lede": "Bank of America Corporation is a Delaware corporation, a bank holding company (BHC) and a financial holding company.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "BLK": {
+   "lede": "BlackRock, Inc. is a leading publicly traded investment management firm providing a broad range of investment management and technology services to institutional and retail clients worldwide.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "BX": {
+   "lede": "We invest across asset classes on behalf of our investors, including pension funds, insurance companies and individual investors.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "C": {
+   "lede": "Citigroup is a registered bank holding company and financial holding company and is regulated and supervised by the Federal Reserve Board (FRB).",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "CAVA": {
+   "lede": "We centrally produce our dips, spreads, and certain dressing bases for use in our restaurants while also selling our dips, spreads, and prepared dressings in grocery stores.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "CRC": {
+   "lede": "We are an independent energy and carbon management company advancing the energy transition.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "DGX": {
+   "lede": "We are focused on delivering services that help improve the physician and healthcare provider experience to enable us and them to deliver high quality, effective and affordable care to patients.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "DOW": {
+   "lede": "Dow is one of the world's leading materials science companies, serving customers in high-growth markets such as packaging, infrastructure, mobility and consumer applications.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "DVN": {
+   "lede": "Devon is focused on producing reliable, affordable and accessible energy that the world needs, while continuing to find ways to produce and deliver it more responsibly.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "EOG": {
+   "lede": "EOG operates under a consistent business and operational strategy that focuses on a comprehensive approach to developing acreage through industry cycles.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "EPD": {
+   "lede": "We operate predominantly in the midstream energy industry, which includes gathering, transporting, processing, fractionating and storing natural gas, NGLs, crude oil, and petrochemical and refined products.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "GCO": {
+   "lede": "We have evolved our strategy to focus more closely around the consumer with our footwear first strategy, comprised of four strategic growth drivers: 1) create and curate winning product, 2) elevate our distinctive retail and consumer brands, 3) deliver exceptional consumer experiences, and 4) build amazing teams.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "HOG": {
+   "lede": "Harley-Davidson Motor Company Segment HDMC designs, manufactures and sells Harley-Davidson motorcycles.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "LNG": {
+   "lede": "Cheniere, a Delaware corporation, is a Houston-based energy infrastructure company primarily engaged in LNG-related businesses.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "MCD": {
+   "lede": "The Company franchises and operates McDonald's restaurants in the global restaurant industry.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "MDLZ": {
+   "lede": "We are one of the world's largest snack companies with global net revenues of $38.5 billion and net earnings of $2.5 billion in 2025.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "MMM": {
+   "lede": "3M is a diversified global manufacturer, technology innovator and marketer of a wide variety of products.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "NEE": {
+   "lede": "NEE is one of the largest electric power and energy infrastructure companies in North America.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "NEOG": {
+   "lede": "Neogen's Animal Safety segment is engaged in the development, manufacture, marketing and distribution of veterinary instruments, pharmaceuticals, vaccines, topicals, parasiticides, diagnostic products, rodent control products, insect control products and genomics testing services for the worldwide animal safety market.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "ONT": {
+   "lede": "We prioritize innovation to enhance the quality of information provided to clients, and provide solutions tailored to clients' specific environmental needs.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "OPK": {
+   "lede": "We are a diversified healthcare company that seeks to establish industry-leading positions in large and rapidly growing medical markets.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "OVV": {
+   "lede": "Ovintiv is a leading North American oil and natural gas exploration and production company that is focused on developing its multi-basin portfolio of high-quality assets located in the United States and Canada.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "PFE": {
+   "lede": "Pfizer Inc. is a research-based, global biopharmaceutical company.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "PHM": {
+   "lede": "We will continue working with our trade partners to update the costs for materials, labor, and services to reflect changes in market conditions and will continue to adjust our overhead cost structure as necessary to align with demand.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "TMUS": {
+   "lede": "T-Mobile US, Inc., together with its consolidated subsidiaries, is a leading provider of wireless communications and broadband services, including voice, messaging and data, under its flagship brands, T-Mobile, Metro™ by T-Mobile and Mint Mobile, in the United States, Puerto Rico and the U.S. Virgin Islands.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "USAR": {
+   "lede": "We intend to deploy capital in effective and efficient ways to develop our assets and to deliver innovative, high-quality products to our partners and customers.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "VFF": {
+   "lede": "Our core operating principle is to deliver fairness and satisfaction in our customer promise.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "X": {
+   "lede": "We are executing on our strategy by investing where we have distinct cost and capability advantages so that we are a superior steel solutions provider for our customers.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "CLBT": {
+   "lede": "We plan to continue to increase penetration within our existing customers with our AI-powered digital investigative and intelligence software solutions and by expanding the breadth of our solutions capabilities to provide for continued up-selling and cross-selling opportunities with both public and private sector customers.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "CRESY": {
+   "lede": "We are a leading Latin American agricultural company engaged in the production of basic agricultural commodities with a growing presence in the agricultural sector of Brazil as well as in other Latin American countries, through our investment in BrasilAgro.",
+   "verdict": "approved",
+   "auditedAt": "2026-12-22"
+  },
+  "CSIQ": {
+   "lede": "We are a public accounting firm registered with the PCAOB and are required to be independent with respect to the Company in accordance with the U.S. federal securities laws and the applicable rules and regulations of the Securities and Exchange Commission and the PCAOB.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "CVE": {
+   "lede": "On February 28, 2023, Cenovus closed the acquisition of the remaining 50 percent interest in the Toledo Refinery for net proceeds of US$378 million, providing Cenovus with full ownership and operatorship of the refinery and further integrating Cenovus's heavy oil production and refining capabilities.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "IGIC": {
+   "lede": "Our board of directors will evaluate whether or not to pay dividends and, if so, whether to pay dividends on a quarterly, semi-annual or annual basis, depending on our results, market conditions, contractual obligations, legal restrictions and other factors deemed relevant by the board of directors.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "IMPP": {
+   "lede": "We intend to take advantage of the cyclical nature of the market by buying and selling ships when we believe favorable opportunities exist.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "IMPPP": {
+   "lede": "We intend to take advantage of the cyclical nature of the market by buying and selling ships when we believe favorable opportunities exist.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "IRS": {
+   "lede": "We calculate the fair market value of our office properties based on comparable sales transactions.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "KEP": {
+   "lede": "We plan to finance our capital expenditures primarily through cash from operation of business, construction grants, issuance of securities in the capital markets and borrowings from financial institutions.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "MATH": {
+   "lede": "We will timely adjust our strategies to expand our business and optimize our operating efficiency in the current dynamic market conditions.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "TAK": {
+   "lede": "Accordingly, Takeda presents both types of measures to provide investors with additional information to analyze Takeda's results of operations and financial condition and understand how Takeda's management assesses the same.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "TIGO": {
+   "lede": "We provide certain customer data below that we believe will assist investors in understanding our performance and to which we refer later in this section in discussing our results of operations.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "TSEM": {
+   "lede": "We continue to invest in our portfolio of specialty process technologies and intellectual property to address the key product and system requirements of our customers, enabling them to compete in their respective markets.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "VALE": {
+   "lede": "VALE ANNUAL REPORT FORM 20-F | 147 Trading Markets Our publicly traded share capital consists of common shares, without par value.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "VFS": {
+   "lede": "We intend to achieve this by collaborating with Marubeni on researching and manufacturing battery energy storage systems using recycled EV batteries.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "VFSWW": {
+   "lede": "We intend to achieve this by collaborating with Marubeni on researching and manufacturing battery energy storage systems using recycled EV batteries.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "WPM": {
+   "lede": "WHEATON 2025 ANNUAL INFORMATION FORM [4] DESCRIPTION OF THE BUSINESS Acquisition & Production History Wheaton is a streaming company which generates its revenue primarily from the sale of precious metals and cobalt.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "WTF": {
+   "lede": "We aspire to provide small and medium-sized securities brokers with cost-effective solutions to digitize their trading platform APP and offer our insights into products and investments in the financial market, to enhance such brokers' competitiveness and their ability to attract and engage their end users.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "XP": {
+   "lede": "Our results of operations are affected by levels of interest rates, the expansion or retraction of the capital markets, trading volumes and market inflows in Brazil, each of which impacts the number and overall volume of capital markets transactions and available overall liquidity.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "ZKH": {
+   "lede": "Our methodology for estimating whether adjustments are necessary is continually evaluated for factors including significant changes in product demand, market conditions, condition of the inventory, or liquidation value.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Does not say what the company as a whole sells or does.",
+   "auditedAt": "2026-12-22"
+  },
+  "DRI": {
+   "lede": "We own and operate all of our restaurants in the United States, except for four restaurants operating under contractual agreements, one restaurant that we jointly own with a third party and operate independently, and 87 franchised restaurants.",
+   "verdict": "refused",
+   "defect": "not-the-business",
+   "reason": "Says who runs the restaurants, not what they are.",
    "auditedAt": "2026-12-22"
   }
  }

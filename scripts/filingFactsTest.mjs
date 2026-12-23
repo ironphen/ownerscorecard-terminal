@@ -1,7 +1,7 @@
 // Offline tests for scripts/filingFacts.mjs: the fresh-filing merge, for the US pool's periodic
 // filings and the ADR pool's annual reports the SEC's company-facts feed does not carry.
 import {
-  parseInstance, mergeFilingFacts, latestPeriodicFiling, lastStatementFiled, missingAnnualReports, freshFilingMerge,
+  parseInstance, mergeFilingFacts, latestPeriodicFiling, lastStatementFiled, missingAnnualReports, missingPeriodicFilings, freshFilingMerge,
 } from "./filingFacts.mjs";
 
 let pass = 0, fail = 0;
@@ -130,6 +130,18 @@ ok("a failed download warns and leaves the feed alone", r6 === null && warns.som
 const f7 = feed();
 const r7 = await freshFilingMerge(f7, sub([["20-F", "2025-03-20"]]), "1234567", { foreign: true, get: async () => { throw new Error("must not fetch"); } });
 ok("a feed that has the newest report fetches nothing", r7 === null);
+
+// ---- the 10-Qs the feed skipped (Duke, Citigroup) ----
+{
+  const at = Date.parse("2026-12-22"), feedOf = (accn, end) => ({ facts: { "us-gaap": { Assets: { units: { USD: [{ end, val: 1, form: "10-Q", accn }] } } } } });
+  const list = (rows) => ({ filings: { recent: { form: rows.map((r) => r[0]), filingDate: rows.map((r) => r[1]), reportDate: rows.map((r) => r[2]), accessionNumber: rows.map((r) => r[3]) } } });
+  const duk = list([["8-K", "2026-11-10", "2026-11-10", "k"], ["10-Q", "2026-11-05", "2026-09-30", "q3"], ["10-Q", "2026-08-04", "2026-06-30", "q2"], ["10-Q", "2026-05-05", "2026-03-31", "q1"], ["10-K", "2025-02-26", "2024-12-31", "old"]]);
+  const say = (x) => x.map((f) => f.accn).join();
+  ok("every 10-Q the feed skipped, oldest first, and none older than the last year", say(missingPeriodicFilings(duk, feedOf("q1", "2026-03-31"), { now: at })) === "q2,q3");
+  ok("a skipped quarter behind one the feed has is still read", say(missingPeriodicFilings(duk, { facts: { "us-gaap": { ...feedOf("q1", "2026-03-31").facts["us-gaap"], Liabilities: { units: { USD: [{ end: "2026-09-30", val: 1, form: "10-Q", accn: "q3" }] } } } } }, { now: at })) === "q2");
+  const am = list([["10-K/A", "2026-04-28", "2025-12-31", "a"], ["10-K", "2026-02-20", "2025-12-31", "k25"]]);
+  ok("an amendment of a year the feed has is not read", missingPeriodicFilings(am, feedOf("k25", "2025-12-31"), { now: at }).length === 0);
+}
 
 console.log(`\nfilingFactsTest: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

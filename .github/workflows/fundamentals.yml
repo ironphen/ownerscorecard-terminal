@@ -84,8 +84,9 @@ permissions:
 # group shared across the data workflows: GitHub keeps a single pending slot per group and
 # silently CANCELS the older pending run when a third queues, which would drop a whole weekly
 # refresh with no email. Cross-workflow push races stay with the rebase-retry push loop.
+# A trial (the debug input) commits nothing, so it need not wait its turn.
 concurrency:
-  group: fundamentals
+  group: fundamentals${{ inputs.debug && format('-trial-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -112,6 +113,7 @@ jobs:
       # because it comes out of this job's six hours. Before npm ci, so the install matches the
       # checkout the run ends up on.
       - name: Let a running wire publish first
+        if: ${{ github.event.inputs.debug == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -235,7 +237,7 @@ jobs:
         run: node scripts/takeRecovered.mjs "$RUNNER_TEMP/recovered" "$FROM_RUN" language.json
         env:
           FROM_RUN: ${{ github.event.inputs.language_from }}
-      # Segments run on the 2nd, not the 1st (and on demand). The fetch is also the one leg whose
+      # The whole segment pool runs on the 2nd, not the 1st (and on demand). The fetch is also the one leg whose
       # length nobody can predict: 31 minutes in October 2026, 147 in December (it fell to about a
       # fifth of its speed after the first quarter of an hour and stayed there), and 172 in
       # September before the job was cancelled at the six hour limit. So it is stopped after four
@@ -245,7 +247,7 @@ jobs:
       # not a quiet one.
       - name: Fetch segments
         id: segments
-        if: ${{ github.event.inputs.filings_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' && github.event.schedule != '0 7 * * 1' && github.event.schedule != '0 8 1 * *' }}
+        if: ${{ github.event.inputs.filings_only != 'true' && github.event.inputs.fundamentals_only != 'true' && github.event.inputs.drivers_only != 'true' }}
         continue-on-error: true # where-the-money-comes-from layer; never fail the refresh
         run: |
           code=0
@@ -256,6 +258,9 @@ jobs:
           fi
           exit "$code"
         env:
+          # Every Monday and on the 1st: only the companies whose breakdown is from an older year than
+          # their record, a few minutes' work. The whole pool is read again on the 2nd.
+          SEG_BEHIND: ${{ (github.event.schedule == '0 7 * * 1' || github.event.schedule == '0 8 1 * *') && '1' || '' }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
           ONLY_TICKERS: ${{ github.event.inputs.tickers }}
           SEG_DEBUG: ${{ github.event.inputs.debug }}
@@ -410,7 +415,7 @@ jobs:
             for i in 1 2 3 4 5; do
               git push && pushed=1 && break
               echo "push rejected; rebasing on origin/$GITHUB_REF_NAME and retrying ($i)…"
-              git pull --rebase origin "$GITHUB_REF_NAME" || { git rebase --abort; true; }
+              git pull --rebase origin "$GITHUB_REF_NAME" || node scripts/settleSegments.mjs || { git rebase --abort; true; }
               sleep $((i * 3))
             done
             # Without this check, five failed pushes end the step green and the refresh is
