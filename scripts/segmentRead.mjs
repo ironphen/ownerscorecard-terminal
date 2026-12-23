@@ -249,7 +249,7 @@ function priorOf(facts, pick, priorTotal) {
 
 // ---- the profit of each segment, in the measure the company itself reports ----
 const PROFIT = /OperatingIncome|OperatingProfit|OperatingEarnings|SegmentProfit|SegmentIncome|SegmentEarnings|SegmentContribution|ContributionMargin|SegmentResult|SegmentMargin|SegmentAdjusted|EBITD?A|EarningsBefore|IncomeLossFromContinuingOperationsBefore|IncomeLossFromContinuingOperations$|NetOperatingIncome|^NetIncomeLoss$|^ProfitLoss$|IncomeBefore|ProfitBefore/i;
-const NOT_PROFIT = /^Other|Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|(?<!Ope)Ratio|OtherOperatingIncome|(?<!Before.*)EquityMethod|UnconsolidatedAffiliate|Investees?|NonoperatingIncome|Discontinued|Reconcil|Adjustments?$|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
+const NOT_PROFIT = /^Other|^Adjustments?To|Underlying(?=Item)|Costs?Of|Tax(es)?(Expense|Benefit|Rate)|PerShare|Percent|(?<!Ope)Ratio|OtherOperatingIncome|(?<!Before.*)EquityMethod|UnconsolidatedAffiliate|Investees?|NonoperatingIncome|Discontinued|Reconcil|Adjustments?$|Attributable|Noncontrolling|Charges?$|Expenses?$|Costs?$|Impairment|Depreciation(?!.*Before)|Effect/i;
 const plainest = (tag) => (tag === "OperatingIncomeLoss" || tag === "ProfitLossFromOperatingActivities" ? 0 : /Operating(Income|Profit|Earnings)/i.test(tag) ? 1 : /Segment/i.test(tag) ? 2 : /EBITD?A/i.test(tag) ? 4 : /^(NetIncomeLoss|ProfitLoss)$/.test(tag) ? 5 : 3);
 
 function profitOn(facts, pick, { total, oiTotal }) {
@@ -262,6 +262,8 @@ function profitOn(facts, pick, { total, oiTotal }) {
     const map = valuesOn(facts, pick.axis, local(tag), "current", marks);
     for (const k of [...map.keys()]) if (!pick.map.has(k)) map.delete(k);
     // A profit is shown only when every segment of any size has one: a bar with a hole in it misleads.
+    // A margin tagged as a pure number: Dover's 0.30 is thirty cents on the dollar, not the profit.
+    if ([...map.values()].every((v) => Math.abs(v.value) <= 5)) continue;
     if (map.size < 2 || !sized.every((m) => map.has(m.member))) continue;
     // No segment earns more than it sells, and the parts are of the size of the whole.
     if ([...map].some(([k, v]) => pick.map.get(k).value > 0 && v.value > pick.map.get(k).value)) continue;
@@ -270,6 +272,13 @@ function profitOn(facts, pick, { total, oiTotal }) {
     if (!best || map.size > best.map.size) best = { map, tag, marks };
   }
   return best;
+}
+
+// The measure as the company names it, where the label is a name: some are the heading of another table
+// the figure also stands in ("Total before tax", "Reclassification before tax").
+export function measureName(label) {
+  const s = String(label || "").replace(/,? attributable to .*$/i, "").replace(/\s*\[\w\]\s*$|\s*:+\s*$/g, "").trim();
+  return !s || /reclass|^total before|^net of tax|percent|adjustments? to/i.test(s) ? "Segment profit" : s;
 }
 
 function itemsFrom(map, label, prior = null, profit = null, profitPrior = null) {
@@ -299,7 +308,7 @@ export function readBreakdowns(facts, { fy, periodEnd, sourceUrl, total, oiTotal
     out.bySegment = {
       reconcile: +seg.ratio.toFixed(3), hasOperatingIncome: !!p,
       // The company's own name for its measure, unless it is plain operating income.
-      ...(p && plainest(local(p.tag)) > 0 ? { profitMeasure: tagLabel(p.tag)?.replace(/,? attributable to .*$/i, "") || "Segment profit" } : {}),
+      ...(p && plainest(local(p.tag)) > 0 ? { profitMeasure: measureName(tagLabel(p.tag)) } : {}),
       items: itemsFrom(seg.map, label, priorOf(facts, seg, priorTotal), p?.map, pPrior),
     };
   }

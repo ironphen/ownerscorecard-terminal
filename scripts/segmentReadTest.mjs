@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // segmentRead.mjs and segmentFacts.mjs, on the tagging shapes real filings use.
-import { readBreakdowns } from "./segmentRead.mjs";
+import { measureName, readBreakdowns } from "./segmentRead.mjs";
 import { annualFacts } from "./segmentFacts.mjs";
 
 let pass = 0, fail = 0;
@@ -39,6 +39,12 @@ check("operating income by segment, a loss included", String(profits(r)) === "12
 
 r = read([...two, fact("x:SegmentAdjustedEBITDA", 15, "x:A", [OPERATING]), fact("x:SegmentAdjustedEBITDA", 6, "x:B", [OPERATING])]);
 check("the company's own measure is read and named", String(profits(r)) === "15,6" && r.bySegment.profitMeasure === "label of x:SegmentAdjustedEBITDA", r);
+
+r = read([...two, fact("x:SegmentMargins", 0.3, "x:A", [OPERATING]), fact("x:SegmentMargins", 0.2, "x:B", [OPERATING])]);
+check("a margin told as a pure number is not a profit", !r.bySegment.hasOperatingIncome, r);
+r = read([...two, fact("x:SegmentAdjustedCostOfGoodsSold", 30, "x:A", [OPERATING]), fact("x:SegmentAdjustedCostOfGoodsSold", 20, "x:B", [OPERATING])]);
+check("a segment's cost of goods sold is not its profit", !r.bySegment.hasOperatingIncome, r);
+check("a label borrowed from another table is not the measure's name", measureName("Reclassification before tax") === "Segment profit" && measureName("Adjusted EBIT [A]") === "Adjusted EBIT" && measureName("Segment Margin") === "Segment Margin");
 
 r = read([...two, fact("OperatingIncomeLoss", 12, "x:A", [OPERATING])]);
 check("a profit with a hole in it is not shown", r.bySegment.hasOperatingIncome === false && String(profits(r)) === ",", r);
