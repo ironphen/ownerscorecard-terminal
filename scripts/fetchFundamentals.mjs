@@ -35,6 +35,7 @@ import { rateRegulatedConceptCount, utilitiesLines } from "./utilitiesLines.mjs"
 import { freshFilingMerge } from "./filingFacts.mjs";
 import { equityByYear } from "./equityGate.mjs";
 import { recordTrail } from "./trailingRevenue.mjs";
+import { contractIsPart } from "./revenueRead.mjs";
 // Desk lines are deterministic extractions: the same facts give the same lines every run, so an
 // absence is always a deliberate gate, never a transient tag miss — the field carry-over below
 // must never resurrect one from a prior file (Wells Fargo's withheld charge-offs came back from
@@ -486,6 +487,7 @@ const BROKER_REVENUE = ["Revenues", "RevenuesNetOfInterestExpense", "RevenueFrom
 // actually reports under the utility industry tag gets the utility list; everyone else in the
 // band keeps the default contract-first order, exactly as before. Callers without facts on hand
 // (none today) get the safe default too.
+const TOTAL_FIRST = ["Revenues", ...CONCEPTS.revenue.filter((t) => t !== "Revenues")];
 function revenueTagsFor(sic, facts) {
   const sicN = Number(sic) || 0;
   if (sicN >= 6500 && sicN <= 6799) return REIT_REVENUE;
@@ -505,6 +507,9 @@ function revenueTagsFor(sic, facts) {
   // the general ladder).
   if (sicN >= 4900 && sicN <= 4991 &&
     (facts?.facts?.["us-gaap"]?.RegulatedAndUnregulatedOperatingRevenue || rateRegulatedConceptCount(facts) >= 5)) return UTILITY_REVENUE;
+  // The contract element is only a part at some companies in every other industry too: Herc's rent,
+  // Circle's interest on its reserves, WEX's card finance fees. Their own figures say so.
+  if (contractIsPart(facts)) return TOTAL_FIRST;
   return CONCEPTS.revenue;
 }
 
@@ -702,7 +707,8 @@ const IDENTITY_RUNGS = [
 // DBRG/HAS/VICR/RSG/SLDP/BF-B/CRON were confirmed legitimate by hand; ConocoPhillips and MPLX
 // caption their total "Total Revenues and Other Income", and equity earnings are not sales, so
 // their larger element is not a top line however cleanly the arithmetic closes on it. Companyfacts
-// carries no captions, so this list is the only place that ruling can live.
+// carries no captions, so this list and its twin by CIK (RULED, scripts/revenueRead.mjs) are the only
+// places that ruling can live.
 const IDENTITY_FROZEN = new Set(["DBRG", "HAS", "VICR", "RSG", "SLDP", "BF-B", "CRON", "COP", "MPLX"]);
 
 function applyIncomeStatementIdentity(facts, revAnnualBy, ticker, W) {

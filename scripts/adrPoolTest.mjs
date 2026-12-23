@@ -130,5 +130,18 @@ check("the fixtures mean what they say: one record clears the floor, the other d
   check("a bank's deliberately empty revenue is not filled from the record on file, while its other holes are", r.companies[0].lines.revenue == null && r.companies[0].lines.capex === 5 && r.fieldsCarried === 1, r.companies[0].lines);
 }
 
+// ---- a figure the record's own year does not hold is not carried (2026-12-23) ----
+{
+  const year = { revenue: null, netIncome: 1236, cashFromOps: -12 };
+  const enlivex = rec("ENLV", { lines: { revenue: 1236, netIncome: 1236, cashFromOps: -12 }, history: [{ fy: 2025, lines: year }] });
+  check("the fixture clears the floor on its net income posing as revenue", passesQualityFloor(enlivex), null);
+  let r = compose({ prior: [enlivex], universe: ["ENLV"], asked: ["ENLV"], belowFloor: ["ENLV"] });
+  check("it is not a sound record to keep", r.companies.length === 0 && tickers(r.withheld.map((ticker) => ({ ticker }))) === "ENLV", r);
+  const row = { revenue: 1000, netIncome: 100, cashFromOps: 150, capex: 40, depreciation: null };
+  const old = rec("AZN", { lines: { ...row, depreciation: 5480, equity: 7 }, history: [{ fy: 2025, lines: row }] });
+  r = compose({ prior: [old], universe: ["AZN"], asked: ["AZN"], fresh: [rec("AZN", { lines: { ...row, capex: null, equity: null } })] });
+  check("an old year's depreciation is not carried; the year's own capex and a balance are", r.companies[0].lines.depreciation == null && r.companies[0].lines.capex === 40 && r.companies[0].lines.equity === 7, r.companies[0].lines);
+}
+
 console.log(`\nadrPoolTest: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -1,7 +1,7 @@
 // Offline test for the ADR pipeline's two hard parts: reading either taxonomy (IFRS or US-GAAP) from
 // one concept list, and detecting the home reporting currency instead of assuming USD. No network.
 // Run with `npm test`.
-import { rowsFor, detectCurrency, detectStandard, annualByYear, latestObservation, CONCEPTS } from "./fetchAdrFundamentals.mjs";
+import { flowAt, rowsFor, detectCurrency, detectStandard, annualByYear, latestObservation, CONCEPTS } from "./fetchAdrFundamentals.mjs";
 
 // An IFRS filer reporting in EUR (ASML-shaped), Form 20-F.
 const ifrs = { entityName: "ASML Holding N.V.", facts: { "ifrs-full": {
@@ -69,6 +69,15 @@ check("merged dividends span both eras (2022–2025)", ["2022", "2023", "2024", 
 check("US-GAAP fills the pre-IFRS years", dm["2022"]?.val === 600e9 && dm["2023"]?.val === 700e9, dm);
 check("higher-priority IFRS tag wins the overlap year (2024)", dm["2024"]?.val === 970e9, dm["2024"]);
 check("never summed — overlap is one tag's value, not 970e9+800e9", dm["2024"]?.val !== 1770e9, dm["2024"]);
+
+// A line's current figure must reach the block's date. AngloGold-shaped: the first element was
+// abandoned years ago, a later one carries the year.
+const moved = { facts: { "ifrs-full": {
+  ProfitLossAttributableToOwnersOfParent: { units: { USD: [{ val: 233e6, start: "2022-01-01", end: "2022-12-31", form: "20-F", filed: "2023-03-01" }] } },
+  ProfitLoss: { units: { USD: [{ val: 3174e6, start: "2025-01-01", end: "2025-12-31", form: "20-F", filed: "2026-03-01" }] } },
+} } };
+check("flowAt passes over an abandoned element", flowAt(moved, CONCEPTS.netIncome, "USD", "2025-12-31") === 3174e6, flowAt(moved, CONCEPTS.netIncome, "USD", "2025-12-31"));
+check("flowAt: nothing that reaches the date is nothing", flowAt(moved, CONCEPTS.netIncome, "USD", "2026-12-31") === null, null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
