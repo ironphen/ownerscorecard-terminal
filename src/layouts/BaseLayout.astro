@@ -27,6 +27,7 @@ const {
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const under = (p) => path === p || path.startsWith(p + "/");
 const COMPANY_TABS = [
+  { href: "/screen", label: "Screener", on: under("/screen") },
   { href: "/catalog", label: "A\u2013Z", on: under("/catalog") },
   { href: "/groupings", label: "Groupings", on: under("/groupings") || under("/industries") },
   { href: "/manual", label: "Manual", on: under("/manual") },
@@ -333,6 +334,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         .brand .brandLong { display: none; } .brand .brandShort { display: inline; }
         .shell { padding: 0 14px; }
         .nav { gap: 11px; font-size: 13px; }
+        .nav .navWide { display: none; } /* it leads the tab row under Companies */
       }
       @media (max-width: 400px) { #themeToggle { display: none; } }
 
@@ -460,7 +462,8 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           <kbd aria-hidden="true">/</kbd>
         </button>
         <nav class="nav" aria-label="Sections">
-          <a href="/catalog" class={section === "companies" ? "on" : undefined}>Companies</a>
+          <a href="/catalog" class={section === "companies" && !under("/screen") ? "on" : undefined}>Companies</a>
+          <a href="/screen" class:list={["navWide", under("/screen") && "on"]}>Screener</a>
           <a href="/compare" class={section === "compare" ? "on" : undefined}>Compare</a>
           <a href="/wire" class={section === "wire" ? "on" : undefined}>Wire</a>
           <a href="/account" class={section === "account" ? "on" : undefined}>Account</a>
