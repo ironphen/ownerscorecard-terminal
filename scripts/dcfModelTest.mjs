@@ -6,7 +6,8 @@
 //   4. Mid-year discounting is the end-of-year value times (1 + r)^0.5.
 //   5. Unknown debt is an error, never zero; debt comes off equity one for one.
 //   6. The expected return and every implied driver round-trip through the price.
-import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate, runOff, sumOfParts, impliedWholeMultiple } from "../src/lib/dcfModel.mjs";
+import { runCase, runCases, expectedReturn, impliedDriver, checks, chips, presets, pathOf, runBookCase, runBookCases, bookExpectedReturn, bookImpliedRoe, bookChecks, bookPresets, youngPresets, GROWTH_CAP, runPropertyCase, runPropertyCases, propertyImpliedGrowth, propertyChecks, propertyPresets, navPerShare, impliedCapRate, runOff, sumOfParts, impliedWholeMultiple } from "../src/lib/dcfModel.mjs";
+import { presetCard } from "../src/lib/presetCards.mjs";
 import { pv } from "../src/lib/reverseDcf.mjs";
 
 let pass = 0, fail = 0;
@@ -122,11 +123,36 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   const ch = chips({ trend10: 0.07, marginLatest: 0.2 }, { bond: 0.049, inflation: 0.025, nominalGdp: 0.04 });
   check("growth chips skip missing anchors", ch.growth.length === 5 && ch.growth[0].label === "Record 10-yr trend");
   check("Graham's 2× the bond chip", near(ch.requiredReturn.find((c) => /Graham/.test(c.label)).value, 0.098, 1e-12));
-  const ps = presets({ trend10: 0.07, marginMedian10: 0.2, incrementalReturn: 0.18 }, { inflation: 0.025 }, 0.09);
-  check("a preset with its anchors is offered", ps.recordContinues && ps.recordContinues.growth === 0.07);
-  check("a preset missing anchors is withheld, not stood in", ps.stress === null && ps.moatHolds === null);
-  const loss = presets({ trend10: 0.2, marginMedian10: -0.3, incrementalReturn: 0.1 }, { inflation: 0.025 }, 0.09);
-  check("a negative median margin is not carried forward", loss.recordContinues === null);
+  const A = { trend10: 0.12, trend5: 0.07, worstWindow5: 0.04, marginLatest: 0.24, marginMedian5: 0.22, marginMedian10: 0.2, marginWeakHalf: 0.16, marginYears: 10, roicMedian: 0.18, peerMarginMedian: 0.05, peerMarginTopQuartile: 0.4 };
+  const R = { inflation: 0.025 }, ps = presets(A, R, 0.09);
+  check("a preset with its anchors is offered", Object.values(ps).every(Boolean));
+  check("record continues: the slower trend, easing to the long run", ps.recordContinues.growth.from === 0.07 && ps.recordContinues.growth.to === 0.025 && ps.recordContinues.growth.years === 10);
+  check("the long run follows the reader's own rate", presets(A, { inflation: 0.025, longRun: 0.01 }, 0.09).recordContinues.growth.to === 0.01);
+  check("reverts to its OWN median, never a peer's", ps.revertsToMean.margin.from === 0.24 && ps.revertsToMean.margin.to === 0.2);
+  check("no preset fills a margin above the record", ps.moatHolds.margin === 0.22);
+  check("a latest margin below the five-year median is the one carried", presets({ ...A, marginLatest: 0.1 }, R, 0.09).recordContinues.margin === 0.1);
+  check("stress: the weaker half of its years, and no growth", ps.stress.margin === 0.16 && ps.stress.growth === 0);
+  check("stress: sales that shrank for five years shrink again", presets({ ...A, worstWindow5: -0.03 }, R, 0.09).stress.growth === -0.03);
+  check("stress is never milder than the latest year", presets({ ...A, marginLatest: 0.1 }, R, 0.09).stress.margin === 0.1);
+  check("growth is capped at 20%", presets({ ...A, trend10: 0.44, trend5: 0.69 }, R, 0.09).recordContinues.growth.from === GROWTH_CAP);
+  check("a shrinking record is not eased back into growth", presets({ ...A, trend5: -0.05 }, R, 0.09).recordContinues.growth === -0.05);
+  check("no moat case without a return above the required one", presets({ ...A, roicMedian: 0.08 }, R, 0.09).moatHolds === null);
+  const broken = presets({ ...A, structuralBreak: true }, R, 0.09);
+  check("a structural break withholds the ten-year averages only", broken.noGrowth === null && broken.revertsToMean === null && broken.recordContinues !== null);
+  check("a preset missing anchors is withheld, not stood in", presets({ trend10: 0.07, marginMedian10: 0.2 }, R, 0.09).stress === null);
+  const loss = presets({ ...A, marginLatest: -0.2, marginMedian5: -0.3, marginMedian10: -0.3 }, R, 0.09);
+  check("a negative margin is not carried forward", !loss.recordContinues && !loss.noGrowth && !loss.revertsToMean && !loss.moatHolds);
+  const val = (p) => runCase({ revenue0: 1e10, taxRate: 0.21, requiredReturn: 0.09, explicitYears: 10, shares: 1e9, bridge: { debt: 0 }, ...p, terminal: { growth: 0.025, ...p.terminal } }).perShare;
+  const ladder = [ps.stress, ps.noGrowth, ps.revertsToMean, ps.recordContinues, ps.moatHolds].map(val);
+  check("the five read from cautious to hopeful", ladder.every((v, i) => i === 0 || v > ladder[i - 1]));
+  check("no growth is worth its earning power", near(val(ps.noGrowth), (1e10 * 0.2 * 0.79) / 0.09 / 1e9 * Math.sqrt(1.09), 0.01));
+  const card = (k, p, a = A) => presetCard("earnings", k, k, p, a, 0.09);
+  check("a button says what it fills in", card("recordContinues", ps.recordContinues).fill === "Sales +7.0% a year, easing to +2.5%; margin 22.0%");
+  check("a flat case says flat", /^Sales flat; margin 16\.0%$/.test(card("stress", ps.stress).fill));
+  const c0 = card("moatHolds", null, { ...A, roicMedian: 0.08 });
+  check("a withheld button says why", c0.disabled && c0.fill === null && /8\.0%/.test(c0.why));
+  const f = { ...A, trend10: 0.44, trend5: 0.69 };
+  check("a capped growth rate is disclosed", /capped at 20%.*44\.0%/.test(card("recordContinues", presets(f, R, 0.09).recordContinues, f).why));
 }
 
 // ---- The book template (banks, insurers).
@@ -158,7 +184,7 @@ for (const [g, r, N, gT] of [[0.1, 0.09, 10, 0.025], [0.03, 0.08, 5, 0.02], [-0.
   check("book: growth beyond earnings is named as owners putting capital in", bookChecks(fast, fr, {}).some((c) => c.id === "needs-capital"));
   const keep = bk({ terminal: { growth: 0.03, roe: 0.2 } });
   check("book: a long-run return above r is named", bookChecks(keep, runBookCase(keep), {}).some((c) => c.id === "terminal-excess"));
-  const ps = bookPresets({ roeMedian: 0.14, roeWorst: 0.05, roeTopQuartile: 0.17, bookGrowthTrend: -0.02 }, { inflation: 0.025 }, 0.1);
+  const ps = bookPresets({ roeMedian: 0.14, roeWeakHalf: 0.05, roeTopQuartile: 0.17, bookGrowthTrend: -0.02 }, { inflation: 0.025 }, 0.1);
   check("book: presets offered with their anchors", ps.recordContinues && ps.franchiseHolds && ps.stress && ps.revertsToMean);
   check("book: a shrinking book trend is not projected as shrinkage", ps.recordContinues.bookGrowth === 0);
   check("book: no franchise preset when the top quartile is not above r", bookPresets({ roeTopQuartile: 0.09, bookGrowthTrend: 0.03 }, {}, 0.1).franchiseHolds === null);

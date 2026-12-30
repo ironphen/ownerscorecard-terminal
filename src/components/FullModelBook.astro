@@ -122,6 +122,7 @@ const M = (v) => `${Math.round(v / 1e6).toLocaleString("en-US")}M`;
 
 <script>
   import { runBookCases, bookImpliedRoe, bookChecks, bookPresets } from "../lib/dcfModel.mjs";
+  import { presetCard, paintPresetCards } from "../lib/presetCards.mjs";
 
   const root = document.getElementById("fullModelBook");
   if (root) {
@@ -149,8 +150,8 @@ const M = (v) => `${Math.round(v / 1e6).toLocaleString("en-US")}M`;
       return { book0: S.book0, shares: S.shares, roe: c.roe, bookGrowth: c.bookGrowth, explicitYears: c.explicitYears, fadeYears: c.fadeYears, requiredReturn: h.requiredReturn, terminal: { growth: h.terminalGrowth, roe: c.roeMode === "value" ? c.roeT : null, growthCap: D.rates.bond ?? undefined } };
     }
     const PRESET_LABELS = D.kind === "utility"
-      ? { earnsAllowed: "Earns the allowed return", recordContinues: "Record continues", revertsToMean: "Reverts to the required return", stress: "Stress" }
-      : { recordContinues: "Record continues", revertsToMean: "Reverts to the required return", franchiseHolds: "Franchise holds", stress: "Stress" };
+      ? { stress: "Stress", revertsToMean: "Reverts to the required return", recordContinues: "Record continues", earnsAllowed: "Earns the allowed return" }
+      : { stress: "Stress", revertsToMean: "Reverts to the required return", recordContinues: "Record continues", franchiseHolds: "Franchise holds" };
     const PRESET_NAME = new Map();
     function currentPresets() { const ps = bookPresets({ ...A, allowedRoe: D.kind === "utility" ? D.allowed : null }, D.rates, state.shared.requiredReturn ?? D.rest); for (const k in ps) if (ps[k]) PRESET_NAME.set(ps[k], PRESET_LABELS[k]); return ps; }
     const edited = (c) => { c.src = c.src ? c.src.replace(/ \(edited\)$/, "") + " (edited)" : "Your figures"; };
@@ -175,13 +176,10 @@ const M = (v) => `${Math.round(v / 1e6).toLocaleString("en-US")}M`;
       });
       root.querySelector("[data-roetunit]").hidden = c.roeMode !== "value";
       root.querySelectorAll("[data-s]").forEach((el) => { const v = state.shared[el.dataset.s]; el.value = v == null ? "" : +(v * 100).toFixed(2); });
-      const ps = currentPresets(), host = root.querySelector("#fmbPresets");
-      host.replaceChildren(...Object.keys(PRESET_LABELS).map((k) => {
-        const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = PRESET_LABELS[k];
-        if (!ps[k]) { b.disabled = true; b.title = "The record lacks a figure this preset needs"; }
-        b.addEventListener("click", () => { ensureShared(); applyPreset(state.sel, currentPresets()[k]); update(); });
-        return b;
-      }));
+      const ps = currentPresets();
+      paintPresetCards(root.querySelector("#fmbPresets"),
+        Object.keys(PRESET_LABELS).map((k) => presetCard("book", k, PRESET_LABELS[k], ps[k], A, state.shared.requiredReturn ?? D.rest)),
+        c.src, (k) => { ensureShared(); applyPreset(state.sel, currentPresets()[k]); update(); });
     }
     function paintChips() {
       root.querySelectorAll("[data-chips]").forEach((host) => {

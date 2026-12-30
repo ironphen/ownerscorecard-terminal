@@ -20,10 +20,16 @@ import {
 import { tangibleEquity } from "./financials.mjs";
 import { combinedRatio } from "./insurers.mjs";
 import { trendGrowth } from "./valuationInputs.mjs";
+import { earningsPower } from "./normalize.mjs";
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const median = (xs) => { const s = xs.filter(isNum).sort((a, b) => a - b); if (!s.length) return null; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const quantile = (xs, q) => { const s = xs.filter(isNum).sort((a, b) => a - b); if (!s.length) return null; const i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
+
+// The average of the weaker half of a record's years (five of ten): what a company earns if its poor
+// years become the norm. One worst year held for decades is no scenario: on half the US records that
+// year is a loss. Needs four years.
+const weakHalf = (xs) => { const s = xs.filter(isNum).sort((a, b) => a - b); if (s.length < 4) return null; const n = Math.floor(s.length / 2); return s.slice(0, n).reduce((a, b) => a + b, 0) / n; };
 
 // The template the full model opens on. Only the general engine is built so far; the financial,
 // REIT and other templates in the spec come in later phases, and until then the page offers no
@@ -213,6 +219,10 @@ export function dcfAnchors(company0, { peers: peers0 = [], rdLife = null } = {})
     worstWindow5: w5.length ? Math.min(...w5.map((x) => x.g)) : null,
     marginLatest: isNum(latestMargin) ? latestMargin : null,
     marginMedian10: mLast10.length >= 3 ? median(mLast10) : null,
+    marginMedian5: mLast10.length >= 3 ? median(mLast10.slice(-5)) : null,
+    marginWeakHalf: weakHalf(mLast10),
+    marginYears: mLast10.length,
+    structuralBreak: !!earningsPower(company)?.structuralBreak,
     marginBest: mLast10.length >= 3 ? Math.max(...mLast10) : null,
     marginWorst: mLast10.length >= 3 ? Math.min(...mLast10) : null,
     maxMargin: margins.length ? Math.max(...margins.map((x) => x.m)) : null,
@@ -304,6 +314,8 @@ export function bookAnchors(company, { peers = [] } = {}) {
       roeMedian: r10.length >= 3 ? median(r10) : null,
       roeBest: r10.length >= 3 ? Math.max(...r10) : null,
       roeWorst: r10.length >= 3 ? Math.min(...r10) : null,
+      roeWeakHalf: weakHalf(r10),
+      roeYears: r10.length,
       roeTopQuartile: r10.length >= 4 ? quantile(r10, 0.75) : null,
       peerRoeMedian: peerRoes.length >= 3 ? median(peerRoes) : null,
       bookGrowthTrend: trendGrowth(books.slice(-10)),
