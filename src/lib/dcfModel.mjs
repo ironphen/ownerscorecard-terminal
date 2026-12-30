@@ -256,6 +256,8 @@ export function checks(inp, res, anchors = {}) {
     const best = Math.max(...m.reinv);
     if (best > anchors.bestIncrementalReturn + 1e-9) out.push({ id: "roiic-above-record", text: `Return on new capital of ${(best * 100).toFixed(0)}% is above the record's best five-year incremental return (${(anchors.bestIncrementalReturn * 100).toFixed(0)}%).` });
   }
+  // Growth that earns less than owners require takes value away, so a faster case can be worth less.
+  if (m.reMode === "roiic" && Math.max(...m.growth) > 0 && Math.max(...m.reinv) < m.r - 1e-9) out.push({ id: "growth-below-r", text: `New capital earns ${(Math.max(...m.reinv) * 100).toFixed(1)}%, below the ${(m.r * 100).toFixed(1)}% required return: growth lowers the value.` });
   if (m.ronic == null && m.gT > 0) out.push({ id: "free-terminal-growth", text: `Terminal growth of ${(m.gT * 100).toFixed(1)}% carries no reinvestment.` });
   if (isNum(anchors.treasury) && m.gT > anchors.treasury - 0.005) out.push({ id: "terminal-near-bond", text: `Terminal growth is within half a point of the ${(anchors.treasury * 100).toFixed(2)}% bond yield.` });
   if (res.terminalShare != null && res.terminalShare > 0.75) out.push({ id: "terminal-heavy", text: `${(res.terminalShare * 100).toFixed(0)}% of the value comes from the terminal stage.` });
@@ -306,29 +308,60 @@ export function chips(a = {}, rates = {}) {
   };
 }
 
-// Scenario presets: one tap fills the forward drivers of a case. Each preset needs its anchors; a
-// preset whose anchors are missing is left out (null), never filled with a stand-in. `r` is the
-// reader's required return (the fade targets it); `rates.inflation` the long-run growth.
+// Scenario presets: one tap fills the forward drivers of a case, every figure from the company's OWN
+// record (a peer's margin is a chip the reader can pick, never a preset: Apple's nearest filers
+// include contract assemblers on 5% margins). Each preset needs its anchors; one whose anchors are
+// missing is null, never filled with a stand-in (presetGap in presetCards.mjs says what is missing).
+// `r` is the reader's required return; `rates.longRun` their long-run growth (else inflation).
+//
+// From the most cautious to the most hopeful:
+//   stress           the weaker half of its years becomes the norm, sales flat (or its worst five years)
+//   noGrowth         the average record on today's sales, no growth: Graham's earning-power value
+//   revertsToMean    margin moves to its own ten-year median, growth eases to the long run, in 5 years
+//   recordContinues  the five-year median margin, or the latest where lower; growth starts at the record's and eases over 10
+//   moatHolds        the same margin, growth held for ten years, its return on capital kept after that
+//
+// Why growth eases: across the 1,716 US records with ten straight years (Dec 2026), companies that
+// grew over 20% a year for five years grew 10% to 12% at the median over the next five, and those at
+// 15% to 20% grew 9%. Why the cap: 20% is the last growth rate in Graham's own table (The Intelligent
+// Investor, ch. 11), and only about one in four of the 20%-plus growers kept that pace.
+export const GROWTH_CAP = 0.2;
 export function presets(a = {}, rates = {}, r) {
   const ok = (...xs) => xs.every(isNum);
-  // The record's own reinvestment read: the incremental return where the record yields one, else its
-  // sales-to-capital (how much revenue each dollar of capital carries). Neither: no preset needs it.
-  const reinv = isNum(a.incrementalReturn) && a.incrementalReturn > 0 ? { mode: "roiic", value: a.incrementalReturn }
-    : isNum(a.salesToCapital) && a.salesToCapital > 0 ? { mode: "salesToCapital", value: a.salesToCapital } : null;
-  // What a durable moat keeps earning on new capital in the terminal: the record's incremental return,
-  // else its median return on capital, and only where that is above the required return.
-  const moatRonic = [a.incrementalReturn, a.leaseAdjustedRoic, a.roicMedian].find((v) => isNum(v) && v > r) ?? null;
+  const lr = isNum(rates.longRun) ? rates.longRun : rates.inflation;
+  // The record's growth: the slower of its ten- and five-year trends, so neither an old boom nor a
+  // recent one sets the pace alone.
+  const trends = [a.trend10, a.trend5].filter(isNum);
+  const g = trends.length ? Math.min(...trends, GROWTH_CAP) : null;
+  // What a new dollar earns: the return on capital the record shows, else its sales-to-capital at its
+  // own margin after tax.
+  const implied = ok(a.salesToCapital, a.marginMedian10) ? a.salesToCapital * a.marginMedian10 * (1 - (a.taxRate ?? 0.21)) : null;
+  const ret = [a.leaseAdjustedRoic, a.roicMedian, implied].find((v) => isNum(v) && v > 0) ?? null;
+  const own = { mode: "roiic", value: ret }, atR = { mode: "roiic", value: r };
+  const ease = (years) => ({ from: g, to: lr, years });
+  // A record whose sales fell below half their peak and stayed there: its older years describe
+  // another business, so nothing averaged over ten years is offered.
+  const avg = a.structuralBreak ? null : a.marginMedian10;
+  // The margin it still earns: a five-year median that spans a boom (Nucor's reads 17.7% against 7.5%
+  // in its latest year) is not what continues.
+  const now = ok(a.marginMedian5, a.marginLatest) ? Math.min(a.marginMedian5, a.marginLatest) : null;
   const out = {};
-  // A preset carries a margin forward only where it is positive: a loss-making record's own median
-  // projected for decades is not a case anyone holds (that business needs the young-company template).
-  out.recordContinues = ok(a.trend10, a.marginMedian10, r) && a.marginMedian10 > 0 && reinv
-    ? { growth: a.trend10, margin: a.marginMedian10, reinvestment: reinv, fadeYears: 10, terminal: { ronic: r } } : null;
-  out.revertsToMean = ok(a.trend5, a.peerMarginMedian, rates.inflation, r, a.marginLatest) && a.peerMarginMedian > 0
-    ? { growth: { from: a.trend5, to: rates.inflation, years: 5 }, margin: { from: a.marginLatest, to: a.peerMarginMedian, years: 5 }, reinvestment: { mode: "roiic", value: r }, fadeYears: 5, terminal: { ronic: r } } : null;
-  out.moatHolds = ok(a.trend5, a.peerMarginTopQuartile, a.marginMedian10) && a.marginMedian10 > 0 && reinv && moatRonic != null
-    ? { growth: a.trend5, margin: Math.max(a.marginMedian10, a.peerMarginTopQuartile), reinvestment: reinv, fadeYears: 10, terminal: { ronic: moatRonic } } : null;
-  out.stress = ok(a.worstWindow5, a.marginWorst, r)
-    ? { growth: a.worstWindow5, margin: a.marginWorst, reinvestment: { mode: "roiic", value: r }, fadeYears: 5, terminal: { ronic: r } } : null;
+  // Bad years as the norm: the weaker half's average, or the latest year where that is worse still.
+  const weak = isNum(a.marginWeakHalf) ? Math.min(a.marginWeakHalf, a.marginLatest ?? Infinity) : null;
+  out.stress = ok(weak, r)
+    ? { growth: isNum(a.worstWindow5) ? Math.min(0, a.worstWindow5) : 0, margin: weak, reinvestment: ret != null && ret > r ? own : atR, fadeYears: 5, terminal: { ronic: r } } : null;
+  // A margin is carried forward only where it is positive: a loss projected for decades is not a case
+  // anyone holds (that business needs the young-company template). Stress may show one: it is the
+  // point of the case, and the value reads nil.
+  out.noGrowth = ok(avg, r) && avg > 0
+    ? { growth: 0, margin: avg, reinvestment: atR, fadeYears: 0, terminal: { ronic: r } } : null;
+  out.revertsToMean = ok(g, a.marginLatest, avg, lr, r) && avg > 0 && ret != null
+    ? { growth: ease(5), margin: { from: a.marginLatest, to: avg, years: 5 }, reinvestment: own, fadeYears: 5, terminal: { ronic: r } } : null;
+  out.recordContinues = ok(g, now, lr, r) && now > 0 && ret != null
+    ? { growth: g > lr ? ease(10) : g, margin: now, reinvestment: own, fadeYears: 10, terminal: { ronic: r } } : null;
+  // A moat is a return above what owners require: a record without one is not offered this case.
+  out.moatHolds = ok(g, now, r) && now > 0 && ret != null && ret > r
+    ? { growth: g, margin: now, reinvestment: own, fadeYears: 10, terminal: { ronic: ret } } : null;
   return out;
 }
 
@@ -452,18 +485,21 @@ export function bookChecks(inp, res, anchors = {}) {
   return out;
 }
 
-// Presets for the book template. `a`: { roeMedian, roeWorst, roeTopQuartile, bookGrowthTrend, payoutMedian }.
+// Presets for the book template. `a`: { roeMedian, roeWeakHalf, roeTopQuartile, bookGrowthTrend, payoutMedian }.
 export function bookPresets(a = {}, rates = {}, r) {
   const ok = (...xs) => xs.every(isNum);
   const out = {};
-  out.recordContinues = ok(a.roeMedian, a.bookGrowthTrend, r)
-    ? { roe: a.roeMedian, bookGrowth: Math.max(0, a.bookGrowthTrend), fadeYears: 10, terminal: { roe: null } } : null;
+  // Growth of book: the slower of the ten- and five-year trends, capped as in presets().
+  const bg = isNum(a.bookGrowthTrend) ? Math.max(0, Math.min(a.bookGrowthTrend, a.bookGrowth5 ?? Infinity, GROWTH_CAP)) : null;
+  out.recordContinues = ok(a.roeMedian, bg, r)
+    ? { roe: a.roeMedian, bookGrowth: bg, fadeYears: 10, terminal: { roe: null } } : null;
   out.revertsToMean = ok(a.roeMedian, r, rates.inflation)
     ? { roe: { from: a.roeMedian, to: r, years: 5 }, bookGrowth: rates.inflation, fadeYears: 5, terminal: { roe: null } } : null;
-  out.franchiseHolds = ok(a.roeTopQuartile, a.bookGrowthTrend, r) && a.roeTopQuartile > r
-    ? { roe: a.roeTopQuartile, bookGrowth: Math.max(0, a.bookGrowthTrend), fadeYears: 10, terminal: { roe: a.roeTopQuartile } } : null;
-  out.stress = ok(a.roeWorst, r)
-    ? { roe: a.roeWorst, bookGrowth: 0, fadeYears: 5, terminal: { roe: null } } : null;
+  out.franchiseHolds = ok(a.roeTopQuartile, bg, r) && a.roeTopQuartile > r
+    ? { roe: a.roeTopQuartile, bookGrowth: bg, fadeYears: 10, terminal: { roe: a.roeTopQuartile } } : null;
+  // One credit-crisis year held for decades is not a case; the weaker half of its years as the norm is.
+  out.stress = ok(a.roeWeakHalf, r)
+    ? { roe: Math.min(a.roeWeakHalf, a.roeLatest ?? Infinity), bookGrowth: 0, fadeYears: 5, terminal: { roe: null } } : null;
   // A regulated utility: earns the return its regulator allows (`a.allowedRoe`, the reader's chip)
   // on a base that grows with its plant. Book growth faster than retained earnings is equity the
   // owners put in, which the engine already shows. The allowed return is kept in the long run: a

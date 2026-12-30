@@ -5,7 +5,8 @@
 //     value renders until the reader presses "Start from the record", taps a chip or preset, or types
 //     a figure (owner decision, 2026-12-18, keeping the July 2026 rule that no value renders on
 //     assumptions nobody chose).
-//   - One-tap chips at sensible rates on every input, and four scenario presets (owner ask, same day).
+//   - One-tap chips at sensible rates on every input, and scenario presets (owner ask, same day), each
+//     built on the company's own record and saying what it fills in (owner ask, 2026-12-30).
 //   - The required return rests on the LOCAL 10-year bond for a record in yen (the JGB), the Treasury
 //     otherwise; the reverse read above keeps its one US yardstick (owner decision, same day).
 //   - The expected return at the reader's price is printed (owner decision, same day).
@@ -184,6 +185,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 
 <script>
   import { runCase, runCases, impliedDriver, checks, presets, youngPresets } from "../lib/dcfModel.mjs";
+  import { presetCard, paintPresetCards } from "../lib/presetCards.mjs";
 
   const root = document.getElementById("fullModel");
   if (root) {
@@ -237,10 +239,11 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 
     // ---- fill a case from a preset (needs the required return; a missing one is set from the 9% rest
     //      chip only when the reader presses a fill button, which is their act).
+    const longRunRest = Math.min(0.025, D.rates.bond ?? 0.025);
     function ensureShared() {
       const h = state.shared;
       if (h.requiredReturn == null) h.requiredReturn = 0.09;
-      if (h.terminalGrowth == null) h.terminalGrowth = Math.min(0.025, D.rates.bond ?? 0.025);
+      if (h.terminalGrowth == null) h.terminalGrowth = longRunRest;
       if (h.taxRate == null) h.taxRate = A.taxRate ?? 0.21;
     }
     function applyPreset(k, p) {
@@ -260,9 +263,9 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
     const edited = (c) => { c.src = c.src ? c.src.replace(/ \(edited\)$/, "") + " (edited)" : "Your figures"; };
     const PRESET_LABELS = D.young
       ? { reachesPeers: "Reaches peer margins", reachesTopQuartile: "Reaches top-quartile margins", stalls: "Stalls" }
-      : { recordContinues: "Record continues", revertsToMean: "Reverts to the mean", moatHolds: "Moat holds", stress: "Stress" };
+      : { stress: "Stress", noGrowth: "No growth", revertsToMean: "Reverts to the mean", recordContinues: "Record continues", moatHolds: "Moat holds" };
     function currentPresets() {
-      const ps = (D.young ? youngPresets : presets)(A, D.rates, state.shared.requiredReturn ?? 0.09);
+      const ps = (D.young ? youngPresets : presets)(A, { ...D.rates, longRun: state.shared.terminalGrowth ?? longRunRest }, state.shared.requiredReturn ?? 0.09);
       for (const k in ps) if (ps[k]) PRESET_NAME.set(ps[k], PRESET_LABELS[k]);
       return ps;
     }
@@ -291,13 +294,9 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       root.querySelectorAll("[data-ramp]").forEach((n) => { const v = c[n.dataset.ramp]; const isRamp = v && typeof v === "object"; n.hidden = !isRamp; n.textContent = isRamp ? `Ramps from ${P(v.from)} to ${P(v.to)} over ${v.years} years; type a figure to hold it flat.` : ""; });
       root.querySelectorAll("[data-k='growth'],[data-k='margin']").forEach((el) => { const v = c[el.dataset.k]; el.title = v && typeof v === "object" ? `Ramps from ${P(v.from)} to ${P(v.to)} over ${v.years} years` : ""; });
       const ps = currentPresets();
-      const host = root.querySelector("#fmPresets");
-      host.replaceChildren(...Object.keys(PRESET_LABELS).map((k) => {
-        const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = PRESET_LABELS[k];
-        if (!ps[k]) { b.disabled = true; b.title = "The record lacks a figure this preset needs"; }
-        b.addEventListener("click", () => { ensureShared(); applyPreset(state.sel, currentPresets()[k]); update(); });
-        return b;
-      }));
+      paintPresetCards(root.querySelector("#fmPresets"),
+        Object.keys(PRESET_LABELS).map((k) => presetCard(D.young ? "young" : "earnings", k, PRESET_LABELS[k], ps[k], A, state.shared.requiredReturn ?? 0.09)),
+        c.src, (k) => { ensureShared(); applyPreset(state.sel, currentPresets()[k]); update(); });
     }
 
     // ---- chips: one tap sets one input of the selected case (or a shared input).
@@ -434,7 +433,7 @@ const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
       ensureShared();
       const ps = currentPresets();
       if (D.young) { applyPreset("bear", ps.stalls); applyPreset("base", ps.reachesPeers); applyPreset("bull", ps.reachesTopQuartile); }
-      else { applyPreset("bear", ps.stress ?? ps.revertsToMean); applyPreset("base", ps.recordContinues); applyPreset("bull", ps.moatHolds); }
+      else { applyPreset("bear", ps.stress ?? ps.noGrowth); applyPreset("base", ps.recordContinues ?? ps.revertsToMean ?? ps.noGrowth); applyPreset("bull", ps.moatHolds); }
       update();
     });
     const pxEl = document.getElementById(D.priceInputId);
